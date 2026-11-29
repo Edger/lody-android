@@ -1129,6 +1129,7 @@
     <string name="status_settled">完了</string>
     <string name="status_focus_drop">ここに会話をドラッグしてフォーカス</string>
     <string name="status_action_settle">完了にする</string>
+    <string name="status_swipe_settle">完了</string>
     <string name="status_action_focus">フォーカスに移動</string>
     <string name="status_menu_title">会話ステータス</string>
     <string name="status_action_pin">ピン留め</string>

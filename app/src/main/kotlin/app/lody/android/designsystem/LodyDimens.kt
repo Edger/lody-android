@@ -138,6 +138,10 @@ object LodySize {
     val bottomFadeOverlap = 20.dp
     /** Vertical distance over which the bottom scrim reaches its full opacity (iOS `LodyEdgeFade.bottomMask`). */
     val bottomFadeHeight = 60.dp
+    /** Minimum width of a swipe action tile so short labels sit with generous breathing room. */
+    val swipeActionMin = 80.dp
+    /** Maximum width of a swipe action tile when long localized labels or larger font scales expand it. */
+    val swipeActionMax = 124.dp
 
     val all: List<Pair<String, Dp>> = listOf(
         "touchTarget" to touchTarget,
@@ -163,6 +167,8 @@ object LodySize {
         "headerFade" to headerFade,
         "bottomFadeOverlap" to bottomFadeOverlap,
         "bottomFadeHeight" to bottomFadeHeight,
+        "swipeActionMin" to swipeActionMin,
+        "swipeActionMax" to swipeActionMax,
     )
 }
 
