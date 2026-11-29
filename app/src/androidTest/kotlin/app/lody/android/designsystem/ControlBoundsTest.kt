@@ -16,17 +16,25 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import android.os.SystemClock
 import android.view.MotionEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalLayoutDirection
 import app.lody.android.R
 import app.lody.android.auth.Workspace
 import app.lody.android.home.ChatListUiState
+import app.lody.android.home.ChatRowDetail
 import app.lody.android.home.HomeBottomBar
+import app.lody.android.home.HomeGrouping
 import app.lody.android.home.HomeHeader
+import app.lody.android.home.HomeScope
 import app.lody.android.home.HomeSyncState
 import app.lody.android.home.SectionTitle
 import app.lody.android.home.SettingsHome
 import app.lody.android.home.HomeTab
+import app.lody.android.home.ViewMenu
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -251,14 +259,21 @@ class ControlBoundsTest {
         }
     }
 
-    /** Home top bar keeps symmetric 16 dp margins, 44 dp unclipped capsules, and Filter-before-Search. */
-    @Test fun homeTopBarCapsulesAlignWithIos() {
+    /** Home top bar keeps symmetric 16 dp margins, 44 dp unclipped capsules, Filter-before-Search, and a live ViewMenu. */
+    @Test fun homeTopBarCapsulesAndViewMenuAlignWithIos() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val ui = instrumentation.uiAutomation
         val context = instrumentation.targetContext
         val accountLabel = context.getString(R.string.home_account)
         val viewLabel = context.getString(R.string.home_view)
         val searchLabel = context.getString(R.string.home_search)
+        val scopeHeading = context.getString(R.string.home_view_scope)
+        val teamLabel = context.getString(R.string.home_scope_team)
+        val groupingHeading = context.getString(R.string.home_view_grouping)
+        val timeLabel = context.getString(R.string.home_grouping_time)
+        val detailsHeading = context.getString(R.string.home_view_details)
+        val branchLabel = context.getString(R.string.home_view_branch)
+        val archivedLabel = context.getString(R.string.home_view_archived)
         val state = ChatListUiState(
             workspaceName = "Baseline Workspace",
             initial = "B",
@@ -283,6 +298,10 @@ class ControlBoundsTest {
         var rootLeft = 0
         var rootRight = 0
         var headerHeight = 0
+        var latestScope = HomeScope.Mine
+        var latestGrouping = HomeGrouping.Status
+        var latestDetails = setOf(ChatRowDetail.PullRequest)
+        var latestArchived = false
         val ready = CountDownLatch(1)
         ActivityScenario.launch(ComposerMotionProbeActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent {
@@ -300,6 +319,10 @@ class ControlBoundsTest {
                         safeRightPx = safe.getRight(density, direction)
                         ready.countDown()
                     }
+                    var scope by remember { mutableStateOf(HomeScope.Mine) }
+                    var grouping by remember { mutableStateOf(HomeGrouping.Status) }
+                    var details by remember { mutableStateOf(setOf(ChatRowDetail.PullRequest)) }
+                    var archived by remember { mutableStateOf(false) }
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -314,7 +337,23 @@ class ControlBoundsTest {
                                 syncShown = null,
                                 onSearch = {},
                                 onSelectWorkspace = {},
-                            ) { _, _ -> }
+                            ) { expanded, onDismiss ->
+                                ViewMenu(
+                                    expanded = expanded,
+                                    onDismiss = onDismiss,
+                                    scope = scope,
+                                    onSelectScope = { scope = it; latestScope = it },
+                                    grouping = grouping,
+                                    onSelectGrouping = { grouping = it; latestGrouping = it },
+                                    details = details,
+                                    onToggle = { detail ->
+                                        details = if (detail in details) details - detail else details + detail
+                                        latestDetails = details
+                                    },
+                                    archived = archived,
+                                    onArchived = { archived = it; latestArchived = it },
+                                )
+                            }
                         }
                     }
                 }
@@ -341,6 +380,32 @@ class ControlBoundsTest {
             assertTrue("Leading margin is 16 dp (got $leftMargin vs $marginPx)", abs(leftMargin - marginPx) <= 2)
             assertTrue("Trailing margin is 16 dp (got $rightMargin vs $marginPx)", abs(rightMargin - marginPx) <= 2)
             assertTrue("Horizontal margins are symmetric", abs(leftMargin - rightMargin) <= 2)
+
+            assertTrue(filterNode.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitForNode(instrumentation, ui, scopeHeading)
+            waitForNode(instrumentation, ui, groupingHeading)
+            waitForNode(instrumentation, ui, detailsHeading)
+            waitForNode(instrumentation, ui, archivedLabel)
+
+            assertTrue(waitForClickableNode(instrumentation, ui, teamLabel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            assertEquals(HomeScope.Team, latestScope)
+            waitForNode(instrumentation, ui, archivedLabel)
+
+            assertTrue(waitForClickableNode(instrumentation, ui, timeLabel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            assertEquals(HomeGrouping.Time, latestGrouping)
+            waitForNode(instrumentation, ui, archivedLabel)
+
+            assertTrue(waitForClickableNode(instrumentation, ui, branchLabel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            assertTrue(ChatRowDetail.Branch in latestDetails)
+            waitForNode(instrumentation, ui, archivedLabel)
+
+            assertTrue(waitForClickableNode(instrumentation, ui, archivedLabel).performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            assertTrue(latestArchived)
+            waitForNode(instrumentation, ui, archivedLabel)
         }
     }
 

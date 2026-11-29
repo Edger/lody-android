@@ -23,6 +23,15 @@ object LodyIcons {
         )
     }
 
+    val Archive: ImageVector by lazy {
+        lodyIcon(
+            "Archive",
+            "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1Z",
+            "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8",
+            "M10 12h4",
+        )
+    }
+
     val Session: ImageVector by lazy {
         lodyIcon(
             "Session",
@@ -436,6 +445,16 @@ object LodyIcons {
         )
     }
 
+    val Users: ImageVector by lazy {
+        lodyIcon(
+            "Users",
+            "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2",
+            "M16 3.128a4 4 0 0 1 0 7.744",
+            "M22 21v-2a4 4 0 0 0-3-3.87",
+            "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z",
+        )
+    }
+
     val Agent: ImageVector by lazy {
         lodyIcon(
             "Agent",
@@ -757,6 +776,7 @@ object LodyIcons {
     val all: List<Pair<String, ImageVector>> by lazy {
         listOf(
             "inbox" to Inbox,
+            "archive" to Archive,
             "session" to Session,
             "sessions" to Sessions,
             "project" to Project,
@@ -806,6 +826,7 @@ object LodyIcons {
             "arrowRight" to ArrowRight,
             "lock" to Lock,
             "user" to User,
+            "users" to Users,
             "agent" to Agent,
             "sparkles" to Sparkles,
             "terminal" to Terminal,
