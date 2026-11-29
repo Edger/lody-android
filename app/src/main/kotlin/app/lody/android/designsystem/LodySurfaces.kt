@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
@@ -22,6 +23,25 @@ fun lodyFloatingOutlineColor(): Color {
 }
 
 /**
+ * Floating surface with drop shadow, overlay fill (optionally translucent via [surfaceAlpha]), and
+ * optional hairline outline — the Android stand-in for iOS Liquid Glass surfaces. Apply before
+ * padding so the surface wraps the content.
+ */
+@Composable
+fun Modifier.lodyFloatingSurface(
+    shape: Shape = CircleShape,
+    elevation: LodyElevation = LodyElevations.sm,
+    outline: Boolean = true,
+    surfaceAlpha: Float = 1f,
+): Modifier {
+    val colors = LodyTheme.colors
+    val surface = dropShadow(shape, elevation.shadow())
+        .clip(shape)
+        .background(colors.bgOverlay.copy(alpha = surfaceAlpha), shape)
+    return if (outline) surface.border(0.5.dp, lodyFloatingOutlineColor(), shape) else surface
+}
+
+/**
  * The floating bar-item surface: overlay fill, hairline outline and the small shadow, the Android
  * stand-in for iOS `LodyGlass` capsules. Apply before padding so the surface wraps the content.
  */
@@ -29,10 +49,5 @@ fun lodyFloatingOutlineColor(): Color {
 fun Modifier.lodyFloatingCapsule(
     elevation: LodyElevation = LodyElevations.sm,
     outline: Boolean = true,
-): Modifier {
-    val colors = LodyTheme.colors
-    val surface = dropShadow(CircleShape, elevation.shadow())
-        .clip(CircleShape)
-        .background(colors.bgOverlay, CircleShape)
-    return if (outline) surface.border(0.5.dp, lodyFloatingOutlineColor(), CircleShape) else surface
-}
+    surfaceAlpha: Float = 1f,
+): Modifier = lodyFloatingSurface(CircleShape, elevation, outline, surfaceAlpha)

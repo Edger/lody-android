@@ -134,6 +134,10 @@ object LodySize {
     val composerMin = 48.dp
     /** The page-colour fade under floating headers; short so it does not cover the first row. */
     val headerFade = 12.dp
+    /** Upward reach above floating bottom chrome where the bottom scrim begins fading in (iOS `LodyEdgeFade.overlap`). */
+    val bottomFadeOverlap = 20.dp
+    /** Vertical distance over which the bottom scrim reaches its full opacity (iOS `LodyEdgeFade.bottomMask`). */
+    val bottomFadeHeight = 60.dp
 
     val all: List<Pair<String, Dp>> = listOf(
         "touchTarget" to touchTarget,
@@ -157,6 +161,8 @@ object LodySize {
         "avatarXl" to avatarXl,
         "composerMin" to composerMin,
         "headerFade" to headerFade,
+        "bottomFadeOverlap" to bottomFadeOverlap,
+        "bottomFadeHeight" to bottomFadeHeight,
     )
 }
 
@@ -211,6 +217,12 @@ object LodyOpacity {
     const val pressed = 0.7f
     /** De-emphasized media, archived rows. */
     const val muted = 0.6f
+    /** Maximum opacity of the page-colour scrim behind floating bottom chrome (iOS `LodyEdgeFade.opacity`). */
+    const val bottomFade = 0.85f
+    /** Resting opacity of translucent floating capsules and composer cards. */
+    const val floatingSurface = 0.88f
+    /** Opacity of the expanded composer card while editing or holding attachments. */
+    const val floatingSurfaceExpanded = 0.94f
 }
 
 object LodyMotion {

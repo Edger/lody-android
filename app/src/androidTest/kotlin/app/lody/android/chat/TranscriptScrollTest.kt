@@ -2,6 +2,7 @@ package app.lody.android.chat
 
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
@@ -15,6 +16,7 @@ import android.os.SystemClock
 import app.lody.android.designsystem.LodyTheme
 import app.lody.android.diagnostics.CreateSessionProbeActivity
 import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -75,6 +77,69 @@ class TranscriptScrollTest {
             scenario.onActivity { jump.value++ }
             SystemClock.sleep(200)
             assertAtEnd("Explicit jump resumes following")
+        }
+    }
+
+    @Test fun bottomContentPaddingGrowthRetainsEndWhileFollowingAndPreservesOffsetAfterDrag() {
+        val entries = mutableStateOf((0 until 100).map { ChatEntry.User("row-$it", "Message $it\n".repeat(5), TurnIdentity("Fixture"), Delivery.Sent) })
+        val bottomPadding = mutableStateOf(0)
+        val jump = mutableStateOf(0)
+        // Created before the composition so the first assertion cannot race the first frame;
+        // `remember` inside `setContent` is only assigned once the activity draws.
+        val list = LazyListState()
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        Box(Modifier.fillMaxWidth().height(600.dp)) {
+                            ChatTranscript(
+                                entries.value,
+                                contentPadding = PaddingValues(bottom = bottomPadding.value.dp),
+                                state = list,
+                                scrollToLatest = jump.value,
+                            )
+                        }
+                    }
+                }
+            }
+            fun assertAtEnd(label: String) {
+                val deadline = SystemClock.uptimeMillis() + 5_000
+                var more = true
+                while (SystemClock.uptimeMillis() < deadline) {
+                    scenario.onActivity { more = list.layoutInfo.totalItemsCount == 0 || list.canScrollForward }
+                    if (!more) break
+                    SystemClock.sleep(50)
+                }
+                assertFalse(label, more)
+            }
+            assertAtEnd("Transcript starts at end before bottom dock measurement")
+            scenario.onActivity { bottomPadding.value = 180 }
+            SystemClock.sleep(200)
+            assertAtEnd("Bottom padding growth must keep following at the end")
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(
+                "input swipe 500 150 500 600 400",
+            ).use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
+            SystemClock.sleep(500)
+            var anchorIndex = -1
+            var anchorOffset = -1
+            scenario.onActivity {
+                assertTrue("Drag must leave the tail", list.canScrollForward)
+                anchorIndex = list.firstVisibleItemIndex
+                anchorOffset = list.firstVisibleItemScrollOffset
+            }
+            scenario.onActivity {
+                bottomPadding.value = 240
+                entries.value = entries.value + ChatEntry.User("later", "Later message", TurnIdentity("Fixture"), Delivery.Sent)
+            }
+            SystemClock.sleep(500)
+            scenario.onActivity {
+                assertTrue("Reading position stays away from tail when bottom padding changes", list.canScrollForward)
+                assertEquals("First visible item stays anchored", anchorIndex, list.firstVisibleItemIndex)
+                assertEquals("Scroll offset stays anchored", anchorOffset, list.firstVisibleItemScrollOffset)
+            }
+            scenario.onActivity { jump.value++ }
+            SystemClock.sleep(200)
+            assertAtEnd("Explicit jump resumes following with bottom padding")
         }
     }
 }
