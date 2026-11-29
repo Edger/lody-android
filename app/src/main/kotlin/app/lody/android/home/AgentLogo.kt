@@ -21,7 +21,12 @@ object AgentLogo {
 
     /** Agent types whose mark has another name (web `AgentIcon`'s special cases). */
     private val aliases = mapOf(
-        "claude-p" to "claude", "claude-code" to "claude", "kimi-code" to "kimi", "grok-build" to "grok", "pi" to "pi-acp",
+        "antigravity" to "antigravity-acp",
+        "claude-p" to "claude",
+        "claude-code" to "claude",
+        "kimi-code" to "kimi",
+        "grok-build" to "grok",
+        "pi" to "pi-acp",
     )
 
     fun mark(cliType: String?, agentType: String?): Mark {
