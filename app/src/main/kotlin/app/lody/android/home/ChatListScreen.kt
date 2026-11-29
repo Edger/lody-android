@@ -159,6 +159,7 @@ import androidx.compose.ui.unit.sp
 import app.lody.android.R
 import app.lody.android.auth.Workspace
 import app.lody.android.runtime.CatalogSnapshot
+import app.lody.android.designsystem.LodyBarIconButton
 import app.lody.android.designsystem.LodyElevations
 import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
@@ -427,12 +428,12 @@ fun ChatListScreen(
                 searching -> SearchTopBar(query, onQueryChange = { query = it }, onClose = closeSearch)
                 // Schedules keeps the Chats header (workspace, sync, search) with its own view menu.
                 tab == HomeTab.Chats || tab == HomeTab.Schedules -> HomeHeader(
-                    state, syncShown, onSearch = { searching = true }, onSelectWorkspace = onSelectWorkspace,
-                ) {
+                    state, syncShown, onSearch = { searching = true }, onSelectWorkspace = onSelectWorkspace, menuKey = tab,
+                ) { expanded, onDismiss ->
                     if (tab == HomeTab.Chats) {
-                        ViewMenu(homeScope, selectScope, grouping, selectGrouping, details, toggleDetail, archived) { archived = it }
+                        ViewMenu(expanded, onDismiss, homeScope, selectScope, grouping, selectGrouping, details, toggleDetail, archived) { archived = it }
                     } else {
-                        ScheduleViewMenu(showFinished) { showFinished = it }
+                        ScheduleViewMenu(expanded, onDismiss, showFinished) { showFinished = it }
                     }
                 }
                 else -> TitleTopBar(stringResource(tab.label), onBack = null)
@@ -523,14 +524,15 @@ private fun BoxWithConstraintsScope.workspaceMaxWidth(): Dp {
     return (maxWidth - horizontal - LodyLayout.homeTopBarTrailingReserve).coerceAtLeast(LodySize.touchTarget)
 }
 
-/** Chats and Schedules share the Home bar: workspace capsule, centred sync pill, search and a view menu. */
+/** Chats and Schedules share the Home bar: workspace capsule, centred sync pill, view menu and search. */
 @Composable
-private fun HomeHeader(
+internal fun HomeHeader(
     state: ChatListUiState,
     syncShown: HomeSyncShown?,
     onSearch: () -> Unit,
     onSelectWorkspace: (Workspace) -> Unit,
-    menu: @Composable () -> Unit,
+    menuKey: Any = Unit,
+    menu: @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
 ) {
     BoxWithConstraints {
         HomeTopBar(
@@ -539,6 +541,7 @@ private fun HomeHeader(
             onSelectWorkspace = onSelectWorkspace,
             collapsed = syncShown != null,
             workspaceMaxWidth = workspaceMaxWidth(),
+            menuKey = menuKey,
             menu = menu,
         )
         HomeSyncPill(syncShown, Modifier.align(Alignment.Center).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)))
@@ -547,33 +550,45 @@ private fun HomeHeader(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeTopBar(
+internal fun HomeTopBar(
     state: ChatListUiState,
     onSearch: () -> Unit,
     onSelectWorkspace: (Workspace) -> Unit,
     collapsed: Boolean = false,
     workspaceMaxWidth: Dp,
-    menu: @Composable () -> Unit,
+    menuKey: Any = Unit,
+    menu: @Composable (expanded: Boolean, onDismiss: () -> Unit) -> Unit,
 ) {
     val colors = LodyTheme.colors
+    var menuOpen by remember(menuKey) { mutableStateOf(false) }
     TopAppBar(
+        expandedHeight = LodySize.touchTarget + LodySpacing.sm,
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         title = { WorkspaceCapsule(state, onSelectWorkspace, collapsed = collapsed, maxWidth = workspaceMaxWidth) },
         actions = {
-            val search = stringResource(R.string.home_search)
-            // One capsule for both controls, as the iOS bar's shared glass.
-            Row(
-                modifier = Modifier
-                    .padding(end = LodyLayout.screenPaddingX)
-                    .height(LodySize.touchTarget)
-                    .lodyFloatingCapsule()
-                    .padding(horizontal = LodySpacing.xxs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onSearch, modifier = Modifier.semantics { contentDescription = search }) {
-                    Glyph(LodyIcons.Search, colors.iconPrimary)
+            val viewLabel = stringResource(R.string.home_view)
+            val searchLabel = stringResource(R.string.home_search)
+            // Material 3 TopAppBar adds 4 dp trailing padding inside actions; subtract it so both screen edges sit at 16 dp.
+            Box(Modifier.padding(end = LodyLayout.screenPaddingX - LodySpacing.xs)) {
+                // One capsule for both controls (view menu leading, search trailing), matching iOS.
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .height(LodySize.touchTarget)
+                            .lodyFloatingCapsule()
+                            .padding(horizontal = LodySpacing.xxs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
+                    ) {
+                        LodyBarIconButton(onClick = { menuOpen = true }, modifier = Modifier.semantics { contentDescription = viewLabel }) {
+                            Glyph(LodyIcons.Filter, colors.iconPrimary, LodyIconSize.lg)
+                        }
+                        LodyBarIconButton(onClick = onSearch, modifier = Modifier.semantics { contentDescription = searchLabel }) {
+                            Glyph(LodyIcons.Search, colors.iconPrimary, LodyIconSize.lg)
+                        }
+                    }
+                    menu(menuOpen) { menuOpen = false }
                 }
-                menu()
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = homePageColor(), scrolledContainerColor = homePageColor()),
@@ -684,6 +699,8 @@ private fun WorkspaceCapsule(
  */
 @Composable
 private fun ViewMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
     scope: HomeScope,
     onSelectScope: (HomeScope) -> Unit,
     grouping: HomeGrouping,
@@ -694,101 +711,87 @@ private fun ViewMenu(
     onArchived: (Boolean) -> Unit,
 ) {
     val colors = LodyTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.home_view)
     val shape = RoundedCornerShape(LodyRadius.lg)
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = label }) {
-            Glyph(LodyIcons.Filter, colors.iconPrimary)
-        }
-        // Every choice applies in place and the menu stays open, so the list behind it updates
-        // live; tapping outside closes it.
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = shape,
-            containerColor = colors.bgOverlay,
-            tonalElevation = 0.dp,
-            // Material elevation casts roughly twice its value as blur; match the md shadow.
-            shadowElevation = LodyElevations.md.blur / 2,
-            border = BorderStroke(0.5.dp, colors.borderSubtle),
-            modifier = Modifier.width(MenuWidth),
-        ) {
-            MenuHeading(stringResource(R.string.home_view_scope))
-            Segmented(HomeScope.entries, scope, { stringResource(it.label) }, onSelectScope)
-            MenuHeading(stringResource(R.string.home_view_grouping))
-            Segmented(HomeGrouping.entries, grouping, { stringResource(it.label) }, onSelectGrouping)
-            HorizontalDivider(Modifier.padding(top = LodySpacing.md), thickness = 0.5.dp, color = colors.borderSubtle)
-            MenuHeading(stringResource(R.string.home_view_details))
-            ChatRowDetail.entries.forEach { detail ->
-                val checked = detail in details
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = LodySize.controlMd)
-                        .toggleable(value = checked, role = Role.Checkbox) { onToggle(detail) }
-                        .padding(horizontal = LodySpacing.lg),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
-                ) {
-                    Glyph(detail.icon, colors.iconSecondary, LodyIconSize.sm)
-                    Text(stringResource(detail.label), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                    Glyph(LodyIcons.Check, if (checked) colors.accentFg else Color.Transparent, LodyIconSize.sm)
-                }
-            }
-            // Last, as iOS #2563: the Archived switch swaps the list for archived chats.
-            HorizontalDivider(Modifier.padding(top = LodySpacing.xs), thickness = 0.5.dp, color = colors.borderSubtle)
+    // Every choice applies in place and the menu stays open, so the list behind it updates
+    // live; tapping outside closes it.
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = shape,
+        containerColor = colors.bgOverlay,
+        tonalElevation = 0.dp,
+        // Material elevation casts roughly twice its value as blur; match the md shadow.
+        shadowElevation = LodyElevations.md.blur / 2,
+        border = BorderStroke(0.5.dp, colors.borderSubtle),
+        modifier = Modifier.width(MenuWidth),
+    ) {
+        MenuHeading(stringResource(R.string.home_view_scope))
+        Segmented(HomeScope.entries, scope, { stringResource(it.label) }, onSelectScope)
+        MenuHeading(stringResource(R.string.home_view_grouping))
+        Segmented(HomeGrouping.entries, grouping, { stringResource(it.label) }, onSelectGrouping)
+        HorizontalDivider(Modifier.padding(top = LodySpacing.md), thickness = 0.5.dp, color = colors.borderSubtle)
+        MenuHeading(stringResource(R.string.home_view_details))
+        ChatRowDetail.entries.forEach { detail ->
+            val checked = detail in details
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = LodySize.controlMd)
-                    .toggleable(value = archived, role = Role.Switch) { onArchived(it) }
+                    .toggleable(value = checked, role = Role.Checkbox) { onToggle(detail) }
                     .padding(horizontal = LodySpacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
             ) {
-                Glyph(LodyIcons.Inbox, colors.iconSecondary, LodyIconSize.sm)
-                Text(stringResource(R.string.home_view_archived), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                Switch(checked = archived, onCheckedChange = null)
+                Glyph(detail.icon, colors.iconSecondary, LodyIconSize.sm)
+                Text(stringResource(detail.label), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                Glyph(LodyIcons.Check, if (checked) colors.accentFg else Color.Transparent, LodyIconSize.sm)
             }
-            Spacer(Modifier.height(LodySpacing.xs))
         }
+        // Last, as iOS #2563: the Archived switch swaps the list for archived chats.
+        HorizontalDivider(Modifier.padding(top = LodySpacing.xs), thickness = 0.5.dp, color = colors.borderSubtle)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = LodySize.controlMd)
+                .toggleable(value = archived, role = Role.Switch) { onArchived(it) }
+                .padding(horizontal = LodySpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
+        ) {
+            Glyph(LodyIcons.Inbox, colors.iconSecondary, LodyIconSize.sm)
+            Text(stringResource(R.string.home_view_archived), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            Switch(checked = archived, onCheckedChange = null)
+        }
+        Spacer(Modifier.height(LodySpacing.xs))
     }
 }
 
 /** The Schedules view menu: one Show finished switch; off hides schedules that will not run again. */
 @Composable
-private fun ScheduleViewMenu(showFinished: Boolean, onShowFinished: (Boolean) -> Unit) {
+private fun ScheduleViewMenu(expanded: Boolean, onDismiss: () -> Unit, showFinished: Boolean, onShowFinished: (Boolean) -> Unit) {
     val colors = LodyTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.home_view)
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = label }) {
-            Glyph(LodyIcons.Filter, colors.iconPrimary)
-        }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(LodyRadius.lg),
-            containerColor = colors.bgOverlay,
-            tonalElevation = 0.dp,
-            shadowElevation = LodyElevations.md.blur / 2,
-            border = BorderStroke(0.5.dp, colors.borderSubtle),
-            modifier = Modifier.width(MenuWidth),
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(LodyRadius.lg),
+        containerColor = colors.bgOverlay,
+        tonalElevation = 0.dp,
+        shadowElevation = LodyElevations.md.blur / 2,
+        border = BorderStroke(0.5.dp, colors.borderSubtle),
+        modifier = Modifier.width(MenuWidth),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = LodySize.controlMd)
+                .toggleable(value = showFinished, role = Role.Switch) { onShowFinished(it) }
+                .padding(horizontal = LodySpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = LodySize.controlMd)
-                    .toggleable(value = showFinished, role = Role.Switch) { onShowFinished(it) }
-                    .padding(horizontal = LodySpacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
-            ) {
-                Glyph(LodyIcons.Check, colors.iconSecondary, LodyIconSize.sm)
-                Text(stringResource(R.string.schedules_view_show_finished), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                Switch(checked = showFinished, onCheckedChange = null)
-            }
+            Glyph(LodyIcons.Check, colors.iconSecondary, LodyIconSize.sm)
+            Text(stringResource(R.string.schedules_view_show_finished), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            Switch(checked = showFinished, onCheckedChange = null)
         }
     }
 }
@@ -1120,7 +1123,7 @@ internal fun HomeList(
                 }
                 if (!section.collapsed) hiddenLabels[section.id]?.let { label -> item(key = "${section.id}/hidden") { MoreRow(label, {}, Modifier.animateItem(), enabled = false) } }
             }
-            slots.forEach { slot ->
+            slots.forEachIndexed { index, slot ->
                 when (slot) {
                     is ListSlot.Header -> {
                         open?.let(::trailer)
@@ -1135,6 +1138,7 @@ internal fun HomeList(
                                 menu = status?.takeIf { reorder && it.manageSections && section.header is HomeSection.Header.Pinned }?.let { controls ->
                                     { close -> SectionMenu(section, sectionOrder, controls, close) }
                                 },
+                                first = index == 0,
                             )
                         }
                         if (pinsLabels) {
@@ -1154,9 +1158,9 @@ internal fun HomeList(
                         }
                     }
                     is ListSlot.Row -> {
-                        val section = open ?: return@forEach
+                        val section = open ?: return@forEachIndexed
                         // A dropped row stays out of a collapsed section; only a dragged one must stay composed.
-                        if (section.collapsed && held?.dragging != true) return@forEach
+                        if (section.collapsed && held?.dragging != true) return@forEachIndexed
                         val root = slot.chat
                         val kids = families[root.id].orEmpty().filter { it.nestedUnder == root.id }
                         item(key = slot.key) {
@@ -1678,6 +1682,8 @@ private fun ProjectCardView(card: ProjectCard, now: Long, modifier: Modifier = M
 /** The Projects view menu: scope (shared with Chats), source, and whether empty projects show. */
 @Composable
 private fun ProjectsViewMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
     scope: HomeScope,
     onSelectScope: (HomeScope) -> Unit,
     source: ProjectSource,
@@ -1686,41 +1692,34 @@ private fun ProjectsViewMenu(
     onHideEmpty: (Boolean) -> Unit,
 ) {
     val colors = LodyTheme.colors
-    var open by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.home_view)
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = label }) {
-            Glyph(LodyIcons.Filter, colors.iconPrimary)
-        }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(LodyRadius.lg),
-            containerColor = colors.bgOverlay,
-            tonalElevation = 0.dp,
-            shadowElevation = LodyElevations.md.blur / 2,
-            border = BorderStroke(0.5.dp, colors.borderSubtle),
-            modifier = Modifier.width(MenuWidth),
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(LodyRadius.lg),
+        containerColor = colors.bgOverlay,
+        tonalElevation = 0.dp,
+        shadowElevation = LodyElevations.md.blur / 2,
+        border = BorderStroke(0.5.dp, colors.borderSubtle),
+        modifier = Modifier.width(MenuWidth),
+    ) {
+        MenuHeading(stringResource(R.string.home_view_scope))
+        Segmented(HomeScope.entries, scope, { stringResource(it.label) }, onSelectScope)
+        MenuHeading(stringResource(R.string.home_projects_source))
+        Segmented(ProjectSource.entries, source, { stringResource(it.label) }, onSelectSource)
+        HorizontalDivider(Modifier.padding(top = LodySpacing.md), thickness = 0.5.dp, color = colors.borderSubtle)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = LodySize.controlMd)
+                .toggleable(value = hideEmpty, role = Role.Checkbox) { onHideEmpty(!hideEmpty) }
+                .padding(horizontal = LodySpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
         ) {
-            MenuHeading(stringResource(R.string.home_view_scope))
-            Segmented(HomeScope.entries, scope, { stringResource(it.label) }, onSelectScope)
-            MenuHeading(stringResource(R.string.home_projects_source))
-            Segmented(ProjectSource.entries, source, { stringResource(it.label) }, onSelectSource)
-            HorizontalDivider(Modifier.padding(top = LodySpacing.md), thickness = 0.5.dp, color = colors.borderSubtle)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = LodySize.controlMd)
-                    .toggleable(value = hideEmpty, role = Role.Checkbox) { onHideEmpty(!hideEmpty) }
-                    .padding(horizontal = LodySpacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
-            ) {
-                Text(stringResource(R.string.home_projects_hide_empty), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                Glyph(LodyIcons.Check, if (hideEmpty) colors.accentFg else Color.Transparent, LodyIconSize.sm)
-            }
-            Spacer(Modifier.height(LodySpacing.xs))
+            Text(stringResource(R.string.home_projects_hide_empty), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
+            Glyph(LodyIcons.Check, if (hideEmpty) colors.accentFg else Color.Transparent, LodyIconSize.sm)
         }
+        Spacer(Modifier.height(LodySpacing.xs))
     }
 }
 
@@ -1743,6 +1742,7 @@ internal fun SectionTitle(
     count: Int? = null,
     /** A pin section's header menu (New section, Rename, Move up / down, Delete). */
     menu: (@Composable (close: () -> Unit) -> Unit)? = null,
+    first: Boolean = false,
 ) {
     // `collapsed` is null where the group cannot fold (search). The chevron points down while open.
     val angle by animateFloatAsState(if (collapsed == true) 0f else 90f, LodySpring.snappy(), label = "group")
@@ -1750,6 +1750,7 @@ internal fun SectionTitle(
     val state = stringResource(if (collapsed == true) R.string.home_tree_collapsed else R.string.home_tree_expanded)
     val counted = count?.let { pluralStringResource(R.plurals.status_tier_count, it, it) }
     var menuOpen by remember { mutableStateOf(false) }
+    val topPadding = if (first) LodySpacing.sm else LodySpacing.lg
     Row(
         Modifier
             .fillMaxWidth()
@@ -1766,7 +1767,7 @@ internal fun SectionTitle(
                     if (collapsed != null) stateDescription = state
                     if (counted != null) contentDescription = "$text, $counted"
                 }
-                .padding(start = LodyLayout.screenPaddingX, top = LodySpacing.lg, bottom = LodySpacing.xs),
+                .padding(start = LodyLayout.screenPaddingX, top = topPadding, bottom = LodySpacing.xs),
             horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1780,7 +1781,7 @@ internal fun SectionTitle(
         // The menu is centred on the text line without adding height, so labels with and without
         // a menu keep the same spacing; its button keeps its full touch target.
         if (menu != null) Box(
-            Modifier.padding(top = LodySpacing.lg, bottom = LodySpacing.xs).height(0.dp).wrapContentHeight(unbounded = true),
+            Modifier.padding(top = topPadding, bottom = LodySpacing.xs).height(0.dp).wrapContentHeight(unbounded = true),
         ) {
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(LodySize.controlMd)) {
                 Icon(LodyIcons.More, stringResource(R.string.status_section_actions), tint = LodyTheme.colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))

@@ -97,19 +97,20 @@ private fun Pill(shown: HomeSyncShown) {
         HomeSyncShown.Connecting -> stringResource(R.string.home_connecting) to colors.textSecondary
         HomeSyncShown.Recovered -> stringResource(R.string.home_connected) to colors.successDefault
     }
+    val markSize = LodyIconSize.xs + LodySpacing.xxs
     Row(
         modifier = Modifier
             .height(LodySize.touchTarget)
             .lodyFloatingCapsule()
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .padding(horizontal = LodySpacing.lg),
+            .padding(horizontal = LodySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs + LodySpacing.xxs),
     ) {
         when (shown) {
-            HomeSyncShown.Syncing, HomeSyncShown.Connecting -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.xs), color = colors.textSecondary)
-            HomeSyncShown.Recovered -> Icon(LodyIcons.Check, contentDescription = null, tint = colors.successDefault, modifier = Modifier.size(LodyIconSize.xs))
+            HomeSyncShown.Syncing, HomeSyncShown.Connecting -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(markSize), color = colors.textSecondary)
+            HomeSyncShown.Recovered -> Icon(LodyIcons.Check, contentDescription = null, tint = colors.successDefault, modifier = Modifier.size(markSize))
         }
-        Text(label, style = LodyTheme.typography.callout, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = LodyTheme.typography.label, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

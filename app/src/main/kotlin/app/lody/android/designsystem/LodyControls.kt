@@ -64,6 +64,27 @@ fun LodyIconButton(
     shapes = IconButtonDefaults.shapes(), colors = colors, content = content,
 )
 
+/** Icon button sized to a 44 dp floating bar capsule so its ripple stays unclipped. */
+@Composable
+fun LodyBarIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        IconButton(
+            onClick = onClick,
+            modifier = modifier.size(LodySize.touchTarget),
+            enabled = enabled,
+            shapes = IconButtonDefaults.shapes(),
+            colors = colors,
+            content = content,
+        )
+    }
+}
+
 /** For existing fixed-size controls (send, new chat). The caller owns their occupied bounds. */
 @Composable
 fun LodyFilledIconButton(

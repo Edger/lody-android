@@ -17,10 +17,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalLayoutDirection
 import app.lody.android.R
 import app.lody.android.auth.Workspace
 import app.lody.android.home.ChatListUiState
 import app.lody.android.home.HomeBottomBar
+import app.lody.android.home.HomeHeader
 import app.lody.android.home.HomeSyncState
 import app.lody.android.home.SectionTitle
 import app.lody.android.home.SettingsHome
@@ -36,6 +38,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.lody.android.diagnostics.ComposerMotionProbeActivity
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,30 +198,6 @@ class ControlBoundsTest {
             workspaceId = "w1",
             accountEmail = "baseline@example.test",
         )
-        fun nodes(): List<AccessibilityNodeInfo> {
-            val result = mutableListOf<AccessibilityNodeInfo>()
-            fun visit(node: AccessibilityNodeInfo) { result += node; for (i in 0 until node.childCount) node.getChild(i)?.let(::visit) }
-            val roots = ui.windows.mapNotNull { it.root }.ifEmpty { listOfNotNull(ui.rootInActiveWindow) }
-            roots.forEach(::visit)
-            return result
-        }
-        fun find(label: String) = nodes().firstOrNull { it.text?.toString() == label || it.contentDescription?.toString() == label }
-        fun waitFor(label: String): AccessibilityNodeInfo {
-            val deadline = SystemClock.uptimeMillis() + 5000
-            while (SystemClock.uptimeMillis() < deadline) {
-                find(label)?.let { return it }
-                instrumentation.waitForIdleSync()
-                SystemClock.sleep(50)
-            }
-            fail("Missing $label; visible texts: ${nodes().mapNotNull { it.text?.toString() }}")
-            error("unreachable")
-        }
-        fun clickableRow(label: String): AccessibilityNodeInfo {
-            var node = waitFor(label)
-            while (!node.isClickable && node.parent != null) node = node.parent
-            assertTrue("$label row must be clickable", node.isClickable)
-            return node
-        }
         fun descendantTexts(root: AccessibilityNodeInfo): List<String> {
             val texts = mutableListOf<String>()
             fun visit(node: AccessibilityNodeInfo) {
@@ -251,9 +231,9 @@ class ControlBoundsTest {
             assertTrue("SettingsHome composed", composed.await(5, TimeUnit.SECONDS))
             instrumentation.waitForIdleSync()
 
-            val preferencesRow = clickableRow(preferencesLabel)
-            val generalRow = clickableRow(generalLabel)
-            val agentsRow = clickableRow(agentsLabel)
+            val preferencesRow = waitForClickableNode(instrumentation, ui, preferencesLabel)
+            val generalRow = waitForClickableNode(instrumentation, ui, generalLabel)
+            val agentsRow = waitForClickableNode(instrumentation, ui, agentsLabel)
             assertEquals(listOf(preferencesLabel), descendantTexts(preferencesRow))
             assertEquals(listOf(generalLabel), descendantTexts(generalRow))
             val preferencesBounds = Rect().also(preferencesRow::getBoundsInScreen)
@@ -266,9 +246,133 @@ class ControlBoundsTest {
             assertTrue("Preferences row still triggers navigation", openedPreferences.await(5, TimeUnit.SECONDS))
 
             assertTrue(generalRow.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            waitFor(workspaceHeading)
-            waitFor("Second Workspace")
+            waitForNode(instrumentation, ui, workspaceHeading)
+            waitForNode(instrumentation, ui, "Second Workspace")
         }
+    }
+
+    /** Home top bar keeps symmetric 16 dp margins, 44 dp unclipped capsules, and Filter-before-Search. */
+    @Test fun homeTopBarCapsulesAlignWithIos() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val ui = instrumentation.uiAutomation
+        val context = instrumentation.targetContext
+        val accountLabel = context.getString(R.string.home_account)
+        val viewLabel = context.getString(R.string.home_view)
+        val searchLabel = context.getString(R.string.home_search)
+        val state = ChatListUiState(
+            workspaceName = "Baseline Workspace",
+            initial = "B",
+            sync = HomeSyncState.Live,
+            accountName = "TopBar Preview",
+            timeline = emptyList(),
+            snapshot = null,
+            userId = "u1",
+            projects = emptyList(),
+            placeholder = "",
+            workspaces = listOf(Workspace("w1", "Baseline Workspace")),
+            workspaceId = "w1",
+            accountEmail = "baseline@example.test",
+        )
+        var touchTargetPx = 0
+        var barHeightPx = 0
+        var marginPx = 0
+        var capsulePadPx = 0
+        var safeTopPx = 0
+        var safeLeftPx = 0
+        var safeRightPx = 0
+        var rootLeft = 0
+        var rootRight = 0
+        var headerHeight = 0
+        val ready = CountDownLatch(1)
+        ActivityScenario.launch(ComposerMotionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                LodyTheme {
+                    val density = LocalDensity.current
+                    val direction = LocalLayoutDirection.current
+                    val safe = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+                    SideEffect {
+                        touchTargetPx = with(density) { LodySize.touchTarget.roundToPx() }
+                        barHeightPx = with(density) { (LodySize.touchTarget + LodySpacing.sm).roundToPx() }
+                        marginPx = with(density) { LodyLayout.screenPaddingX.roundToPx() }
+                        capsulePadPx = with(density) { LodySpacing.xxs.roundToPx() }
+                        safeTopPx = safe.getTop(density)
+                        safeLeftPx = safe.getLeft(density, direction)
+                        safeRightPx = safe.getRight(density, direction)
+                        ready.countDown()
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned {
+                                rootLeft = it.positionOnScreen().x.roundToInt()
+                                rootRight = rootLeft + it.size.width
+                            },
+                    ) {
+                        Box(Modifier.onGloballyPositioned { headerHeight = it.size.height }) {
+                            HomeHeader(
+                                state = state,
+                                syncShown = null,
+                                onSearch = {},
+                                onSelectWorkspace = {},
+                            ) { _, _ -> }
+                        }
+                    }
+                }
+            } }
+            assertTrue("HomeHeader composed", ready.await(5, TimeUnit.SECONDS))
+            instrumentation.waitForIdleSync()
+
+            val workspaceNode = waitForNode(instrumentation, ui, "$accountLabel, ${state.workspaceName}")
+            val filterNode = waitForNode(instrumentation, ui, viewLabel)
+            val searchNode = waitForNode(instrumentation, ui, searchLabel)
+            val workspaceBounds = Rect().also(workspaceNode::getBoundsInScreen)
+            val filterBounds = Rect().also(filterNode::getBoundsInScreen)
+            val searchBounds = Rect().also(searchNode::getBoundsInScreen)
+
+            assertTrue("Top bar height is 52 dp", abs((headerHeight - safeTopPx) - barHeightPx) <= 2)
+            assertTrue("Workspace capsule height is 44 dp", abs(workspaceBounds.height() - touchTargetPx) <= 1)
+            assertTrue("Filter button height stays within 44 dp capsule", abs(filterBounds.height() - touchTargetPx) <= 1)
+            assertTrue("Search button height stays within 44 dp capsule", abs(searchBounds.height() - touchTargetPx) <= 1)
+            assertTrue("Filter aligns vertically with workspace capsule", abs(filterBounds.top - workspaceBounds.top) <= 1)
+            assertTrue("Filter sits strictly left of Search", filterBounds.centerX() < searchBounds.centerX())
+
+            val leftMargin = workspaceBounds.left - rootLeft - safeLeftPx
+            val rightMargin = rootRight - safeRightPx - (searchBounds.right + capsulePadPx)
+            assertTrue("Leading margin is 16 dp (got $leftMargin vs $marginPx)", abs(leftMargin - marginPx) <= 2)
+            assertTrue("Trailing margin is 16 dp (got $rightMargin vs $marginPx)", abs(rightMargin - marginPx) <= 2)
+            assertTrue("Horizontal margins are symmetric", abs(leftMargin - rightMargin) <= 2)
+        }
+    }
+
+    private fun collectAccessibilityNodes(ui: android.app.UiAutomation): List<AccessibilityNodeInfo> {
+        val result = mutableListOf<AccessibilityNodeInfo>()
+        fun visit(node: AccessibilityNodeInfo) {
+            result += node
+            for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
+        }
+        val roots = ui.windows.mapNotNull { it.root }.ifEmpty { listOfNotNull(ui.rootInActiveWindow) }
+        roots.forEach(::visit)
+        return result
+    }
+
+    private fun waitForNode(instrumentation: android.app.Instrumentation, ui: android.app.UiAutomation, label: String): AccessibilityNodeInfo {
+        val deadline = SystemClock.uptimeMillis() + 5000
+        while (SystemClock.uptimeMillis() < deadline) {
+            collectAccessibilityNodes(ui).firstOrNull {
+                it.text?.toString() == label || it.contentDescription?.toString() == label
+            }?.let { return it }
+            instrumentation.waitForIdleSync()
+            SystemClock.sleep(50)
+        }
+        fail("Missing $label; visible texts: ${collectAccessibilityNodes(ui).mapNotNull { it.text?.toString() }}")
+        error("unreachable")
+    }
+
+    private fun waitForClickableNode(instrumentation: android.app.Instrumentation, ui: android.app.UiAutomation, label: String): AccessibilityNodeInfo {
+        var node = waitForNode(instrumentation, ui, label)
+        while (!node.isClickable && node.parent != null) node = node.parent
+        assertTrue("$label row must be clickable", node.isClickable)
+        return node
     }
 
 }

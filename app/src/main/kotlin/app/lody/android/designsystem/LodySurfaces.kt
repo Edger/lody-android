@@ -7,7 +7,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
+
+/**
+ * Hairline outline for floating capsules and popovers: softened in light mode so `#D2D2D2` on
+ * white matches iOS glass edges, while dark mode keeps full `borderSubtle` contrast.
+ */
+@Composable
+fun lodyFloatingOutlineColor(): Color {
+    val colors = LodyTheme.colors
+    return if (colors.bgOverlay.luminance() > 0.5f) colors.borderSubtle.copy(alpha = 0.5f) else colors.borderSubtle
+}
 
 /**
  * The floating bar-item surface: overlay fill, hairline outline and the small shadow, the Android
@@ -22,5 +34,5 @@ fun Modifier.lodyFloatingCapsule(
     val surface = dropShadow(CircleShape, elevation.shadow())
         .clip(CircleShape)
         .background(colors.bgOverlay, CircleShape)
-    return if (outline) surface.border(0.5.dp, colors.borderSubtle, CircleShape) else surface
+    return if (outline) surface.border(0.5.dp, lodyFloatingOutlineColor(), CircleShape) else surface
 }

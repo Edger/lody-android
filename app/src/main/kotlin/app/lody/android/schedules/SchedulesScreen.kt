@@ -277,8 +277,8 @@ fun SchedulesList(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = LodyLayout.screenPaddingX, vertical = LodySpacing.xs),
                         )
                     }
-                    for ((title, rows) in groups) {
-                        item(key = "group:$title") { SectionTitle(stringResource(title)) }
+                    groups.forEachIndexed { index, (title, rows) ->
+                        item(key = "group:$title") { SectionTitle(stringResource(title), first = index == 0) }
                         items(rows, key = { it.scheduleId }) { item ->
                             ScheduleRow(item, pending = state.isPending(item.scheduleId), onOpen = { onOpen(item) }, onAction = { run(item, it) }, onDelete = { deleting = item }, onOpenSession = onOpenSession)
                         }
@@ -355,7 +355,7 @@ internal fun rowActions(item: ScheduleItem): List<String> {
 
 /** The Chats tab's group title. */
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(text: String, first: Boolean = false) {
     Text(
         text,
         style = LodyTheme.typography.subhead,
@@ -363,7 +363,12 @@ private fun SectionTitle(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .semantics { heading() }
-            .padding(start = LodyLayout.screenPaddingX, end = LodyLayout.screenPaddingX, top = LodySpacing.lg, bottom = LodySpacing.xs),
+            .padding(
+                start = LodyLayout.screenPaddingX,
+                end = LodyLayout.screenPaddingX,
+                top = if (first) LodySpacing.sm else LodySpacing.lg,
+                bottom = LodySpacing.xs,
+            ),
     )
 }
 
