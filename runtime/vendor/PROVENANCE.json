@@ -689,5 +689,14 @@
       "src/runtime/session.ts"
     ],
     "note": "Resumes pending Roost acceptedInputs when the meta Flock replica is replaced or recovers from stream failures, and repairs missing :meta.latestUserMsgId with a newer-pointer guard during recoverRoostInput on non-dispatching owners. Selectively mirrored from iOS runtime sources while keeping Streams WebSocket outside this snapshot; dependencies and licenses are unchanged."
+  },
+  "createSessionWorktree": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "300d8925a22001f39307e232f7c2fe7d77fce78d",
+    "files": [
+      "contract/runtime-contract.json",
+      "src/contract/sessions.ts"
+    ],
+    "note": "CreateSessionParams accepts the local-project useWorktree flag the runtime already writes to project.useWorktree. Without it the channel's schema stripped the field, so worktree sessions started from either native client ran in the main checkout. Selectively mirrored from the iOS runtime commit (the field and its generated contract entry); dependencies and licenses are unchanged."
   }
 }

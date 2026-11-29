@@ -1634,6 +1634,7 @@
         "preferRoost": { "type": "boolean" },
         "title": { "type": "string" },
         "branch": { "type": "string" },
+        "useWorktree": { "type": "boolean" },
         "agentRoleId": { "type": "string", "minLength": 1 },
         "agentRoleRevision": {
           "type": "integer",
