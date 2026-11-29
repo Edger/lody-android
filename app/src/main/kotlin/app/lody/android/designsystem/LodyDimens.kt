@@ -177,8 +177,8 @@ object LodyLayout {
     val stackGap = 12.dp
     /** Max text column width on tablets / foldables. */
     val readableMaxWidth = 680.dp
-    /** Kept clear at the trailing edge of the Home bar for search and the view menu (iOS `InboxChrome.layout`). */
-    val homeTopBarTrailingReserve = 192.dp
+    /** Kept clear at the trailing edge of the Home bar for the trailing capsule (`104.dp`), `16.dp` horizontal margins, and breathing gap. */
+    val homeTopBarTrailingReserve = 160.dp
 
     val all: List<Pair<String, Dp>> = listOf(
         "screenPaddingX" to screenPaddingX,
