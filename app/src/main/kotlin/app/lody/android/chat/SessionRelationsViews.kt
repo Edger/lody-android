@@ -1,16 +1,12 @@
 package app.lody.android.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.lody.android.home.ChatListModel
@@ -29,8 +25,7 @@ internal fun SessionRelationsChip(current: String, sessions: List<CatalogSession
     // A raised capsule like the rest of the action bar; the glyph says "conversations", not git.
     val colors = LodyTheme.colors
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(colors.bgRaised)
-            .border(0.5.dp, colors.borderSubtle, CircleShape)
+        Modifier.size(36.dp).lodyFloatingCapsule(surfaceAlpha = LodyOpacity.floatingSurface)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label) { open = true },
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {

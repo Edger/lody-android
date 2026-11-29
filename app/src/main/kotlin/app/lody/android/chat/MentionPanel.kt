@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -267,7 +268,8 @@ fun MentionPanel(
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(topStart = LodyRadius.xl, topEnd = LodyRadius.xl))
-            .background(colors.bgRaised),
+            .background(colors.bgRaised)
+            .pointerInput(Unit) {},
     ) {
         HorizontalDivider(color = colors.borderSubtle, thickness = 0.5.dp)
         AnimatedContent(
