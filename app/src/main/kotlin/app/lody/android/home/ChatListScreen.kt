@@ -1386,7 +1386,7 @@ private fun FamilyRows(
             rootActions.trailing,
             isOpen = openSwipeId == root.id,
             onOpenChange = { open -> onOpenSwipe(if (open) root.id else if (openSwipeId == root.id) null else openSwipeId) },
-        ) {
+        ) { swiped ->
             ChatRow(
                 root, rowDetails(root), now, owner(root),
                 expanded = if (root.treeParent) root.id !in folded else null,
@@ -1395,6 +1395,7 @@ private fun FamilyRows(
                 onMenu = if (rootActions.hasMenu) onMenu else null,
                 press = press,
                 actions = semantics,
+                treeLine = !swiped,
                 menu = { close -> RowMenu(section, root, rootActions, sections, status, archivedList, close) },
             ) { onOpenChat(root) }
         }
@@ -1413,7 +1414,7 @@ private fun FamilyRows(
                         kidActions.trailing.takeIf { !dragging }.orEmpty(),
                         isOpen = openSwipeId == kid.id,
                         onOpenChange = { open -> onOpenSwipe(if (open) kid.id else if (openSwipeId == kid.id) null else openSwipeId) },
-                    ) {
+                    ) { swiped ->
                         ChatRow(
                             kid, rowDetails(kid), now, owner(kid),
                             menuOpen = kidMenu,
@@ -1422,6 +1423,7 @@ private fun FamilyRows(
                                 kidMenu = open
                             } else null,
                             actions = kidSemantics,
+                            treeLine = !swiped,
                             menu = { close -> RowMenu(section, kid, kidActions, sections, status, archivedList, close) },
                         ) { onOpenChat(kid) }
                     }
@@ -1475,7 +1477,7 @@ private fun rowActions(
             if (status && tier == app.lody.android.runtime.StatusTier.Settled) {
                 add(SwipeAction(labels.focus, LodyIcons.Undo, SwipeTone.Unread) { actions!!.focus(target) })
             }
-            if (archive != null && controls != null) add(SwipeAction(labels.archive, LodyIcons.Inbox, SwipeTone.Yellow, onClick = archive))
+            if (archive != null && controls != null) add(SwipeAction(labels.archive, LodyIcons.Inbox, SwipeTone.Gray, onClick = archive))
         }
     }
     val leading = pin?.let {
@@ -1560,21 +1562,20 @@ private data class RowLabels(
     }
 }
 
-internal enum class SwipeTone { Unread, Accent, Success, Warning, Yellow, Neutral }
+internal enum class SwipeTone { Unread, Accent, Success, Warning, Gray, Neutral }
 
 internal fun SwipeTone.containerColor(colors: LodyColors): Color = when (this) {
     SwipeTone.Unread -> colors.accentDefault
     SwipeTone.Accent -> colors.accentSolid
     SwipeTone.Success -> colors.successSolid
     SwipeTone.Warning -> colors.warningSolid
-    SwipeTone.Yellow -> colors.yellowSolid
+    SwipeTone.Gray -> colors.graySolid
     SwipeTone.Neutral -> colors.neutralSolid
 }
 
 internal fun SwipeTone.foregroundColor(colors: LodyColors): Color = when (this) {
     // The unread accent stays vivid, so its label follows the theme's opposing ink.
     SwipeTone.Unread -> colors.textOnAccentDefault
-    SwipeTone.Yellow -> colors.textOnYellow
     else -> colors.textOnAccent
 }
 
@@ -1624,10 +1625,10 @@ internal fun SwipeActions(
     trailing: List<SwipeAction>,
     isOpen: Boolean = true,
     onOpenChange: (Boolean) -> Unit = {},
-    content: @Composable () -> Unit,
+    content: @Composable (swiped: Boolean) -> Unit,
 ) {
     if (leading == null && trailing.isEmpty()) {
-        content()
+        content(false)
         return
     }
     val density = LocalDensity.current
@@ -1740,7 +1741,7 @@ internal fun SwipeActions(
                     )
                 },
         ) {
-            content()
+            content(revealedWidthPx > 0)
             // While revealed, a tap on the row only closes the actions.
             if (reveal != 0f) {
                 Box(
@@ -2050,6 +2051,8 @@ private fun ChatRow(
     /** A drag handle that replaces the plain long press (a long press without a move opens the menu). */
     press: (() -> Modifier)? = null,
     actions: List<CustomAccessibilityAction> = emptyList(),
+    /** False while the row is swiped aside, so its tree rail does not travel with the content. */
+    treeLine: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -2074,6 +2077,7 @@ private fun ChatRow(
             // A little air between an expanded family and the next conversation; children stay tight.
             .padding(bottom = if (nested && chat.lastChild) LodySpacing.sm else 0.dp)
             .drawBehind {
+                if (!treeLine) return@drawBehind
                 val turn = if (twoLine) LodySpacing.sm.toPx() + titleHeight / 2 else size.height / 2
                 if (nested) drawRail(rail, chat.lastChild, turn) else if (expanded == true) drawFamilyTrunk(rail, turn)
             },
