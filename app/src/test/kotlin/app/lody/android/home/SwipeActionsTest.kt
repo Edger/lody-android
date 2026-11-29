@@ -58,15 +58,18 @@ class SwipeActionsTest {
         }
     }
 
-    @Test fun archiveUsesYellow() {
+    @Test fun archiveUsesTheReferenceGray() {
         for (colors in listOf(LodyLightColors, LodyDarkColors)) {
-            assertEquals(colors.yellowSolid, SwipeTone.Yellow.containerColor(colors))
+            assertEquals(colors.graySolid, SwipeTone.Gray.containerColor(colors))
+            assertEquals(colors.textOnAccent, SwipeTone.Gray.foregroundColor(colors))
         }
     }
 
-    @Test fun archiveYellowMatchesIosSystemYellow() {
-        assertEquals(Color(0xFFFFCC00), LodyLightColors.yellowSolid)
-        assertEquals(Color(0xFFFFD60A), LodyDarkColors.yellowSolid)
+    @Test fun archiveGrayMatchesTheReferenceScreenshot() {
+        // Sampled from the archive button in the shared screenshot; dark uses a deeper gray so
+        // the white label keeps its contrast on the dark page.
+        assertEquals(Color(0xFFBDBCC2), LodyLightColors.graySolid)
+        assertEquals(Color(0xFF636366), LodyDarkColors.graySolid)
     }
 
     @Test fun laterAndSettleMatchTheirReferenceButtons() {
@@ -98,8 +101,10 @@ class SwipeActionsTest {
                 val fg = tone.foregroundColor(colors)
                 val ratio = contrast(bg, fg)
                 // Settle and Later keep the reference buttons' white ink even though their
-                // sampled mint and amber sit just under 3:1.
-                val minimum = if (tone == SwipeTone.Success || tone == SwipeTone.Warning) 2.2f else 3.0f
+                // sampled mint and amber sit just under 3:1; Archive follows its reference
+                // screenshot's white icon on the same light gray.
+                val minimum = if (tone == SwipeTone.Success || tone == SwipeTone.Warning) 2.2f
+                    else if (tone == SwipeTone.Gray) 1.8f else 3.0f
                 assertTrue("Tone $tone contrast $ratio must be >= $minimum", ratio >= minimum)
             }
         }
