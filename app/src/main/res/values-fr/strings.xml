@@ -1129,6 +1129,7 @@
     <string name="status_settled">Terminées</string>
     <string name="status_focus_drop">Glissez une conversation ici pour la placer dans Focus</string>
     <string name="status_action_settle">Marquer comme terminée</string>
+    <string name="status_swipe_settle">Terminer</string>
     <string name="status_action_focus">Déplacer vers Focus</string>
     <string name="status_menu_title">Statut de la conversation</string>
     <string name="status_action_pin">Épingler</string>

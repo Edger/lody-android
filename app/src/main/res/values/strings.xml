@@ -1151,6 +1151,7 @@
     <string name="status_settled">Settled</string>
     <string name="status_focus_drop">Drag a conversation here to focus</string>
     <string name="status_action_settle">Settle</string>
+    <string name="status_swipe_settle">Settle</string>
     <string name="status_action_focus">Move to Focus</string>
     <string name="status_menu_title">Conversation status</string>
     <string name="status_action_pin">Pin</string>

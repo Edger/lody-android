@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -68,6 +69,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -78,6 +80,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -126,6 +129,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -152,6 +156,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -162,6 +167,7 @@ import app.lody.android.R
 import app.lody.android.auth.Workspace
 import app.lody.android.runtime.CatalogSnapshot
 import app.lody.android.designsystem.LodyBarIconButton
+import app.lody.android.designsystem.LodyColors
 import app.lody.android.designsystem.LodyElevations
 import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
@@ -1126,6 +1132,10 @@ internal fun HomeList(
         }
     }
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var openSwipeId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress && openSwipeId != null) openSwipeId = null
+    }
     val sectionOrder = shown.mapNotNull { (it.header as? HomeSection.Header.Pinned)?.sectionId }
     // Keep the sticky slot below the app bar; content padding alone scrolls away.
     ProjectIndexList(shown, titles, listState, projectIndex, padding.calculateBottomPadding(),
@@ -1194,7 +1204,12 @@ internal fun HomeList(
                             val family = @Composable { press: (() -> Modifier)?, dragging: Boolean ->
                                 FamilyRows(
                                     section, root, kids, details, now, owners, folded, toggleOpener, archivedList, onSetArchived,
-                                    status.takeIf { pinsLabels }, shown, menuFor == root.id, { menuFor = if (it) root.id else null },
+                                    status.takeIf { pinsLabels }, shown, menuFor == root.id,
+                                    { open ->
+                                        if (open) openSwipeId = null
+                                        menuFor = if (open) root.id else null
+                                    },
+                                    openSwipeId, { openSwipeId = it },
                                     press, dragging, onOpenChat,
                                 )
                             }
@@ -1206,6 +1221,7 @@ internal fun HomeList(
                                         onDragStarted = {
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             menuFor = null
+                                            openSwipeId = null
                                             // From the order on screen (a previous drop may still be held).
                                             drag = HeldOrder(slots, slots, dragging = true)
                                         },
@@ -1218,7 +1234,11 @@ internal fun HomeList(
                                             val command = if (moved) StatusMoves.drop(landed, current.original, root.id) else null
                                             // A cancelled gesture (back swipe, notification shade) never writes or opens the menu.
                                             when (StatusMoves.release(gesture.ended && windowInfo.isWindowFocused, moved, gesture.travelled, slop, command)) {
-                                                StatusMoves.Release.Menu -> { drag = null; menuFor = root.id }
+                                                StatusMoves.Release.Menu -> {
+                                                    drag = null
+                                                    openSwipeId = null
+                                                    menuFor = root.id
+                                                }
                                                 StatusMoves.Release.Revert -> drag = null
                                                 StatusMoves.Release.Commit -> {
                                                     val dropped = current.copy(slots = landed, dragging = false, command = command)
@@ -1334,6 +1354,8 @@ private fun FamilyRows(
     sections: List<HomeSection>,
     menuOpen: Boolean,
     onMenu: (Boolean) -> Unit,
+    openSwipeId: String?,
+    onOpenSwipe: (String?) -> Unit,
     press: (() -> Modifier)?,
     dragging: Boolean,
     onOpenChat: (ChatItem) -> Unit,
@@ -1359,7 +1381,12 @@ private fun FamilyRows(
     }
     Column(Modifier.graphicsLayer { if (dragging) { shadowElevation = 12f; alpha = 0.96f } }.background(if (dragging) LodyTheme.colors.bgRaised else Color.Transparent)) {
         // Keep the active long-press handle composed when a drag starts.
-        SwipeActions(rootActions.leading, rootActions.trailing) {
+        SwipeActions(
+            rootActions.leading,
+            rootActions.trailing,
+            isOpen = openSwipeId == root.id,
+            onOpenChange = { open -> onOpenSwipe(if (open) root.id else if (openSwipeId == root.id) null else openSwipeId) },
+        ) {
             ChatRow(
                 root, rowDetails(root), now, owner(root),
                 expanded = if (root.treeParent) root.id !in folded else null,
@@ -1381,10 +1408,19 @@ private fun FamilyRows(
                     val kidSemantics = buildList {
                         if (kidActions.hasMenu) add(CustomAccessibilityAction(labels.actions) { kidMenu = true; true })
                     }
-                    SwipeActions(kidActions.leading.takeIf { !dragging }, kidActions.trailing.takeIf { !dragging }.orEmpty()) {
+                    SwipeActions(
+                        kidActions.leading.takeIf { !dragging },
+                        kidActions.trailing.takeIf { !dragging }.orEmpty(),
+                        isOpen = openSwipeId == kid.id,
+                        onOpenChange = { open -> onOpenSwipe(if (open) kid.id else if (openSwipeId == kid.id) null else openSwipeId) },
+                    ) {
                         ChatRow(
                             kid, rowDetails(kid), now, owner(kid),
-                            menuOpen = kidMenu, onMenu = if (kidActions.hasMenu) { open: Boolean -> kidMenu = open } else null,
+                            menuOpen = kidMenu,
+                            onMenu = if (kidActions.hasMenu) { open: Boolean ->
+                                if (open) onOpenSwipe(null)
+                                kidMenu = open
+                            } else null,
                             actions = kidSemantics,
                             menu = { close -> RowMenu(section, kid, kidActions, sections, status, archivedList, close) },
                         ) { onOpenChat(kid) }
@@ -1433,16 +1469,23 @@ private fun rowActions(
     val pin = controls?.takeIf { chat.canPrefer }?.let { c -> { c.run(app.lody.android.runtime.StatusViewCommand.SetPinned(chat.id, !chat.pinned)) {} } }
     val trailing = buildList {
         if (status && !settled) {
-            add(SwipeAction(labels.settle, LodyIcons.Check) { actions!!.settle(target) })
-            add(SwipeAction(labels.later, LodyIcons.Clock) { actions!!.later(target) })
+            add(SwipeAction(labels.settle, LodyIcons.Check, SwipeTone.Success) { actions!!.settle(target) })
+            add(SwipeAction(labels.later, LodyIcons.Clock, SwipeTone.Warning) { actions!!.later(target) })
         } else if (settled) {
             if (status && tier == app.lody.android.runtime.StatusTier.Settled) {
-                add(SwipeAction(labels.focus, LodyIcons.Undo) { actions!!.focus(target) })
+                add(SwipeAction(labels.focus, LodyIcons.Undo, SwipeTone.Unread) { actions!!.focus(target) })
             }
-            if (archive != null && controls != null) add(SwipeAction(labels.archive, LodyIcons.Inbox, danger = true, onClick = archive))
+            if (archive != null && controls != null) add(SwipeAction(labels.archive, LodyIcons.Inbox, SwipeTone.Yellow, onClick = archive))
         }
     }
-    val leading = pin?.let { SwipeAction(if (chat.pinned) labels.unpin else labels.pin, LodyIcons.Pin, onClick = it) }
+    val leading = pin?.let {
+        SwipeAction(
+            if (chat.pinned) labels.unpin else labels.pin,
+            LodyIcons.Pin,
+            if (chat.pinned) SwipeTone.Neutral else SwipeTone.Accent,
+            onClick = it,
+        )
+    }
     return RowActions(target, status, settle = status && !settled, focus = status && (settled || later), pin, archive, leading, trailing)
 }
 
@@ -1509,7 +1552,7 @@ private data class RowLabels(
 ) {
     companion object {
         @Composable fun current() = RowLabels(
-            stringResource(R.string.status_later), stringResource(R.string.status_action_settle), stringResource(R.string.status_focus),
+            stringResource(R.string.status_later), stringResource(R.string.status_swipe_settle), stringResource(R.string.status_focus),
             stringResource(R.string.status_action_pin), stringResource(R.string.status_action_unpin),
             stringResource(R.string.home_archive), stringResource(R.string.status_action_move_up),
             stringResource(R.string.status_action_move_down), stringResource(R.string.bar_more),
@@ -1517,63 +1560,240 @@ private data class RowLabels(
     }
 }
 
-private class SwipeAction(val label: String, val icon: ImageVector, val danger: Boolean = false, val onClick: () -> Unit)
+internal enum class SwipeTone { Unread, Accent, Success, Warning, Yellow, Neutral }
+
+internal fun SwipeTone.containerColor(colors: LodyColors): Color = when (this) {
+    SwipeTone.Unread -> colors.accentDefault
+    SwipeTone.Accent -> colors.accentSolid
+    SwipeTone.Success -> colors.successSolid
+    SwipeTone.Warning -> colors.warningSolid
+    SwipeTone.Yellow -> colors.yellowSolid
+    SwipeTone.Neutral -> colors.neutralSolid
+}
+
+internal fun SwipeTone.foregroundColor(colors: LodyColors): Color = when (this) {
+    // The unread accent stays vivid, so its label follows the theme's opposing ink.
+    SwipeTone.Unread -> colors.textOnAccentDefault
+    SwipeTone.Yellow -> colors.textOnYellow
+    else -> colors.textOnAccent
+}
+
+internal class SwipeAction(
+    val label: String,
+    val icon: ImageVector,
+    val tone: SwipeTone,
+    val onClick: () -> Unit,
+)
+
+internal fun swipeSlotWidthPx(
+    labelWidthsPx: List<Int>,
+    horizontalPaddingPx: Int,
+    minPx: Float,
+    maxPx: Float,
+    rowWidthPx: Int = 0,
+): Float {
+    if (labelWidthsPx.isEmpty()) return 0f
+    val widest = labelWidthsPx.max()
+    val needed = (widest + horizontalPaddingPx * 2).toFloat()
+    val perTileCap = if (rowWidthPx > 0) (rowWidthPx * 0.72f) / labelWidthsPx.size else maxPx
+    val cap = minOf(maxPx, perTileCap).coerceAtLeast(minPx.coerceAtMost(perTileCap))
+    return maxOf(minPx, needed).coerceAtMost(cap)
+}
+
+internal fun swipeSnapTarget(
+    drag: Float,
+    startReveal: Float,
+    startMax: Float,
+    endMax: Float,
+    endSlotPx: Float,
+): Float = when {
+    startReveal > 0f -> if (drag < startMax * 0.7f) 0f else startMax
+    startReveal < 0f -> if (drag > -endMax * 0.75f) 0f else -endMax
+    drag > startMax * 0.35f && startMax > 0f -> startMax
+    drag < -minOf(endSlotPx * 0.55f, endMax * 0.4f) && endMax > 0f -> -endMax
+    else -> 0f
+}
 
 /**
  * Swipe to reveal row actions, then tap one (no full-swipe commit), as the Tab panel's Close. The
  * same actions stay in the long-press menu and TalkBack's actions.
  */
 @Composable
-private fun SwipeActions(leading: SwipeAction?, trailing: List<SwipeAction>, content: @Composable () -> Unit) {
-    if (leading == null && trailing.isEmpty()) { content(); return }
-    val slot = LodySize.listRow + LodySpacing.lg
-    val slotPx = with(LocalDensity.current) { slot.toPx() }
-    val startMax = if (leading != null) slotPx else 0f
-    val endMax = trailing.size * slotPx
+internal fun SwipeActions(
+    leading: SwipeAction?,
+    trailing: List<SwipeAction>,
+    isOpen: Boolean = true,
+    onOpenChange: (Boolean) -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    if (leading == null && trailing.isEmpty()) {
+        content()
+        return
+    }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = LodyTheme.typography.label
+    val leadingLabel = leading?.label
+    val trailingLabels = trailing.map { it.label }
+    val leadingWidths = remember(leadingLabel, labelStyle, density) {
+        listOfNotNull(leadingLabel).map { measurer.measure(it, style = labelStyle, maxLines = 1, softWrap = false).size.width }
+    }
+    val trailingWidths = remember(trailingLabels, labelStyle, density) {
+        trailingLabels.map { measurer.measure(it, style = labelStyle, maxLines = 1, softWrap = false).size.width }
+    }
+    var rowWidthPx by remember { mutableIntStateOf(0) }
+    val horizontalPaddingPx = with(density) { LodySpacing.md.roundToPx() }
+    val minPx = with(density) { LodySize.swipeActionMin.toPx() }
+    val maxPx = with(density) { LodySize.swipeActionMax.toPx() }
+    val startSlotPx = swipeSlotWidthPx(leadingWidths, horizontalPaddingPx, minPx, maxPx, rowWidthPx)
+    val endSlotPx = swipeSlotWidthPx(trailingWidths, horizontalPaddingPx, minPx, maxPx, rowWidthPx)
+    val startMax = if (leading != null) startSlotPx else 0f
+    val endMax = trailing.size * endSlotPx
+    val startSlot = with(density) { startSlotPx.toDp() }
+    val endSlot = with(density) { endSlotPx.toDp() }
     var reveal by remember { mutableFloatStateOf(0f) }
     var drag by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val rtl = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val offset by animateFloatAsState(if (dragging) drag else reveal, tween(if (dragging) 0 else 160), label = "rowSwipe")
-    val colors = LodyTheme.colors
-    Box(Modifier.fillMaxWidth().height(IntrinsicSize.Min).clipToBounds()) {
-        if (leading != null && offset > 1f) Row(Modifier.align(Alignment.CenterStart).fillMaxHeight()) { SwipeButton(leading, slot) { reveal = 0f; leading.onClick() } }
-        if (trailing.isNotEmpty() && offset < -1f) Row(Modifier.align(Alignment.CenterEnd).fillMaxHeight()) {
-            trailing.forEach { action -> SwipeButton(action, slot) { reveal = 0f; action.onClick() } }
+    LaunchedEffect(isOpen) {
+        if (!isOpen && !dragging && reveal != 0f) reveal = 0f
+    }
+    LaunchedEffect(startMax, endMax) {
+        if (dragging) return@LaunchedEffect
+        val next = when {
+            reveal > 0f && startMax <= 0f -> 0f
+            reveal < 0f && endMax <= 0f -> 0f
+            reveal > 0f -> startMax
+            reveal < 0f -> -endMax
+            else -> 0f
         }
-        Box(Modifier.fillMaxWidth().offset { IntOffset((if (rtl) -offset else offset).roundToInt(), 0) }.background(homePageColor())
-            .pointerInput(startMax, endMax) {
-                detectHorizontalDragGestures(
-                    onDragStart = { drag = reveal; dragging = true },
-                    onDragEnd = {
-                        reveal = when {
-                            drag > startMax / 2 && startMax > 0 -> startMax
-                            drag < -endMax / 2 && endMax > 0 -> -endMax
-                            else -> 0f
+        if (next != reveal) {
+            reveal = next
+            if (next == 0f && isOpen) onOpenChange(false)
+        }
+    }
+    val offset by animateFloatAsState(
+        targetValue = if (dragging) drag else reveal,
+        animationSpec = if (dragging) snap() else tween(LodyMotion.baseMillis, easing = LodyMotion.standard),
+        label = "rowSwipe",
+    )
+    val offsetPx = offset.roundToInt()
+    val revealedWidthPx = abs(offsetPx)
+    val revealedDp = with(density) { revealedWidthPx.toDp() }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .onSizeChanged { rowWidthPx = it.width }
+            .clipToBounds(),
+    ) {
+        if (revealedWidthPx > 0) {
+            Box(Modifier.matchParentSize()) {
+                if (leading != null && offsetPx > 0) {
+                    Row(Modifier.align(Alignment.CenterStart).width(revealedDp).fillMaxHeight()) {
+                        SwipeButton(leading, startSlot, Modifier.weight(1f).fillMaxHeight(), enabled = !dragging && reveal != 0f) {
+                            reveal = 0f
+                            onOpenChange(false)
+                            leading.onClick()
                         }
-                        dragging = false
-                    },
-                    onDragCancel = { dragging = false },
-                    onHorizontalDrag = { change, amount -> change.consume(); drag = (drag + if (rtl) -amount else amount).coerceIn(-endMax, startMax) },
-                )
-            }) {
+                    }
+                }
+                if (trailing.isNotEmpty() && offsetPx < 0) {
+                    Row(Modifier.align(Alignment.CenterEnd).width(revealedDp).fillMaxHeight()) {
+                        trailing.forEach { action ->
+                            SwipeButton(action, endSlot, Modifier.weight(1f).fillMaxHeight(), enabled = !dragging && reveal != 0f) {
+                                reveal = 0f
+                                onOpenChange(false)
+                                action.onClick()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(if (rtl) -offsetPx else offsetPx, 0) }
+                .background(homePageColor())
+                .pointerInput(startMax, endMax, rtl) {
+                    var startReveal = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            startReveal = reveal
+                            drag = reveal
+                            dragging = true
+                            onOpenChange(true)
+                        },
+                        onDragEnd = {
+                            reveal = swipeSnapTarget(drag, startReveal, startMax, endMax, endSlotPx)
+                            dragging = false
+                            onOpenChange(reveal != 0f)
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            if (reveal == 0f) onOpenChange(false)
+                        },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            drag = (drag + if (rtl) -amount else amount).coerceIn(-endMax, startMax)
+                        },
+                    )
+                },
+        ) {
             content()
             // While revealed, a tap on the row only closes the actions.
-            if (reveal != 0f) Box(Modifier.matchParentSize().clickable(interactionSource = null, indication = null) { reveal = 0f })
+            if (reveal != 0f) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .clickable(interactionSource = null, indication = null) {
+                            reveal = 0f
+                            onOpenChange(false)
+                        },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SwipeButton(action: SwipeAction, width: Dp, onClick: () -> Unit) {
+private fun SwipeButton(
+    action: SwipeAction,
+    slotWidth: Dp,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     val colors = LodyTheme.colors
-    Column(
-        Modifier.width(width).fillMaxHeight().background(if (action.danger) colors.dangerDefault else colors.bgSunken).clickable(role = Role.Button, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    val bg = action.tone.containerColor(colors)
+    val fg = action.tone.foregroundColor(colors)
+    BoxWithConstraints(
+        modifier
+            .background(bg)
+            .clipToBounds()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        val tint = if (action.danger) Color.White else colors.textPrimary
-        Glyph(action.icon, tint, LodyIconSize.sm)
-        Text(action.label, style = LodyTheme.typography.footnote, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val compact = maxHeight < LodySize.controlLg + LodySpacing.xs
+        val iconSize = if (compact) LodyIconSize.sm else LodyIconSize.md
+        val gap = if (compact) LodySpacing.xxs else LodySpacing.xs
+        Column(
+            Modifier
+                .requiredWidth(slotWidth)
+                .padding(horizontal = LodySpacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
+        ) {
+            Glyph(action.icon, fg, iconSize)
+            Text(
+                action.label,
+                style = LodyTheme.typography.label,
+                color = fg,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
