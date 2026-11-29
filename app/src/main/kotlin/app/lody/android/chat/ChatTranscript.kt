@@ -216,7 +216,8 @@ fun ChatTranscript(
             val layout = state.layoutInfo
             val tail = layout.visibleItemsInfo.lastOrNull()
             FollowLayout(following, state.isScrollInProgress, state.canScrollForward,
-                layout.totalItemsCount, layout.viewportEndOffset, tail?.index, tail?.offset, tail?.size)
+                layout.totalItemsCount, layout.viewportEndOffset, layout.afterContentPadding,
+                tail?.index, tail?.offset, tail?.size)
         }.collect { layout ->
             if (layout.follow && !layout.scrolling && layout.more && layout.count > 0)
                 state.scrollToItem(layout.count - 1)
@@ -318,7 +319,8 @@ fun ChatTranscript(
 
 private data class FollowLayout(
     val follow: Boolean, val scrolling: Boolean, val more: Boolean, val count: Int,
-    val viewportEnd: Int, val tailIndex: Int?, val tailOffset: Int?, val tailSize: Int?,
+    val viewportEnd: Int, val afterContentPadding: Int,
+    val tailIndex: Int?, val tailOffset: Int?, val tailSize: Int?,
 )
 
 /** A toggled row and its offset from the list's top before the toggle; [serial] re-runs equal toggles. */

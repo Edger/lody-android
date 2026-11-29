@@ -42,12 +42,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -1901,8 +1902,10 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var scrollToLatest by remember { mutableIntStateOf(0) }
     val atLatest by remember { derivedStateOf { !listState.canScrollForward } }
     val headerHeight = LodySize.controlLg + LodySpacing.md
+    var containerHeightPx by remember { mutableIntStateOf(0) }
     var columnHeightPx by remember { mutableIntStateOf(0) }
     var chromeHeightPx by remember { mutableIntStateOf(0) }
+    var bottomDockHeightPx by remember { mutableIntStateOf(0) }
     Scaffold(
         containerColor = colors.bgBase,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -1922,19 +1925,38 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 }
             }
         }
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .imePadding().windowInsetsPadding(
-                WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom),
-            ).onSizeChanged { columnHeightPx = it.height }) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val top = headerRoom
+        val overlayCrowded = remember(headerRoom, density) {
+            derivedStateOf {
+                containerHeightPx > 0 &&
+                    with(density) { (containerHeightPx - bottomDockHeightPx).toDp() } <
+                    headerRoom + LodySize.controlLg + LodySpacing.sm
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .imePadding()
+                .onSizeChanged { containerHeightPx = it.height },
+        ) {
+            // Tracks the available height clear of the bottom navigation bar / cutout after IME
+            // consumption so `fitMentionDockHeight` sees the same space as before.
+            Spacer(
+                Modifier
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom))
+                    .onSizeChanged { columnHeightPx = it.height },
+            )
+            val top = headerRoom
+            ScopedBottomInset({ with(density) { bottomDockHeightPx.toDp() } + LodySpacing.md }) { bottomInset ->
                 if (context.session?.isTabClosed == true || all.isEmpty()) {
-                    Box(Modifier.fillMaxSize().padding(top = top), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().padding(top = top, bottom = bottomInset), contentAlignment = Alignment.Center) {
                         Text(stringResource(if (context.session?.isTabClosed == true) R.string.chat_tabs_all_closed else if (isDraftTab || status == "live") R.string.chat_empty else if (status == "offline") R.string.chat_offline else R.string.chat_loading), style = LodyTheme.typography.body, color = colors.textSecondary)
                     }
                 } else {
-                    // The transcript scrolls under the floating header.
+                    // The transcript scrolls under the floating header and behind the translucent bottom chrome.
                     val transcriptSelection = remember { TranscriptSelection() }
                     LaunchedEffect(selectingForShare) { if (selectingForShare) transcriptSelection.clear() }
                     val transcriptShareSelection = remember(selectingForShare, selectableShareIds, shareSelectedIds) {
@@ -1946,230 +1968,258 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                         )
                     }
                     CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides transcriptLinks, LocalSessionImages provides sessionImages, LocalSessionFiles provides sessionFiles, LocalMessageQuoter provides quoter.takeIf { context.session?.isTabClosed != true && !selectingForShare }, LocalTranscriptSelection provides transcriptSelection) { ChatTranscript(
-                        all, Modifier.fillMaxSize().clearsTranscriptSelection(transcriptSelection), contentPadding = PaddingValues(top = top + if (creationNotice != null) LodySize.controlLg else LodySpacing.none, bottom = LodySpacing.md), state = listState, scrollToLatest = scrollToLatest,
-                        historyHasMore = historyHasMore, historyLoading = historyLoading,
-                        loadEarlier = { repository.loadOlder(scope, id) },
-                        onForgetPending = if (selectingForShare) null else ({ forgetId = it }),
-                        retryablePendingIds = if (selectingForShare) emptySet() else retryablePendingIds,
-                        onRetryPending = if (selectingForShare) null else ({ inputId ->
-                            if (outboxRecord?.turnId == inputId && outboxRecord.phase == "failed") {
-                                application.sessionOutbox.retry(scope, id, inputId)
-                            } else coroutines.launch {
-                                try {
-                                    val outcome = repository.retryPendingInput(scope, id, inputId)
-                                    val reconciled = application.sessionOutbox.reconcile(scope, id, inputId, outcome)
-                                    if (reconciled && (outcome == "not_saved" || outcome == "terminal")) {
-                                        snackbar.showSnackbar(failedText)
+                        all, Modifier.fillMaxSize().clearsTranscriptSelection(transcriptSelection), contentPadding = PaddingValues(top = top + if (creationNotice != null) LodySize.controlLg else LodySpacing.none, bottom = bottomInset), state = listState, scrollToLatest = scrollToLatest,
+                            historyHasMore = historyHasMore, historyLoading = historyLoading,
+                            loadEarlier = { repository.loadOlder(scope, id) },
+                            onForgetPending = if (selectingForShare) null else ({ forgetId = it }),
+                            retryablePendingIds = if (selectingForShare) emptySet() else retryablePendingIds,
+                            onRetryPending = if (selectingForShare) null else ({ inputId ->
+                                if (outboxRecord?.turnId == inputId && outboxRecord.phase == "failed") {
+                                    application.sessionOutbox.retry(scope, id, inputId)
+                                } else coroutines.launch {
+                                    try {
+                                        val outcome = repository.retryPendingInput(scope, id, inputId)
+                                        val reconciled = application.sessionOutbox.reconcile(scope, id, inputId, outcome)
+                                        if (reconciled && (outcome == "not_saved" || outcome == "terminal")) {
+                                            snackbar.showSnackbar(failedText)
+                                        }
                                     }
+                                    catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) { snackbar.showSnackbar(recoverFailure) }
                                 }
-                                catch (cancelled: CancellationException) { throw cancelled }
-                                catch (_: Exception) { snackbar.showSnackbar(recoverFailure) }
-                            }
-                        }),
-                        actions = if (selectingForShare) MessageActionState() else messageActions,
-                        relatedSessions = context.relatedSessions,
-                        navigateSession = { target -> if (!selectingForShare && SessionRelations.target(target, context.relatedSessions) != null) onSelectTab(target) },
-                        loadDetail = { entryId, itemId -> repository.detail(scope, id, entryId, itemId) },
-                        loadDiff = { entryId, path -> repository.turnDiff(scope, id, entryId, path) },
-                        meId = context.me?.id,
-                        decideProposal = if (selectingForShare) null else ({ card, accept -> repository.decideProposal(scope, id, card.entryId, card.itemId, accept) }),
-                        inspectProposal = { card -> repository.inspectProposal(scope, id, card.entryId, card.itemId) },
-                        openSchedule = if (selectingForShare) null else onOpenSchedule,
-                        proposalReads = proposalReads + proposalRefresh,
-                        failureActions = failureActions.takeIf { context.session?.isTabClosed != true && !context.readOnly && !selectingForShare },
-                        // An open conversation takes an answer once commands are ready, including during a Roost history reconnect; otherwise the approval just waits.
-                        respondPermission = if (controlReady && context.session?.isTabClosed != true && !selectingForShare) ({ entryId, itemId, requestId, optionId, answers ->
-                            repository.respondPermission(scope, id, entryId, itemId, requestId, optionId, answers)
-                        }) else null,
-                        shareSelection = transcriptShareSelection,
-                    ) }
-                }
-                ChatHeader(context.title, context.tabs, context.closedTabs, id, false, changingTab, onBack, onSelectTab, createTab, changeTab, context.machineName, machineOnline, loadMachine,
-                    onBrowseFiles = if (!isDraftTab && ProjectFiles.browsable(context.session, creationUnconfirmed)) ({ browsingFiles = true }) else null,
-                    previews = previewMenu.takeIf { !isDraftTab && context.session?.archived != true && context.session?.isTabClosed != true && !creationUnconfirmed && isPlaintextWorkspace },
-                    status = statusMenu.takeUnless { isDraftTab },
-                    onShareImage = if (!isDraftTab && context.session?.isTabClosed != true && !creationUnconfirmed && isPlaintextWorkspace && !selectingForShare) startShareImage else null,
-                    shareBusy = shareLoading)
-                if (creationNotice != null) {
-                    Text(creationNotice,
-                        modifier = Modifier.align(Alignment.TopCenter).padding(top = top).padding(horizontal = TranscriptMargin),
-                        style = LodyTheme.typography.footnote, color = colors.textSecondary)
-                }
-                val closedOrDraft = context.session?.isTabClosed == true || creationUnconfirmed || isDraftTab
-                val historyLabel = if (closedOrDraft) null else historySync?.let { historySyncLabel(it) }
-                val connectionSlot = when {
-                    closedOrDraft -> null
-                    status == "offline" -> "paused"
-                    status != "live" && connectingShown -> "connecting"
-                    historyLabel != null -> "history"
-                    else -> null
-                }
-                if (connectionSlot != null) {
-                    val paused = connectionSlot == "paused"
-                    val connectionLabel = when (connectionSlot) {
-                        "paused" -> stringResource(R.string.chat_connection_paused)
-                        "connecting" -> stringResource(R.string.chat_connection_connecting)
-                        else -> null
-                    }
-                    val statusLabel = listOfNotNull(historyLabel, connectionLabel).joinToString("\n")
-                    val inset = if (historyLabel != null) TranscriptMargin + LodySize.controlMd else TranscriptMargin
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = inset, end = inset, bottom = LodySpacing.md)
-                            .lodyFloatingCapsule()
-                            .then(if (paused) Modifier.clickable(role = Role.Button) {
-                                historySync = null
-                                manualReconnect = true
-                                connectingShown = true
-                                retry++
-                            } else Modifier)
-                            .padding(horizontal = LodySpacing.md, vertical = LodySpacing.xs + LodySpacing.xxs)
-                            .semantics { contentDescription = statusLabel },
-                    ) {
-                        Text(statusLabel, style = LodyTheme.typography.subhead, color = colors.textPrimary,
-                            maxLines = if (historyLabel == null) 1 else 4, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                // Web's round "scroll to latest" button, shown once the reader has scrolled up.
-                if (context.session?.isTabClosed != true && !atLatest && all.isNotEmpty()) {
-                    val label = stringResource(R.string.chat_scroll_latest)
-                    RoundButton(
-                        LodyIcons.Expand, label,
-                        Modifier.align(Alignment.BottomEnd).padding(end = TranscriptMargin, bottom = LodySpacing.md),
-                    ) { scrollToLatest++ }
+                            }),
+                            actions = if (selectingForShare) MessageActionState() else messageActions,
+                            relatedSessions = context.relatedSessions,
+                            navigateSession = { target -> if (!selectingForShare && SessionRelations.target(target, context.relatedSessions) != null) onSelectTab(target) },
+                            loadDetail = { entryId, itemId -> repository.detail(scope, id, entryId, itemId) },
+                            loadDiff = { entryId, path -> repository.turnDiff(scope, id, entryId, path) },
+                            meId = context.me?.id,
+                            decideProposal = if (selectingForShare) null else ({ card, accept -> repository.decideProposal(scope, id, card.entryId, card.itemId, accept) }),
+                            inspectProposal = { card -> repository.inspectProposal(scope, id, card.entryId, card.itemId) },
+                            openSchedule = if (selectingForShare) null else onOpenSchedule,
+                            proposalReads = proposalReads + proposalRefresh,
+                            failureActions = failureActions.takeIf { context.session?.isTabClosed != true && !context.readOnly && !selectingForShare },
+                            // An open conversation takes an answer once commands are ready, including during a Roost history reconnect; otherwise the approval just waits.
+                            respondPermission = if (controlReady && context.session?.isTabClosed != true && !selectingForShare) ({ entryId, itemId, requestId, optionId, answers ->
+                                repository.respondPermission(scope, id, entryId, itemId, requestId, optionId, answers)
+                            }) else null,
+                            shareSelection = transcriptShareSelection,
+                        ) }
                 }
             }
-            if (selectingForShare && context.session?.isTabClosed != true) {
-                val allSelected = selectableShareIds.isNotEmpty() && selectableShareIds.all { it in shareSelectedIds }
-                MessageSelectionToolbar(
-                    selectedCount = selectedShareMessages.size,
-                    allSelected = allSelected,
-                    hasSelectable = selectableShareIds.isNotEmpty(),
-                    onToggleAll = {
-                        shareSelectedIds = ChatMessageSelection.toggleAll(shareSelectedIds, selectableShareIds)
-                    },
-                    onCancel = {
-                        sharePreviewOpen = false
-                        shareSelectionData = null
-                        shareSelectedIds = emptySet()
-                    },
-                    onPreview = {
-                        if (selectedShareMessages.isNotEmpty()) sharePreviewOpen = true
-                    },
-                )
-            } else {
-                Column(Modifier.fillMaxWidth().onSizeChanged { chromeHeightPx = it.height }) {
-                    if (bar != null && context.session?.isTabClosed != true) {
-                        ChatActionBar(
-                            bar,
-                            writing = writing,
-                            // `writing` changes with every begin/finish, so this read recomposes with it.
-                            pullRequestBusy = writing != null && bar.pullRequest?.let(prUpdates::writes) == true,
-                            pullRequestPanel = pullRequestPanel,
-                            panelFor = panelFor,
-                            onOpenWorkspaceChanges = { workspaceChangesScope = it },
-                            // The menu shows the uncommitted list's own ± instead of the branch totals.
-                            loadUncommittedTotals = {
-                                when (val changes = repository.workspaceChanges(scope, id, DiffScope.Uncommitted)) {
-                                    is WorkspaceChanges.Ready -> {
-                                        uncommittedChanges = changes
-                                        uncommittedLoadedAt = System.currentTimeMillis()
-                                        uncommittedSummary(changes.files)
-                                    }
-                                    is WorkspaceChanges.Unavailable -> null
+            val closedOrDraft = context.session?.isTabClosed == true || creationUnconfirmed || isDraftTab
+            val historyLabel = if (closedOrDraft) null else historySync?.let { historySyncLabel(it) }
+            val connectionSlot = when {
+                closedOrDraft -> null
+                status == "offline" -> "paused"
+                status != "live" && connectingShown -> "connecting"
+                historyLabel != null -> "history"
+                else -> null
+            }
+            val showScrollToLatest = context.session?.isTabClosed != true && !atLatest && all.isNotEmpty()
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                if (connectionSlot != null || showScrollToLatest) {
+                    ScopedOverlayVisibility({ overlayCrowded.value }) {
+                        Box(Modifier.zIndex(1f).fillMaxWidth().padding(bottom = LodySpacing.sm)) {
+                            if (connectionSlot != null) {
+                                val paused = connectionSlot == "paused"
+                                val connectionLabel = when (connectionSlot) {
+                                    "paused" -> stringResource(R.string.chat_connection_paused)
+                                    "connecting" -> stringResource(R.string.chat_connection_connecting)
+                                    else -> null
                                 }
-                            },
-                            relations = if (hasRelations) ({ SessionRelationsChip(id, context.relatedSessions, onSelectTab) }) else null,
-                            devices = if (devicePlatforms.isNotEmpty()) ({
-                                devicePlatforms.forEach { platform ->
-                                    DevicePreviewChip(platform, if (platform == DevicePlatform.IOS) iosPreview else androidPreview) { openDevice(platform) }
+                                val statusLabel = listOfNotNull(historyLabel, connectionLabel).joinToString("\n")
+                                val inset = if (historyLabel != null) TranscriptMargin + LodySize.controlMd else TranscriptMargin
+                                Box(
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(horizontal = inset)
+                                        .lodyFloatingCapsule(surfaceAlpha = LodyOpacity.floatingSurface)
+                                        .then(if (paused) Modifier.clickable(role = Role.Button) {
+                                            historySync = null
+                                            manualReconnect = true
+                                            connectingShown = true
+                                            retry++
+                                        } else Modifier)
+                                        .padding(horizontal = LodySpacing.md, vertical = LodySpacing.xs + LodySpacing.xxs)
+                                        .semantics { contentDescription = statusLabel },
+                                ) {
+                                    Text(statusLabel, style = LodyTheme.typography.subhead, color = colors.textPrimary,
+                                        maxLines = if (historyLabel == null) 1 else 4, overflow = TextOverflow.Ellipsis)
                                 }
-                            }) else null,
-                            onAction = { action ->
-                                // Only while still offered, so a menu left open cannot act for a state that moved on.
-                                when {
-                                    writing != null || action !in bar.actions -> Unit
-                                    action == SessionInfoBar.Action.Merge -> mergeTarget = bar.pullRequest
-                                    action == SessionInfoBar.Action.ReadyForReview -> bar.pullRequest?.let { writePullRequest(it, null) }
-                                    else -> sendText(bar.prompt(action, prompts), emptyList(), emptyList())
-                                }
-                            },
-                            onCopied = { coroutines.launch { snackbar.showSnackbar(it) } },
-                        )
-                    }
-                    val displayModelId = capability?.resolvedModelId(rawModelId, optionValues)
-                    val modelName = capability?.models?.firstOrNull { it.id == displayModelId }?.name ?: displayModelId ?: session?.modelName ?: agentName
-                    val displayEffort = capability?.resolvedEffort(rawModelId, rawEffort, optionValues) ?: effort?.takeIf { !it.equals("default", ignoreCase = true) }
-                    val displayModeId = permission?.value ?: modeId
-                    val displayModeLabel = permission?.options?.firstOrNull { it.id == permission.value }?.name ?: capability?.modes?.firstOrNull { it.id == modeId }?.name
-                    if (quotaNotice != null && context.session?.isTabClosed != true) Text(
-                        quotaNotice,
-                        style = LodyTheme.typography.footnote,
-                        color = LodyTheme.colors.textSecondary,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = LodySpacing.lg, vertical = LodySpacing.xs).testTag("session-free-turn-notice"),
-                    )
-                    if (context.session?.isTabClosed != true && queueRows.isNotEmpty()) {
-                        ChatQueueSheet(
-                            items = queueRows,
-                            canMutate = canMutateQueue && !queueBusy,
-                            running = running || runningTurn != null,
-                            canSteerNow = controlReady && runningTurn != null && !queueBusy && !context.readOnly,
-                            nativeSteerAvailable = capability?.steer == true,
-                            editingCid = queueEdit?.cid,
-                            onAction = handleQueueAction,
-                        )
-                    }
-                    if (context.session?.isTabClosed != true) ChatComposer(
-                        field,
-                        usage = if (chosen && modelId != usage?.modelId) usage?.copy(quota = null) else usage,
-                        onPromptChange = { if (it.text.length <= 32000) { field = app.lody.android.chat.MentionPresentation.edit(field, it); prompt = field.text } },
-                        onFocusChange = { composerFocused = it },
-                        focusRequester = composerFocusRequester,
-                        referencePresentation = mentions.presentation(LodyTheme.colors.accentOnSubtle, LodyTheme.colors.accentSubtle),
-                        enabled = canEdit,
-                        sending = outboxSending,
-                        quotaLocked = quotaLocked,
-                        agentCliType = session?.cliType,
-                        agentType = session?.agentType,
-                        roleEmoji = activeRole?.role?.emoji,
-                        roleName = activeRole?.role?.name,
-                        agentName = options?.agents?.firstOrNull { it.id == session?.agentConfigId }?.name ?: agentName.takeIf { it.isNotBlank() },
-                        face = listOfNotNull(modelName, displayEffort),
-                        mode = displayModeId,
-                        modeLabel = displayModeLabel,
-                        plan = capability?.planOn(optionValues) == true,
-                        fast = capability?.fastOn(optionValues, modelId) == true,
-                        onRunConfig = if (session != null) ({ runConfig = true }) else null,
-                        stoppable = runningTurn != null && controlReady,
-                        stopping = stopping,
-                        attachments = attachments,
-                        onPickPhotos = {
-                            photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
-                        },
-                        onPickFiles = { filePicker.launch(arrayOf("*/*")) },
-                        mcp = if (queueEdit != null) null else composerMcpState,
-                        onToggleMcpServer = { serverId ->
-                            pickedMcpIds = SessionMcpSelection.toggled(selectedMcpIds, serverId)
-                        },
-                        onRemoveAttachment = { removed -> attachments = attachments.filterNot { it.id == removed } },
-                        quotes = quotes,
-                        onOpenQuote = { card -> quoteEditor = QuoteEditing(card.id, card.snapshot, card.comment) },
-                        onRemoveQuote = { removed -> quotes = quotes.filterNot { it.id == removed } },
-                        onSend = send,
-                        onStop = stop,
-                        queueEdit = queueEdit,
-                        onCancelQueueEdit = cancelQueueEdit,
-                        onRemoveKeptAttachment = { editId ->
-                            queueEdit = queueEdit?.let { current ->
-                                current.copy(keptAttachments = current.keptAttachments.filterNot { it.editId == editId })
                             }
-                        },
-                        onSaveQueueEdit = saveQueueEdit,
-                    )
+                            // Web's round "scroll to latest" button, shown once the reader has scrolled up.
+                            if (showScrollToLatest) {
+                                val label = stringResource(R.string.chat_scroll_latest)
+                                RoundButton(
+                                    LodyIcons.Expand, label,
+                                    Modifier.align(Alignment.BottomEnd).padding(end = TranscriptMargin),
+                                    surfaceAlpha = LodyOpacity.floatingSurface,
+                                ) { scrollToLatest++ }
+                            }
+                        }
+                    }
                 }
-                // Docked between the prompt and the keyboard; rows never take focus, so the keyboard stays.
-                MentionDock(mentions, field, active = composerFocused && canSend, loadShortcut = { shortcutId -> repository.shortcut(scope, shortcutId) }, height = { mentionDockHeight.value }) { next -> field = next; prompt = next.text }
+                Box(Modifier.fillMaxWidth().onSizeChanged { bottomDockHeightPx = it.height }) {
+                    if (selectingForShare && context.session?.isTabClosed != true) {
+                        val allSelected = selectableShareIds.isNotEmpty() && selectableShareIds.all { it in shareSelectedIds }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(colors.bgRaised)
+                                .pointerInput(Unit) {}
+                                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)),
+                        ) {
+                            MessageSelectionToolbar(
+                                selectedCount = selectedShareMessages.size,
+                                allSelected = allSelected,
+                                hasSelectable = selectableShareIds.isNotEmpty(),
+                                onToggleAll = {
+                                    shareSelectedIds = ChatMessageSelection.toggleAll(shareSelectedIds, selectableShareIds)
+                                },
+                                onCancel = {
+                                    sharePreviewOpen = false
+                                    shareSelectionData = null
+                                    shareSelectedIds = emptySet()
+                                },
+                                onPreview = {
+                                    if (selectedShareMessages.isNotEmpty()) sharePreviewOpen = true
+                                },
+                            )
+                        }
+                    } else if (context.session?.isTabClosed != true) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .pageBottomFade()
+                                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)),
+                        ) {
+                            Column(Modifier.fillMaxWidth().onSizeChanged { chromeHeightPx = it.height }) {
+                                if (bar != null) {
+                                    ChatActionBar(
+                                        bar,
+                                        writing = writing,
+                                        // `writing` changes with every begin/finish, so this read recomposes with it.
+                                        pullRequestBusy = writing != null && bar.pullRequest?.let(prUpdates::writes) == true,
+                                        pullRequestPanel = pullRequestPanel,
+                                        panelFor = panelFor,
+                                        onOpenWorkspaceChanges = { workspaceChangesScope = it },
+                                        // The menu shows the uncommitted list's own ± instead of the branch totals.
+                                        loadUncommittedTotals = {
+                                            when (val changes = repository.workspaceChanges(scope, id, DiffScope.Uncommitted)) {
+                                                is WorkspaceChanges.Ready -> {
+                                                    uncommittedChanges = changes
+                                                    uncommittedLoadedAt = System.currentTimeMillis()
+                                                    uncommittedSummary(changes.files)
+                                                }
+                                                is WorkspaceChanges.Unavailable -> null
+                                            }
+                                        },
+                                        relations = if (hasRelations) ({ SessionRelationsChip(id, context.relatedSessions, onSelectTab) }) else null,
+                                        devices = if (devicePlatforms.isNotEmpty()) ({
+                                            devicePlatforms.forEach { platform ->
+                                                DevicePreviewChip(platform, if (platform == DevicePlatform.IOS) iosPreview else androidPreview) { openDevice(platform) }
+                                            }
+                                        }) else null,
+                                        onAction = { action ->
+                                            // Only while still offered, so a menu left open cannot act for a state that moved on.
+                                            when {
+                                                writing != null || action !in bar.actions -> Unit
+                                                action == SessionInfoBar.Action.Merge -> mergeTarget = bar.pullRequest
+                                                action == SessionInfoBar.Action.ReadyForReview -> bar.pullRequest?.let { writePullRequest(it, null) }
+                                                else -> sendText(bar.prompt(action, prompts), emptyList(), emptyList())
+                                            }
+                                        },
+                                        onCopied = { coroutines.launch { snackbar.showSnackbar(it) } },
+                                    )
+                                }
+                                val displayModelId = capability?.resolvedModelId(rawModelId, optionValues)
+                                val modelName = capability?.models?.firstOrNull { it.id == displayModelId }?.name ?: displayModelId ?: session?.modelName ?: agentName
+                                val displayEffort = capability?.resolvedEffort(rawModelId, rawEffort, optionValues) ?: effort?.takeIf { !it.equals("default", ignoreCase = true) }
+                                val displayModeId = permission?.value ?: modeId
+                                val displayModeLabel = permission?.options?.firstOrNull { it.id == permission.value }?.name ?: capability?.modes?.firstOrNull { it.id == modeId }?.name
+                                if (quotaNotice != null) Text(
+                                    quotaNotice,
+                                    style = LodyTheme.typography.footnote,
+                                    color = LodyTheme.colors.textSecondary,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = LodySpacing.lg, vertical = LodySpacing.xs).testTag("session-free-turn-notice"),
+                                )
+                                if (queueRows.isNotEmpty()) {
+                                    ChatQueueSheet(
+                                        items = queueRows,
+                                        canMutate = canMutateQueue && !queueBusy,
+                                        running = running || runningTurn != null,
+                                        canSteerNow = controlReady && runningTurn != null && !queueBusy && !context.readOnly,
+                                        nativeSteerAvailable = capability?.steer == true,
+                                        editingCid = queueEdit?.cid,
+                                        onAction = handleQueueAction,
+                                    )
+                                }
+                                ChatComposer(
+                                    field,
+                                    usage = if (chosen && modelId != usage?.modelId) usage?.copy(quota = null) else usage,
+                                    onPromptChange = { if (it.text.length <= 32000) { field = app.lody.android.chat.MentionPresentation.edit(field, it); prompt = field.text } },
+                                    onFocusChange = { composerFocused = it },
+                                    focusRequester = composerFocusRequester,
+                                    referencePresentation = mentions.presentation(LodyTheme.colors.accentOnSubtle, LodyTheme.colors.accentSubtle),
+                                    enabled = canEdit,
+                                    sending = outboxSending,
+                                    quotaLocked = quotaLocked,
+                                    agentCliType = session?.cliType,
+                                    agentType = session?.agentType,
+                                    roleEmoji = activeRole?.role?.emoji,
+                                    roleName = activeRole?.role?.name,
+                                    agentName = options?.agents?.firstOrNull { it.id == session?.agentConfigId }?.name ?: agentName.takeIf { it.isNotBlank() },
+                                    face = listOfNotNull(modelName, displayEffort),
+                                    mode = displayModeId,
+                                    modeLabel = displayModeLabel,
+                                    plan = capability?.planOn(optionValues) == true,
+                                    fast = capability?.fastOn(optionValues, modelId) == true,
+                                    onRunConfig = if (session != null) ({ runConfig = true }) else null,
+                                    stoppable = runningTurn != null && controlReady,
+                                    stopping = stopping,
+                                    attachments = attachments,
+                                    onPickPhotos = {
+                                        photoPicker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                                    },
+                                    onPickFiles = { filePicker.launch(arrayOf("*/*")) },
+                                    mcp = if (queueEdit != null) null else composerMcpState,
+                                    onToggleMcpServer = { serverId ->
+                                        pickedMcpIds = SessionMcpSelection.toggled(selectedMcpIds, serverId)
+                                    },
+                                    onRemoveAttachment = { removed -> attachments = attachments.filterNot { it.id == removed } },
+                                    quotes = quotes,
+                                    onOpenQuote = { card -> quoteEditor = QuoteEditing(card.id, card.snapshot, card.comment) },
+                                    onRemoveQuote = { removed -> quotes = quotes.filterNot { it.id == removed } },
+                                    onSend = send,
+                                    onStop = stop,
+                                    queueEdit = queueEdit,
+                                    onCancelQueueEdit = cancelQueueEdit,
+                                    onRemoveKeptAttachment = { editId ->
+                                        queueEdit = queueEdit?.let { current ->
+                                            current.copy(keptAttachments = current.keptAttachments.filterNot { it.editId == editId })
+                                        }
+                                    },
+                                    onSaveQueueEdit = saveQueueEdit,
+                                )
+                            }
+                            // Docked between the prompt and the keyboard; rows never take focus, so the keyboard stays.
+                            MentionDock(mentions, field, active = composerFocused && canSend, loadShortcut = { shortcutId -> repository.shortcut(scope, shortcutId) }, height = { mentionDockHeight.value }) { next -> field = next; prompt = next.text }
+                        }
+                    }
+                }
+            }
+            // Drawn after the bottom dock so `ChatHeader` stays above `pageBottomFade()` on cramped viewports.
+            ChatHeader(context.title, context.tabs, context.closedTabs, id, false, changingTab, onBack, onSelectTab, createTab, changeTab, context.machineName, machineOnline, loadMachine,
+                onBrowseFiles = if (!isDraftTab && ProjectFiles.browsable(context.session, creationUnconfirmed)) ({ browsingFiles = true }) else null,
+                previews = previewMenu.takeIf { !isDraftTab && context.session?.archived != true && context.session?.isTabClosed != true && !creationUnconfirmed && isPlaintextWorkspace },
+                status = statusMenu.takeUnless { isDraftTab },
+                onShareImage = if (!isDraftTab && context.session?.isTabClosed != true && !creationUnconfirmed && isPlaintextWorkspace && !selectingForShare) startShareImage else null,
+                shareBusy = shareLoading)
+            if (creationNotice != null) {
+                Text(creationNotice,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = top).padding(horizontal = TranscriptMargin),
+                    style = LodyTheme.typography.footnote, color = colors.textSecondary)
             }
         }
     }
@@ -2373,6 +2423,18 @@ private fun historySyncLabel(sync: RoostHistorySync): String? {
     return listOfNotNull(detail, previous).takeIf { it.isNotEmpty() }?.joinToString("\n")
 }
 
+/** Isolates `bottomDockHeightPx` reads to the transcript/empty-state slot during bottom animations. */
+@Composable
+private fun ScopedBottomInset(bottomInset: () -> Dp, content: @Composable (Dp) -> Unit) {
+    content(bottomInset())
+}
+
+/** Isolates `overlayCrowded` reads so IME frame changes do not recompose the entire conversation screen. */
+@Composable
+private fun ScopedOverlayVisibility(crowded: () -> Boolean, content: @Composable () -> Unit) {
+    if (!crowded()) content()
+}
+
 /** Floating header: title over the tappable machine subtitle, with conditional Tabs and More. */
 @Composable
 internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, closedTabs: List<CatalogSession>, currentId: String, creating: Boolean, busy: String?, onBack: () -> Unit, onSelectTab: (String) -> Unit, onNewTab: () -> Unit, onChangeTab: (String, Boolean) -> Unit, machine: String = "", machineOnline: Boolean? = null, loadMachine: suspend () -> MachinePanelData = { MachinePanelData() }, onBrowseFiles: (() -> Unit)? = null, previews: PreviewMenu? = null, status: StatusMenu? = null, onShareImage: (() -> Unit)? = null, shareBusy: Boolean = false) {
@@ -2553,7 +2615,7 @@ internal fun ConversationTitle(title: String, modifier: Modifier = Modifier) {
 
 /** Web's round glass-like control (header back, scroll to latest). */
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, visualSize: Dp = LodySize.controlLg, onClick: () -> Unit) {
+private fun RoundButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, visualSize: Dp = LodySize.controlLg, surfaceAlpha: Float = 1f, onClick: () -> Unit) {
     val colors = LodyTheme.colors
     IconButton(
         onClick = onClick,
@@ -2561,7 +2623,7 @@ private fun RoundButton(icon: ImageVector, label: String, modifier: Modifier = M
     ) {
         Box(
             Modifier.size(visualSize)
-                .lodyFloatingCapsule(),
+                .lodyFloatingCapsule(surfaceAlpha = surfaceAlpha),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = colors.iconPrimary, modifier = Modifier.size(LodyIconSize.md))
@@ -2772,14 +2834,22 @@ internal fun ChatComposer(
         }
     }
 
+    val surfaceAlpha by androidx.compose.animation.core.animateFloatAsState(
+        if (expanded) LodyOpacity.floatingSurfaceExpanded else LodyOpacity.floatingSurface,
+        label = "composer-surface-alpha",
+    )
     androidx.compose.animation.SharedTransitionLayout {
         Column(
             Modifier
                 .padding(horizontal = LodyLayout.screenPaddingX, vertical = LodySpacing.sm)
                 .fillMaxWidth()
-                .dropShadow(shape, LodyElevations.md.shadow())
-                .clip(shape)
-                .background(colors.bgOverlay, shape)
+                .lodyFloatingSurface(
+                    shape = shape,
+                    elevation = LodyElevations.md,
+                    outline = true,
+                    surfaceAlpha = surfaceAlpha,
+                )
+                .pointerInput(Unit) {}
                 .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow))
                 .padding(LodySpacing.xs),
         ) {
@@ -3024,12 +3094,11 @@ private fun FirstThatFits(modifier: Modifier, stages: List<@Composable (fill: Bo
 
 private val CapsuleHeight = 36.dp
 
-/** One raised capsule of the bar. */
-private fun Modifier.barCapsule(colors: LodyColors): Modifier = this
+/** One translucent floating capsule of the bar. */
+@Composable
+private fun Modifier.barCapsule(): Modifier = this
     .height(CapsuleHeight)
-    .clip(CircleShape)
-    .background(colors.bgRaised)
-    .border(0.5.dp, colors.borderSubtle, CircleShape)
+    .lodyFloatingCapsule(surfaceAlpha = LodyOpacity.floatingSurface)
 
 /** A tappable cell inside a capsule; the capsule draws the surface. */
 @Composable
@@ -3161,7 +3230,7 @@ private fun ContextItem(
         open = true
     }
     if (sheet && pr != null) PullRequestSheet(PullRequestView.of(bar, pr), verdict, onCopied, panel) { sheet = false }
-    Box(modifier.barCapsule(colors)) {
+    Box(modifier.barCapsule()) {
         // Always choose a destination before opening the PR or inspecting changes.
         BarCell(
             description,
@@ -3286,7 +3355,7 @@ private fun GroupContextItem(
         )
         PullRequestSheet(view, ciVerdict(memberPr.ci), onCopied, panelFor?.invoke(memberPr)) { memberId = null }
     }
-    Box(Modifier.barCapsule(colors)) {
+    Box(Modifier.barCapsule()) {
         BarCell(description, onClick = { open = true }, Modifier.padding(horizontal = LodySpacing.xs)) {
             Icon(LodyIcons.ProjectGroup, contentDescription = null,
                 tint = if (failing) colors.dangerDefault else colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))
@@ -3399,7 +3468,7 @@ private fun ActionSplit(actions: List<SessionInfoBar.Action>, onAction: (Session
     val more = stringResource(R.string.bar_more)
     Box {
         Row(
-            Modifier.barCapsule(colors),
+            Modifier.barCapsule(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Button(

@@ -273,8 +273,7 @@ internal fun DevicePreviewChip(platform: DevicePlatform, preview: DevicePreviewS
     val label = preview.name.takeIf { preview.running && it.isNotEmpty() }
         ?: stringResource(if (platform == DevicePlatform.IOS) R.string.preview_ios else R.string.preview_android)
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(colors.bgRaised)
-            .border(0.5.dp, colors.borderSubtle, CircleShape)
+        Modifier.size(36.dp).lodyFloatingCapsule(surfaceAlpha = LodyOpacity.floatingSurface)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onOpen)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
