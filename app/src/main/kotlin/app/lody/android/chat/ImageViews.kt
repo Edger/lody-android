@@ -63,9 +63,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -91,12 +93,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import app.lody.android.R
+import app.lody.android.designsystem.LodyColors
+import app.lody.android.designsystem.LodyElevations
 import app.lody.android.designsystem.LodyIconButton
 import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
 import app.lody.android.designsystem.LodyRadius
 import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodyTheme
+import app.lody.android.designsystem.shadow
 import app.lody.android.runtime.TurnImage
 import app.lody.android.runtime.TurnItem
 import kotlinx.coroutines.CancellationException
@@ -159,6 +164,17 @@ private val AttachmentTileHeight = 76.dp
 
 /** How many cards of a stack are drawn; the rest wait behind, loaded as they come up. */
 private const val VisibleDepth = 3
+
+/**
+ * Opaque card fill for image placeholders and stacks (matching iOS opaque `.lodyInset`).
+ * Compositing `bgSunken` onto `bgBase` preserves the single-card look while stopping stacked
+ * cards and transparent PNGs from bleeding through each other.
+ */
+internal fun imageCardSurfaceColor(colors: LodyColors): Color =
+    colors.bgSunken.compositeOver(colors.bgBase)
+
+/** Only the top card of a fanned stack renders loading/failure chrome; back cards preload silently. */
+internal fun imageStackShowsCardStatus(depth: Int): Boolean = depth == 0
 
 @Composable
 private fun ImageStack(images: List<TurnImage>, top: Int, onTop: (Int) -> Unit, onOpen: (Int) -> Unit) {
@@ -253,7 +269,9 @@ private fun ImageStack(images: List<TurnImage>, top: Int, onTop: (Int) -> Unit, 
                                     scaleX = scale
                                     scaleY = scale
                                     alpha = if (depth < VisibleDepth || offset.value != 0f) 1f else (VisibleDepth - animated).coerceIn(0f, 1f)
-                                },
+                                }
+                                .dropShadow(CardShape, LodyElevations.card.shadow()),
+                            showStatus = imageStackShowsCardStatus(depth),
                         )
                     }
                 }
@@ -273,7 +291,7 @@ private fun ImageStack(images: List<TurnImage>, top: Int, onTop: (Int) -> Unit, 
 @Composable
 private fun ImageCard(
     image: TurnImage, load: Boolean, scale: ContentScale, modifier: Modifier,
-    compact: Boolean = false, onOpen: (() -> Unit)? = null,
+    compact: Boolean = false, showStatus: Boolean = true, onOpen: (() -> Unit)? = null,
 ) {
     val source = LocalSessionImages.current
     val colors = LodyTheme.colors
@@ -294,12 +312,12 @@ private fun ImageCard(
         else -> Modifier
     }
     Box(
-        modifier.clip(CardShape).background(colors.bgSunken).border(0.5.dp, colors.borderSubtle, CardShape).then(action),
+        modifier.clip(CardShape).background(imageCardSurfaceColor(colors)).border(0.5.dp, colors.borderSubtle, CardShape).then(action),
         contentAlignment = Alignment.Center,
     ) {
         bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = scale) }
-        if (bitmap == null && !failed && load) CircularProgressIndicator(Modifier.size(LodyIconSize.md), strokeWidth = 2.dp, color = colors.iconSecondary)
-        if (failed) {
+        if (showStatus && bitmap == null && !failed && load) CircularProgressIndicator(Modifier.size(LodyIconSize.md), strokeWidth = 2.dp, color = colors.iconSecondary)
+        if (showStatus && failed) {
             // A compact tile has no room for a caption: a circled exclamation, tapped to retry.
             if (compact) {
                 Icon(LodyIcons.Alert, contentDescription = null, modifier = Modifier.size(LodyIconSize.lg), tint = colors.dangerDefault)
