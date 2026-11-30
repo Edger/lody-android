@@ -35,13 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -2460,6 +2454,9 @@ private fun ScopedOverlayVisibility(crowded: () -> Boolean, content: @Composable
     if (!crowded()) content()
 }
 
+/** Visual inset on each side of the 40 dp back button circle inside its 48 dp touch target. */
+private val BackButtonVisualInset = (LodySize.controlLg - LodySize.controlMd) / 2
+
 /** Floating header: title over the tappable machine subtitle, with conditional Tabs and More. */
 @Composable
 internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, closedTabs: List<CatalogSession>, currentId: String, creating: Boolean, busy: String?, onBack: () -> Unit, onSelectTab: (String) -> Unit, onNewTab: () -> Unit, onChangeTab: (String, Boolean) -> Unit, machine: String = "", machineOnline: Boolean? = null, loadMachine: suspend () -> MachinePanelData = { MachinePanelData() }, onBrowseFiles: (() -> Unit)? = null, previews: PreviewMenu? = null, status: StatusMenu? = null, onShareImage: (() -> Unit)? = null, shareBusy: Boolean = false) {
@@ -2487,8 +2484,8 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
         horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
     ) {
         RoundButton(LodyIcons.Back, stringResource(R.string.chat_back), visualSize = LodySize.controlMd, onClick = onBack)
-        Column(Modifier.weight(1f)) {
-            ConversationTitle(title)
+        Column(Modifier.weight(1f).padding(end = BackButtonVisualInset)) {
+            key(currentId) { ConversationTitle(title) }
             if (machine.isNotBlank()) MachineItem(machine, machineOnline, loadMachine)
         }
         Row(Modifier.lodyFloatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
@@ -2606,35 +2603,14 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
     }
 }
 
-/** Mask only overflowing glyphs; Text retains the complete title in accessibility semantics. */
+/** Horizontally scrollable single-line title with edge fades; full title stays in accessibility semantics. */
 @Composable
 internal fun ConversationTitle(title: String, modifier: Modifier = Modifier) {
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    var overflowing by remember(title, rtl) { mutableStateOf(false) }
-    Text(
-        title,
+    LodyScrollingFadingText(
+        text = title,
         style = LodyTheme.typography.bodyEmphasis,
         color = LodyTheme.colors.textPrimary,
-        maxLines = 1,
-        softWrap = false,
-        overflow = TextOverflow.Clip,
-        onTextLayout = { overflowing = it.didOverflowWidth },
-        modifier = modifier.fillMaxWidth()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                if (overflowing && size.width > 0f) {
-                    val fade = LodySpacing.xl.toPx().coerceAtMost(size.width)
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
-                            startX = if (rtl) 0f else size.width - fade,
-                            endX = if (rtl) fade else size.width,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            },
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
