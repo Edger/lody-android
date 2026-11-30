@@ -49,6 +49,8 @@ export const CreateSessionParams = z
     preferRoost: z.boolean().optional(),
     title: z.string(),
     branch: z.string().optional(),
+    /** Local projects: start in a new git worktree (web `project.useWorktree`). */
+    useWorktree: z.boolean().optional(),
     /** Provenance only (web): the Role this session starts as, frozen at its revision. */
     agentRoleId: z.string().min(1).optional(),
     agentRoleRevision: z.number().int().positive().optional(),
