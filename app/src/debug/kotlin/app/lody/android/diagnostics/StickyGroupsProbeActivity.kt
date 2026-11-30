@@ -14,10 +14,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import app.lody.android.chat.ChatHeader
 import androidx.compose.material3.Surface
 import app.lody.android.designsystem.LodySize
 import app.lody.android.designsystem.LodyTheme
+import app.lody.android.designsystem.lodyBackdropSource
 import app.lody.android.home.ChatAttention
 import app.lody.android.home.ChatRowDetail
 import app.lody.android.home.ChatItem
@@ -49,10 +52,27 @@ class StickyGroupsProbeActivity : ComponentActivity() {
                 ChatItem("$group-$row", "Conversation ${group + 1}.$row", null)
             })
         }
+        val dark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
         setContent {
-            LodyTheme {
+            LodyTheme(darkTheme = dark ?: androidx.compose.foundation.isSystemInDarkTheme()) {
                 Surface(color = LodyTheme.colors.bgBase) {
-                    if (intent.getBooleanExtra("pr-review", false)) {
+                    if (intent.getBooleanExtra("glass-review", false)) {
+                        // Floating chrome over a scrolling list, as Home and the conversation draw it.
+                        val page = LodyTheme.colors.bgBase
+                        val backdrop = app.lody.android.designsystem.rememberLodyBackdrop(page)
+                        androidx.compose.runtime.CompositionLocalProvider(app.lody.android.designsystem.LocalLodyBackdrop provides backdrop) {
+                            Box(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxSize().lodyBackdropSource(backdrop)) {
+                                    HomeList(sections, setOf(ChatRowDetail.Project, ChatRowDetail.PullRequest), PaddingValues(top = 96.dp, bottom = 120.dp), empty = null, onOpenChat = {})
+                                }
+                                Box(Modifier.fillMaxSize()) { ChatHeader("Glass review", emptyList(), emptyList(), "current", false, null, {}, {}, {}, { _, _ -> }) }
+                                Box(Modifier.align(Alignment.BottomCenter)) {
+                                    var tab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(app.lody.android.home.HomeTab.Chats) }
+                                    app.lody.android.home.HomeBottomBar(tab, collapsed = false, onSelect = { tab = it }, onCreate = {})
+                                }
+                            }
+                        }
+                    } else if (intent.getBooleanExtra("pr-review", false)) {
                         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
                             Text("PR / CI · Web parity")
                             Text("None · Pass · Fail · Running · Expected")

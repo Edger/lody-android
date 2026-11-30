@@ -7,6 +7,7 @@
 
 package app.lody.android.chat
 
+import app.lody.android.designsystem.LodyDropdownMenu as DropdownMenu
 import app.lody.android.designsystem.LodyIconButton as IconButton
 import app.lody.android.designsystem.LodyTextButton as TextButton
 import app.lody.android.designsystem.LodyButton as Button
@@ -1906,6 +1907,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var columnHeightPx by remember { mutableIntStateOf(0) }
     var chromeHeightPx by remember { mutableIntStateOf(0) }
     var bottomDockHeightPx by remember { mutableIntStateOf(0) }
+    val backdrop = rememberLodyBackdrop(colors.bgBase)
+    CompositionLocalProvider(LocalLodyBackdrop provides backdrop) {
     Scaffold(
         containerColor = colors.bgBase,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -1951,6 +1954,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             )
             val top = headerRoom
             ScopedBottomInset({ with(density) { bottomDockHeightPx.toDp() } + LodySpacing.md }) { bottomInset ->
+                // The header, overlays and bottom dock float over this content; their glass samples it.
+                Box(Modifier.fillMaxSize().lodyBackdropSource(backdrop)) {
                 if (context.session?.isTabClosed == true || all.isEmpty()) {
                     Box(Modifier.fillMaxSize().padding(top = top, bottom = bottomInset), contentAlignment = Alignment.Center) {
                         Text(stringResource(if (context.session?.isTabClosed == true) R.string.chat_tabs_all_closed else if (isDraftTab || status == "live") R.string.chat_empty else if (status == "offline") R.string.chat_offline else R.string.chat_loading), style = LodyTheme.typography.body, color = colors.textSecondary)
@@ -2005,6 +2010,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                             }) else null,
                             shareSelection = transcriptShareSelection,
                         ) }
+                }
                 }
             }
             val closedOrDraft = context.session?.isTabClosed == true || creationUnconfirmed || isDraftTab
@@ -2222,6 +2228,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                     style = LodyTheme.typography.footnote, color = colors.textSecondary)
             }
         }
+    }
     }
     if (sharePreviewOpen && shareSelectionData != null && selectedShareMessages.isNotEmpty()) {
         val currentShareData = shareSelectionData!!
@@ -2466,7 +2473,7 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
             ConversationTitle(title)
             if (machine.isNotBlank()) MachineItem(machine, machineOnline, loadMachine)
         }
-        Row(Modifier.clip(CircleShape).background(colors.bgOverlay).border(0.5.dp, colors.borderSubtle, CircleShape), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.lodyFloatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
             Box {
                 if (tabs.any { !it.parentSessionId.isNullOrBlank() }) IconButton(onClick = { history = false; expanded = !expanded }, modifier = Modifier.size(LodySize.controlLg)
                     .semantics { contentDescription = title }) {

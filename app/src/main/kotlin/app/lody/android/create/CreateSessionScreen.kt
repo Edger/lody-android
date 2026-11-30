@@ -30,6 +30,7 @@ import app.lody.android.home.AgentMark
 import app.lody.android.runtime.AgentRole
 
 import app.lody.android.designsystem.LodyElevations
+import app.lody.android.designsystem.lodyFloatingSurface
 
 import androidx.compose.ui.draw.dropShadow
 
@@ -954,9 +955,7 @@ private fun Composer(
         Modifier
             .padding(horizontal = LodyLayout.screenPaddingX, vertical = LodySpacing.sm)
             .fillMaxWidth()
-            .dropShadow(shape, LodyElevations.md.shadow())
-            .clip(shape)
-            .background(colors.bgOverlay, shape)
+            .lodyFloatingSurface(shape, LodyElevations.md, outline = false)
             .animateContentSize()
             .padding(LodySpacing.sm),
     ) {

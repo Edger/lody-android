@@ -9,6 +9,7 @@
 
 package app.lody.android.home
 
+import app.lody.android.designsystem.LodyDropdownMenu as DropdownMenu
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -95,7 +96,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -177,6 +177,22 @@ import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodyTheme
 import app.lody.android.designsystem.LodyWorkingGrid
 import app.lody.android.designsystem.lodyFloatingCapsule
+import app.lody.android.designsystem.LocalLodyBackdrop
+import app.lody.android.designsystem.LodyTabLensGeometry
+import app.lody.android.designsystem.LodyTabLensLayer
+import app.lody.android.designsystem.LodyTabLensMetrics
+import app.lody.android.designsystem.lodyGlassSupported
+import app.lody.android.designsystem.rememberLodyTabLens
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import app.lody.android.designsystem.LocalLodyGlassPage
+import app.lody.android.designsystem.lodyFloatingSelection
+import app.lody.android.designsystem.lodyBackdropSource
+import app.lody.android.designsystem.rememberLodyBackdrop
 import app.lody.android.designsystem.lodyFloatingOutlineColor
 import app.lody.android.designsystem.shadow
 import kotlinx.coroutines.delay
@@ -424,7 +440,10 @@ fun ChatListScreen(
         return
     }
 
-    CompositionLocalProvider(LocalArchivedPage provides (archived && tab == HomeTab.Chats)) {
+    val archivedPage = archived && tab == HomeTab.Chats
+    val pageColor = if (archivedPage) LodyTheme.colors.bgArchived else LodyTheme.colors.bgBase
+    val backdrop = rememberLodyBackdrop(pageColor)
+    CompositionLocalProvider(LocalArchivedPage provides archivedPage, LocalLodyBackdrop provides backdrop, LocalLodyGlassPage provides pageColor) {
     Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = homePageColor(),
@@ -433,6 +452,8 @@ fun ChatListScreen(
             .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
+            // The top bar is opaque page colour: its capsules are glass over that, not over the list.
+            CompositionLocalProvider(LocalLodyBackdrop provides null) {
             when {
                 searching -> SearchTopBar(query, onQueryChange = { query = it }, onClose = closeSearch)
                 // Schedules keeps the Chats header (workspace, sync, search) with its own view menu.
@@ -446,6 +467,7 @@ fun ChatListScreen(
                     }
                 }
                 else -> TitleTopBar(stringResource(tab.label), onBack = null)
+            }
             }
         },
         bottomBar = {
@@ -468,6 +490,8 @@ fun ChatListScreen(
         },
     ) { padding ->
         val selectedWorkspace = state.workspaces.firstOrNull { it.id == state.workspaceId }
+        // The bars float over this content; their glass samples it.
+        Box(Modifier.fillMaxSize().lodyBackdropSource(backdrop)) {
         when {
             tab != HomeTab.Settings && selectedWorkspace?.contentMode != app.lody.android.auth.WorkspaceContentMode.PLAINTEXT -> {
                 Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -515,6 +539,7 @@ fun ChatListScreen(
                 status = statusControls.takeIf { !archived },
             )
             else -> SettingsHome(state, padding, onSelectWorkspace, onSignOut, onAgents = { agentsOpen = true }, onPreferences = { preferencesOpen = true }, onRoles = { rolesOpen = true }, onShortcuts = { shortcutsOpen = true }, onGitHub = { githubOpen = true }, onProjects = { projectsOpen = true }, onDeferred = { notice(deferredMessage) })
+        }
         }
     }
     }
@@ -985,24 +1010,104 @@ internal fun HomeBottomBar(selected: HomeTab, collapsed: Boolean, onSelect: (Hom
         val expandedWidth = maxWidth - BarHeight - LodySpacing.md
         val compactWidth = LodySize.controlLg
         val width = expandedWidth + (compactWidth - expandedWidth) * progress
+        // Holding the bar lifts the selection into a clear lens that follows the finger (iOS tab bar);
+        // releasing selects the tab under it. The compact bar keeps plain taps.
+        val lensOn = lodyGlassSupported && progress == 0f
+        val lens = rememberLodyTabLens()
+        val barLayer = rememberGraphicsLayer()
+        val density = LocalDensity.current
+        val haptics = LocalHapticFeedback.current
+        var geometry by remember { mutableStateOf<LodyTabLensGeometry?>(null) }
+        val tabs = HomeTab.entries
+        Box(
+            Modifier.align(Alignment.CenterStart).width(width).height(height).graphicsLayer {
+                val grown = 1f + LodyTabLensMetrics.PRESS_GROWTH * lens.liftAmount.coerceIn(0f, 1f)
+                scaleX = grown
+                scaleY = grown
+            },
+        ) {
         Row(
-            modifier = Modifier.align(Alignment.CenterStart).width(width).height(height)
-                .lodyFloatingCapsule(elevation = LodyElevations.md, outline = false)
+            modifier = Modifier.matchParentSize()
+                .onSizeChanged { bar ->
+                    geometry = with(density) {
+                        val inset = LodySpacing.xs.toPx()
+                        val slot = (bar.width - inset * 2) / tabs.size
+                        LodyTabLensGeometry(tabs.indices.map { inset + slot * (it + 0.5f) }, slot, bar.height - inset * 2)
+                    }
+                }
+                .drawWithContent {
+                    barLayer.record { this@drawWithContent.drawContent() }
+                    drawLayer(barLayer)
+                }
+                .lodyFloatingCapsule(elevation = LodyElevations.md, outline = false, press = if (lens.up) lens.liftAmount else 0f)
+                .then(if (lensOn) Modifier.pointerInput(geometry, selected) {
+                    val bar = geometry ?: return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        lens.raise(bar.centers[selected.ordinal])
+                        lens.follow(bar.travel(down.position.x))
+                        var dragging = false
+                        var ticked = selected.ordinal
+                        var landed = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    val target = bar.nearest(change.position.x)
+                                    if (target != ticked) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    lens.drop(bar.centers[target])
+                                    landed = true
+                                    onSelect(tabs[target])
+                                    break
+                                }
+                                if (!dragging && abs(change.position.x - down.position.x) > viewConfiguration.touchSlop) dragging = true
+                                if (dragging) {
+                                    change.consume()
+                                    lens.follow(bar.travel(change.position.x))
+                                    val over = bar.nearest(change.position.x)
+                                    if (over != ticked) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        ticked = over
+                                    }
+                                }
+                            }
+                        } finally {
+                            if (!landed) lens.drop(bar.centers[selected.ordinal])
+                        }
+                    }
+                } else Modifier)
                 .padding(LodySpacing.xs)
                 .selectableGroup(),
         ) {
-            HomeTab.entries.forEach { tab ->
+            tabs.forEachIndexed { index, tab ->
                 val isSelected = tab == selected
-                if (!isSelected && progress >= 1f) return@forEach
+                if (!isSelected && progress >= 1f) return@forEachIndexed
                 val tint = if (isSelected) colors.accentFg else colors.iconSecondary
                 val label = stringResource(tab.label)
                 Column(
                     modifier = Modifier.weight(if (isSelected) 1f else (1 - progress).coerceAtLeast(0.001f))
                         .fillMaxHeight().clip(CircleShape)
                         .graphicsLayer { alpha = if (isSelected) 1f else 1 - shrink }
-                        .background(if (isSelected) colors.fillSelected else Color.Transparent)
-                        .selectable(selected = isSelected, enabled = !collapsed || isSelected, role = Role.Tab) { onSelect(tab) }
-                        .then(if (collapsed && !isSelected) Modifier.clearAndSetSemantics {} else Modifier.semantics { contentDescription = label }),
+                        .then(if (isSelected) Modifier.lodyFloatingSelection { if (lens.up) 1f - lens.strength else 1f } else Modifier)
+                        .selectable(
+                            selected = isSelected,
+                            interactionSource = null,
+                            indication = if (lensOn) null else LocalIndication.current,
+                            enabled = !collapsed || isSelected,
+                            role = Role.Tab,
+                        ) { onSelect(tab) }
+                        .then(if (collapsed && !isSelected) Modifier.clearAndSetSemantics {} else Modifier.semantics { contentDescription = label })
+                        .graphicsLayer {
+                            val bar = geometry
+                            val zoom = if (bar == null || !lens.up) 1f else LodyTabLensMetrics.glyphZoom(
+                                bar.centers[index] - lens.centerX,
+                                LodyTabLensMetrics.lensWidth(bar.restWidth, LodyTabLensMetrics.LIFT_GROW.toPx(), lens.liftAmount, 0f),
+                                lens.liftAmount, LodyTabLensMetrics.GLYPH_HALF.toPx(),
+                            )
+                            scaleX = zoom
+                            scaleY = zoom
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -1014,13 +1119,15 @@ internal fun HomeBottomBar(selected: HomeTab, collapsed: Boolean, onSelect: (Hom
                 }
             }
         }
+        LodyTabLensLayer(lens, barLayer, geometry.takeIf { lensOn }, Modifier.matchParentSize())
+        }
         LodyFilledIconButton(
             onClick = onCreate,
             modifier = Modifier.align(Alignment.CenterEnd).size(height)
-                .dropShadow(CircleShape, LodyElevations.md.shadow())
+                .lodyFloatingCapsule(elevation = LodyElevations.md, outline = false)
                 .semantics { contentDescription = create },
             colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-                containerColor = colors.bgOverlay, contentColor = colors.iconPrimary,
+                containerColor = Color.Transparent, contentColor = colors.iconPrimary,
             ),
         ) {
             androidx.compose.animation.Crossfade(adds, label = "create-glyph") { plus ->

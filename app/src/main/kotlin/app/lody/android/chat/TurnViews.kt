@@ -1,6 +1,8 @@
 package app.lody.android.chat
 
+import app.lody.android.designsystem.LodyDropdownMenu as DropdownMenu
 import app.lody.android.designsystem.LodyIconButton as IconButton
+import app.lody.android.designsystem.lodyFloatingCapsule
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -35,7 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.runtime.LaunchedEffect
@@ -867,10 +868,7 @@ private fun WorkspaceRefreshButton(enabled: Boolean, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(LodySize.controlLg)) {
         Box(
             Modifier.size(LodySize.controlMd)
-                .dropShadow(CircleShape, LodyElevations.sm.shadow())
-                .clip(CircleShape)
-                .background(colors.bgOverlay)
-                .border(0.5.dp, colors.borderSubtle, CircleShape),
+                .lodyFloatingCapsule(),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
