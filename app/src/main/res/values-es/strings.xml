@@ -67,6 +67,7 @@
     <string name="home_ci_pending">CI en curso</string>
     <plurals name="home_group_show_all">
         <item quantity="one">Mostrar %1$d</item>
+        <item quantity="many">Mostrar los %1$d</item>
         <item quantity="other">Mostrar los %1$d</item>
     </plurals>
     <string name="home_age_now">ahora</string>
@@ -198,6 +199,7 @@
     <string name="chat_attach_too_large">Los archivos deben ser de %1$d MB o menos: %2$s</string>
     <plurals name="chat_free_turns_remaining">
         <item quantity="one">Sesión gratuita · Queda %d mensaje.</item>
+        <item quantity="many">Sesión gratuita · Quedan %d mensajes.</item>
         <item quantity="other">Sesión gratuita · Quedan %d mensajes.</item>
     </plurals>
     <string name="chat_free_turn_limit">Sesión gratuita · Límite de %d mensajes alcanzado.</string>
@@ -313,26 +315,32 @@
     <string name="chat_question_submit">Enviar respuestas</string>
     <plurals name="chat_activity_commands">
         <item quantity="one">Se ejecutó %d comando</item>
+        <item quantity="many">Se ejecutaron %d comandos</item>
         <item quantity="other">Se ejecutaron %d comandos</item>
     </plurals>
     <plurals name="chat_activity_reads">
         <item quantity="one">Se leyó %d archivo</item>
+        <item quantity="many">Se leyeron %d archivos</item>
         <item quantity="other">Se leyeron %d archivos</item>
     </plurals>
     <plurals name="chat_activity_edits">
         <item quantity="one">Se editó %d archivo</item>
+        <item quantity="many">Se editaron %d archivos</item>
         <item quantity="other">Se editaron %d archivos</item>
     </plurals>
     <plurals name="chat_activity_searches">
         <item quantity="one">Se realizó %d búsqueda</item>
+        <item quantity="many">Se realizaron %d búsquedas</item>
         <item quantity="other">Se realizaron %d búsquedas</item>
     </plurals>
     <plurals name="chat_activity_fetches">
         <item quantity="one">Se obtuvo %d recurso</item>
+        <item quantity="many">Se obtuvieron %d recursos</item>
         <item quantity="other">Se obtuvieron %d recursos</item>
     </plurals>
     <plurals name="chat_activity_tools">
         <item quantity="one">Se llamó a %d herramienta</item>
+        <item quantity="many">Se llamó a %d herramientas</item>
         <item quantity="other">Se llamó a %d herramientas</item>
     </plurals>
     <string name="chat_step_detail_failed">No se pudo cargar este paso.</string>
@@ -346,18 +354,22 @@
     <string name="chat_task_no_steps">No se recibieron pasos.</string>
     <plurals name="chat_tasks_waiting">
         <item quantity="one">Esperando %d tarea</item>
+        <item quantity="many">Esperando %d tareas</item>
         <item quantity="other">Esperando %d tareas</item>
     </plurals>
     <plurals name="chat_tasks_waiting_background">
         <item quantity="one">Esperando %d tarea en segundo plano</item>
+        <item quantity="many">Esperando %d tareas en segundo plano</item>
         <item quantity="other">Esperando %d tareas en segundo plano</item>
     </plurals>
     <plurals name="chat_tasks_count">
         <item quantity="one">%d tarea</item>
+        <item quantity="many">%d tareas</item>
         <item quantity="other">%d tareas</item>
     </plurals>
     <plurals name="chat_tasks_count_background">
         <item quantity="one">%d tarea en segundo plano</item>
+        <item quantity="many">%d tareas en segundo plano</item>
         <item quantity="other">%d tareas en segundo plano</item>
     </plurals>
     <string name="create_no_available_agents">No hay asistentes disponibles en este equipo. Elige otro equipo.</string>
@@ -368,6 +380,7 @@
     <string name="chat_tab_creation_unknown">Se desconoce el resultado de la creación. Toca de nuevo para abrir la conversación.</string>
     <plurals name="chat_directory_tabs">
         <item quantity="one">%d conversación en este directorio</item>
+        <item quantity="many">%d conversaciones en este directorio</item>
         <item quantity="other">%d conversaciones en este directorio</item>
     </plurals>
     <string name="chat_tasks_subagents">Subagentes</string>
@@ -375,6 +388,7 @@
     <string name="chat_tasks_back">Volver a tareas</string>
     <plurals name="chat_files_count">
         <item quantity="one">%d archivo</item>
+        <item quantity="many">%d archivos</item>
         <item quantity="other">%d archivos</item>
     </plurals>
     <string name="chat_file_save">Guardar en Archivos</string>
@@ -433,6 +447,7 @@
     <string name="chat_diff_base_current">Actual</string>
     <plurals name="chat_diff_unchanged">
         <item quantity="one">⋯ %d línea sin cambios</item>
+        <item quantity="many">⋯ %d líneas sin cambios</item>
         <item quantity="other">⋯ %d líneas sin cambios</item>
     </plurals>
     <string name="bar_workspace_changes">Todos los cambios</string>
@@ -462,22 +477,27 @@
     <string name="home_projects_hide_empty">Ocultar proyectos sin chats</string>
     <plurals name="home_project_attention">
         <item quantity="one">%d chat te necesita</item>
+        <item quantity="many">%d chats te necesitan</item>
         <item quantity="other">%d chats te necesitan</item>
     </plurals>
     <plurals name="home_project_running">
         <item quantity="one">%d en ejecución</item>
+        <item quantity="many">%d en ejecución</item>
         <item quantity="other">%d en ejecución</item>
     </plurals>
     <plurals name="home_project_finished">
         <item quantity="one">%d recién terminado</item>
+        <item quantity="many">%d recién terminados</item>
         <item quantity="other">%d recién terminados</item>
     </plurals>
     <plurals name="home_project_prs">
         <item quantity="one">%d PR abierto</item>
+        <item quantity="many">%d PR abiertos</item>
         <item quantity="other">%d PR abiertos</item>
     </plurals>
     <plurals name="home_project_open">
         <item quantity="one">%d chat</item>
+        <item quantity="many">%d chats</item>
         <item quantity="other">%d chats</item>
     </plurals>
     <string name="home_projects_search_empty">Ningún proyecto coincide con “%1$s”</string>
@@ -507,6 +527,7 @@
     <string name="projects_github_install">Configurar en GitHub</string>
     <plurals name="create_group_members">
         <item quantity="one">%d repositorio</item>
+        <item quantity="many">%d repositorios</item>
         <item quantity="other">%d repositorios</item>
     </plurals>
     <string name="message_copy">Copiar mensaje</string>
@@ -680,10 +701,12 @@
     <string name="schedules_error_generic">Algo salió mal. Inténtalo de nuevo.</string>
     <plurals name="schedules_every_hours">
         <item quantity="one">Cada %d hora</item>
+        <item quantity="many">Cada %d horas</item>
         <item quantity="other">Cada %d horas</item>
     </plurals>
     <plurals name="schedules_every_minutes">
         <item quantity="one">Cada %d minuto</item>
+        <item quantity="many">Cada %d minutos</item>
         <item quantity="other">Cada %d minutos</item>
     </plurals>
     <string name="home_project_index">Índice de proyectos</string>
@@ -920,16 +943,19 @@
     <string name="shortcuts_save_failed">No se pudo guardar el atajo. Revisa el nombre del comando e inténtalo de nuevo.</string>
     <plurals name="bar_group_repositories">
         <item quantity="one">%d repo</item>
+        <item quantity="many">%d repos</item>
         <item quantity="other">%d repos</item>
     </plurals>
     <plurals name="bar_group_pull_requests">
         <item quantity="one">%d PR</item>
+        <item quantity="many">%d PR</item>
         <item quantity="other">%d PR</item>
     </plurals>
     <string name="bar_group_in_place">Directorio original · sin aislar</string>
     <string name="bar_group_all_changes">Todos los cambios</string>
     <plurals name="project_group_members">
         <item quantity="one">%d repositorio o carpeta</item>
+        <item quantity="many">%d repositorios o carpetas</item>
         <item quantity="other">%d repositorios o carpetas</item>
     </plurals>
     <string name="project_visibility_hint">Elige quién en este espacio de trabajo puede ver cada proyecto.</string>
@@ -1185,18 +1211,22 @@
     <string name="status_cancel">Cancelar</string>
     <plurals name="status_sub_description">
         <item quantity="one">Esta conversación abrió %d subconversación activa.</item>
+        <item quantity="many">Esta conversación abrió %d subconversaciones activas.</item>
         <item quantity="other">Esta conversación abrió %d subconversaciones activas.</item>
     </plurals>
     <plurals name="status_sub_working">
         <item quantity="one">%d sigue trabajando.</item>
+        <item quantity="many">%d siguen trabajando.</item>
         <item quantity="other">%d siguen trabajando.</item>
     </plurals>
     <plurals name="status_section_hidden">
         <item quantity="one">%d conversación oculta por esta vista</item>
+        <item quantity="many">%d conversaciones ocultas por esta vista</item>
         <item quantity="other">%d conversaciones ocultas por esta vista</item>
     </plurals>
     <plurals name="status_tier_count">
         <item quantity="one">%d conversación</item>
+        <item quantity="many">%d conversaciones</item>
         <item quantity="other">%d conversaciones</item>
     </plurals>
     <string name="preferences_usage_sharing">Compartir datos de uso de la app para ayudar a mejorar Lody</string>
@@ -1232,6 +1262,7 @@
     <string name="share_image_tokens">~%1$s tokens</string>
     <plurals name="share_image_selected_count">
         <item quantity="one">%d seleccionado</item>
+        <item quantity="many">%d seleccionados</item>
         <item quantity="other">%d seleccionados</item>
     </plurals>
     <string name="schedules_run_now_confirm">Ejecutar de todos modos</string>

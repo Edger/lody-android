@@ -66,7 +66,6 @@
     <string name="home_ci_fail">CI 失敗</string>
     <string name="home_ci_pending">CI 執行中</string>
     <plurals name="home_group_show_all">
-        <item quantity="one">顯示全部 %1$d 個</item>
         <item quantity="other">顯示全部 %1$d 個</item>
     </plurals>
     <string name="home_age_now">剛剛</string>
@@ -197,7 +196,6 @@
     <string name="chat_attach_failed">附件上傳失敗，訊息未傳送。</string>
     <string name="chat_attach_too_large">檔案大小不得超過 %1$d MB：%2$s</string>
     <plurals name="chat_free_turns_remaining">
-        <item quantity="one">免費對話 · 還可傳送 %d 則訊息。</item>
         <item quantity="other">免費對話 · 還可傳送 %d 則訊息。</item>
     </plurals>
     <string name="chat_free_turn_limit">免費對話 · 已達 %d 則訊息上限。</string>
@@ -312,27 +310,21 @@
     <string name="chat_question_other">其他…</string>
     <string name="chat_question_submit">送出答案</string>
     <plurals name="chat_activity_commands">
-        <item quantity="one">執行了 %d 個指令</item>
         <item quantity="other">執行了 %d 個指令</item>
     </plurals>
     <plurals name="chat_activity_reads">
-        <item quantity="one">讀取了 %d 個檔案</item>
         <item quantity="other">讀取了 %d 個檔案</item>
     </plurals>
     <plurals name="chat_activity_edits">
-        <item quantity="one">編輯了 %d 個檔案</item>
         <item quantity="other">編輯了 %d 個檔案</item>
     </plurals>
     <plurals name="chat_activity_searches">
-        <item quantity="one">已執行 %d 次搜尋</item>
         <item quantity="other">已執行 %d 次搜尋</item>
     </plurals>
     <plurals name="chat_activity_fetches">
-        <item quantity="one">已擷取 %d 項資源</item>
         <item quantity="other">已擷取 %d 項資源</item>
     </plurals>
     <plurals name="chat_activity_tools">
-        <item quantity="one">已呼叫 %d 個工具</item>
         <item quantity="other">已呼叫 %d 個工具</item>
     </plurals>
     <string name="chat_step_detail_failed">無法載入此步驟。</string>
@@ -345,19 +337,15 @@
     <string name="chat_task_waiting_first">正在等待第一個步驟…</string>
     <string name="chat_task_no_steps">未收到任何步驟。</string>
     <plurals name="chat_tasks_waiting">
-        <item quantity="one">正在等待 %d 個任務</item>
         <item quantity="other">正在等待 %d 個任務</item>
     </plurals>
     <plurals name="chat_tasks_waiting_background">
-        <item quantity="one">正在等待 %d 個背景任務</item>
         <item quantity="other">正在等待 %d 個背景任務</item>
     </plurals>
     <plurals name="chat_tasks_count">
-        <item quantity="one">%d 個任務</item>
         <item quantity="other">%d 個任務</item>
     </plurals>
     <plurals name="chat_tasks_count_background">
-        <item quantity="one">%d 個背景任務</item>
         <item quantity="other">%d 個背景任務</item>
     </plurals>
     <string name="create_no_available_agents">這台電腦沒有可用的助理，請選擇其他電腦。</string>
@@ -367,14 +355,12 @@
     <string name="chat_tab_creation_failed">無法建立 Tab 對話。</string>
     <string name="chat_tab_creation_unknown">建立結果尚未確認，再次點選即可開啟該對話。</string>
     <plurals name="chat_directory_tabs">
-        <item quantity="one">此目錄中有 %d 個對話</item>
         <item quantity="other">此目錄中有 %d 個對話</item>
     </plurals>
     <string name="chat_tasks_subagents">子代理</string>
     <string name="chat_tasks_others">任務</string>
     <string name="chat_tasks_back">返回任務列表</string>
     <plurals name="chat_files_count">
-        <item quantity="one">%d 個檔案</item>
         <item quantity="other">%d 個檔案</item>
     </plurals>
     <string name="chat_file_save">儲存到檔案</string>
@@ -432,7 +418,6 @@
     <string name="chat_diff_base_turn">本輪</string>
     <string name="chat_diff_base_current">目前</string>
     <plurals name="chat_diff_unchanged">
-        <item quantity="one">⋯ %d 行未變更</item>
         <item quantity="other">⋯ %d 行未變更</item>
     </plurals>
     <string name="bar_workspace_changes">所有變更</string>
@@ -461,23 +446,18 @@
     <string name="home_projects_source_local">本機</string>
     <string name="home_projects_hide_empty">隱藏沒有對話的專案</string>
     <plurals name="home_project_attention">
-        <item quantity="one">%d 個對話需要您處理</item>
         <item quantity="other">%d 個對話需要您處理</item>
     </plurals>
     <plurals name="home_project_running">
-        <item quantity="one">%d 個執行中</item>
         <item quantity="other">%d 個執行中</item>
     </plurals>
     <plurals name="home_project_finished">
-        <item quantity="one">%d 個剛完成</item>
         <item quantity="other">%d 個剛完成</item>
     </plurals>
     <plurals name="home_project_prs">
-        <item quantity="one">%d 個進行中的 PR</item>
         <item quantity="other">%d 個進行中的 PR</item>
     </plurals>
     <plurals name="home_project_open">
-        <item quantity="one">%d 個對話</item>
         <item quantity="other">%d 個對話</item>
     </plurals>
     <string name="home_projects_search_empty">找不到符合「%1$s」的專案</string>
@@ -506,7 +486,6 @@
     <string name="projects_github_missing">找不到儲存庫？請在 GitHub 上為 Lody GitHub App 授予該儲存庫的存取權限。</string>
     <string name="projects_github_install">在 GitHub 上設定</string>
     <plurals name="create_group_members">
-        <item quantity="one">%d 個儲存庫</item>
         <item quantity="other">%d 個儲存庫</item>
     </plurals>
     <string name="message_copy">複製訊息</string>
@@ -679,11 +658,9 @@
     <string name="schedules_error_workspace_changed">工作區已切換，請再試一次。</string>
     <string name="schedules_error_generic">發生錯誤，請再試一次。</string>
     <plurals name="schedules_every_hours">
-        <item quantity="one">每 %d 小時</item>
         <item quantity="other">每 %d 小時</item>
     </plurals>
     <plurals name="schedules_every_minutes">
-        <item quantity="one">每 %d 分鐘</item>
         <item quantity="other">每 %d 分鐘</item>
     </plurals>
     <string name="home_project_index">專案索引</string>
@@ -919,17 +896,14 @@
     <string name="shortcuts_save_unknown">無法確認儲存結果。已保留此筆儲存內容以便安全重試；關閉並重新整理後可再次編輯。</string>
     <string name="shortcuts_save_failed">無法儲存捷徑，請檢查指令名稱後再試一次。</string>
     <plurals name="bar_group_repositories">
-        <item quantity="one">%d 個儲存庫</item>
         <item quantity="other">%d 個儲存庫</item>
     </plurals>
     <plurals name="bar_group_pull_requests">
-        <item quantity="one">%d 個 PR</item>
         <item quantity="other">%d 個 PR</item>
     </plurals>
     <string name="bar_group_in_place">原目錄 · 未隔離</string>
     <string name="bar_group_all_changes">所有變更</string>
     <plurals name="project_group_members">
-        <item quantity="one">%d 個儲存庫或資料夾</item>
         <item quantity="other">%d 個儲存庫或資料夾</item>
     </plurals>
     <string name="project_visibility_hint">選擇此工作區中誰可以查看各個專案。</string>
@@ -1184,19 +1158,15 @@
     <string name="status_section_save">儲存</string>
     <string name="status_cancel">取消</string>
     <plurals name="status_sub_description">
-        <item quantity="one">此對話開啟了 %d 個活躍的子對話。</item>
         <item quantity="other">此對話開啟了 %d 個活躍的子對話。</item>
     </plurals>
     <plurals name="status_sub_working">
-        <item quantity="one">其中 %d 個仍在執行。</item>
         <item quantity="other">其中 %d 個仍在執行。</item>
     </plurals>
     <plurals name="status_section_hidden">
-        <item quantity="one">此檢視已隱藏 %d 個對話</item>
         <item quantity="other">此檢視已隱藏 %d 個對話</item>
     </plurals>
     <plurals name="status_tier_count">
-        <item quantity="one">%d 個對話</item>
         <item quantity="other">%d 個對話</item>
     </plurals>
     <string name="preferences_usage_sharing">分享應用程式使用資料，協助改進 Lody</string>
