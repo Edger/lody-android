@@ -199,6 +199,7 @@
     <string name="chat_attach_remove_named">Удалить вложение %1$s</string>
     <string name="chat_attach_limit">До 8 изображений и 8 файлов в одном сообщении.</string>
     <string name="chat_attach_failed">Не удалось загрузить вложения. Сообщение не отправлено.</string>
+    <string name="chat_attach_unreadable">Не удалось прочитать некоторые вложения.</string>
     <string name="chat_attach_too_large">Размер файлов не должен превышать %1$d МБ: %2$s</string>
     <plurals name="chat_free_turns_remaining">
         <item quantity="few">Бесплатная сессия · осталось %d сообщения.</item>

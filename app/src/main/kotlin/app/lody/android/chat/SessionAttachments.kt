@@ -222,18 +222,24 @@ internal class SessionAttachmentUploads(private val resolver: ContentResolver) {
         }
 
         private val LEGACY_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
-        private val API_28_IMAGE_EXTENSIONS = setOf("heic", "heif", "avif")
-        private val API_28_IMAGE_MIMES = setOf("image/heic", "image/heif", "image/avif")
+        private val API_28_IMAGE_EXTENSIONS = setOf("heic", "heif")
+        private val API_28_IMAGE_MIMES = setOf("image/heic", "image/heif")
+        // AVIF arrived with ImageDecoder on Android 12 (API 31); BitmapFactory never decodes it.
+        private val API_31_IMAGE_EXTENSIONS = setOf("avif")
+        private val API_31_IMAGE_MIMES = setOf("image/avif")
 
         /** Matches iOS `ChatAttachment.isImage`: detects images by MIME or extension while excluding videos, SVGs, and API-unsupported formats. */
         internal fun isImage(mime: String, name: String, sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
             val normalized = mime.substringBefore(';').trim().lowercase()
             if (normalized.startsWith("video/") || normalized == "image/svg+xml") return false
+            if (sdkInt < Build.VERSION_CODES.S && normalized in API_31_IMAGE_MIMES) return false
             if (sdkInt < Build.VERSION_CODES.P && normalized in API_28_IMAGE_MIMES) return false
             if (normalized.startsWith("image/")) return true
             if (normalized.isNotEmpty() && normalized != "application/octet-stream") return false
             val ext = name.substringAfterLast('.', "").lowercase()
-            return ext in LEGACY_IMAGE_EXTENSIONS || (sdkInt >= Build.VERSION_CODES.P && ext in API_28_IMAGE_EXTENSIONS)
+            return ext in LEGACY_IMAGE_EXTENSIONS ||
+                (sdkInt >= Build.VERSION_CODES.S && ext in API_31_IMAGE_EXTENSIONS) ||
+                (sdkInt >= Build.VERSION_CODES.P && ext in API_28_IMAGE_EXTENSIONS)
         }
 
         /** Normalized direct-upload MIME (`png`/`jpeg`/`webp`/`gif`) when no re-encode is needed, else null. */

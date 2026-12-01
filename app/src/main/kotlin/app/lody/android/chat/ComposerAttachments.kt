@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -408,7 +409,9 @@ private fun ComposerImageTile(
 
     var bitmap by remember(item.uri) { mutableStateOf(LocalAttachmentImages.cached(item.uri, full = false)) }
     var failed by remember(item.uri) { mutableStateOf(false) }
-    LaunchedEffect(item.uri) {
+    var attempt by remember(item.uri) { mutableIntStateOf(0) }
+    val retryLabel = stringResource(R.string.chat_image_retry)
+    LaunchedEffect(item.uri, attempt) {
         if (bitmap != null) return@LaunchedEffect
         failed = false
         bitmap = try {
@@ -420,6 +423,12 @@ private fun ComposerImageTile(
             null
         }
     }
+    // A failed thumbnail retries on tap; it must not open a viewer that cannot load it either.
+    val tap = if (failed) {
+        Modifier.clickable(onClickLabel = retryLabel, role = Role.Button) { attempt += 1 }
+    } else {
+        Modifier.clickable(onClickLabel = previewLabel, role = Role.Image, onClick = onPreview)
+    }
 
     Box(
         modifier
@@ -427,8 +436,8 @@ private fun ComposerImageTile(
             .clip(tileShape)
             .background(colors.fillSecondary)
             .border(0.5.dp, colors.borderSubtle, tileShape)
-            .clickable(onClickLabel = previewLabel, role = Role.Image, onClick = onPreview)
-            .semantics { contentDescription = previewLabel },
+            .then(tap)
+            .semantics { contentDescription = if (failed) retryLabel else previewLabel },
         contentAlignment = Alignment.Center,
     ) {
         bitmap?.let {
