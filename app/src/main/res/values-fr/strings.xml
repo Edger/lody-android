@@ -193,6 +193,8 @@
     <string name="chat_attach_photos">Photos et vidéos</string>
     <string name="chat_attach_files">Fichiers</string>
     <string name="chat_attach_remove">Retirer</string>
+    <string name="chat_attach_preview">Aperçu de la pièce jointe %1$s</string>
+    <string name="chat_attach_remove_named">Supprimer la pièce jointe %1$s</string>
     <string name="chat_attach_limit">Jusqu’à 8 images et 8 fichiers par message.</string>
     <string name="chat_attach_failed">Impossible d’envoyer les pièces jointes. Le message n’a pas été envoyé.</string>
     <string name="chat_attach_too_large">Les fichiers doivent faire %1$d Mo ou moins : %2$s</string>

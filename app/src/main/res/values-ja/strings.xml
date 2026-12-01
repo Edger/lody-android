@@ -193,6 +193,8 @@
     <string name="chat_attach_photos">写真と動画</string>
     <string name="chat_attach_files">ファイル</string>
     <string name="chat_attach_remove">削除</string>
+    <string name="chat_attach_preview">添付ファイル %1$s をプレビュー</string>
+    <string name="chat_attach_remove_named">添付ファイル %1$s を削除</string>
     <string name="chat_attach_limit">1メッセージにつき画像8枚、ファイル8個まで添付できます。</string>
     <string name="chat_attach_failed">添付ファイルをアップロードできませんでした。メッセージは送信されませんでした。</string>
     <string name="chat_attach_too_large">ファイルサイズは %1$d MB 以下にしてください: %2$s</string>

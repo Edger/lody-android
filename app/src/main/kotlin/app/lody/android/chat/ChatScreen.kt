@@ -904,13 +904,14 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val currentQuotePassage by rememberUpdatedState(quotePassage)
     val quoter = remember { { passage: String -> currentQuotePassage(passage) } }
     // Web's limits: at most 8 images and 8 files per turn; extra picks are dropped with a notice.
-    val addAttachments: (List<PendingAttachment>) -> Unit = { picked ->
+    val addAttachments: (List<PendingAttachment>, Boolean) -> Unit = { picked, unreadable ->
         val oversized = picked.filter(SessionAttachmentUploads::oversized)
         val merged = attachments + (picked - oversized.toSet())
         val kept = merged.filter { it.image }.take(8) + merged.filter { !it.image }.take(8)
         attachments = merged.filter { it in kept }
         if (oversized.isNotEmpty()) coroutines.launch { snackbar.showSnackbar(appContext.getString(R.string.chat_attach_too_large, SessionAttachmentUploads.FILE_LIMIT_MB, oversized.first().name)) }
         else if (kept.size < merged.size) coroutines.launch { snackbar.showSnackbar(attachLimit) }
+        else if (unreadable) coroutines.launch { snackbar.showSnackbar(uploadFailed) }
     }
     // @ references (iOS `ChatMentionPanel`, Notion-style): every category is read once the
     // conversation is live (or from its parent session for a local draft Tab).
@@ -920,12 +921,26 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         mentions.load(scope) { category -> repository.mentions(scope, category, mentionSession) }
     }
     val resolver = appContext.contentResolver
+    val pickAttachments: (List<android.net.Uri>, Boolean) -> Unit = { uris, image ->
+        if (uris.isNotEmpty()) {
+            coroutines.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        try { SessionAttachmentUploads.describe(resolver, uri, image = image) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { null }
+                    }
+                }
+                addAttachments(picked, picked.size < uris.size)
+            }
+        }
+    }
     val photoPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(8),
-    ) { uris -> addAttachments(uris.mapNotNull { SessionAttachmentUploads.describe(resolver, it, image = true) }) }
+    ) { uris -> pickAttachments(uris, true) }
     val filePicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris -> addAttachments(uris.mapNotNull { SessionAttachmentUploads.describe(resolver, it, image = false) }) }
+    ) { uris -> pickAttachments(uris, false) }
     // Stop the running turn (web's composer stop button); one request at a time, never retried.
     val runningTurn = messages.lastOrNull { it.role != "user" && it.streaming }?.id
     var stopping by remember(id) { mutableStateOf(false) }
@@ -2895,35 +2910,21 @@ internal fun ChatComposer(
                     onRemoveKept = onRemoveKeptAttachment,
                 )
             }
-            // Picked attachments, one removable chip each, then quote cards, above the prompt (web / iOS attachment stack).
+            // Picked attachments (thumbnail / file tiles) and quote cards above the prompt (web / iOS attachment stack).
             androidx.compose.animation.AnimatedVisibility(
                 attachments.isNotEmpty() || quotes.isNotEmpty(),
                 enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
             ) {
-                val remove = stringResource(R.string.chat_attach_remove)
-                androidx.compose.foundation.lazy.LazyRow(
-                    Modifier.fillMaxWidth().padding(horizontal = LodySpacing.xs, vertical = LodySpacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
-                ) {
-                    items(attachments, key = { it.id }) { item ->
-                        AttachmentChip(item.name, item.image, Modifier.animateItem()) {
-                            Box(
-                                Modifier
-                                    .size(LodySize.controlSm)
-                                    .clip(CircleShape)
-                                    .clickable(role = Role.Button) { onRemoveAttachment(item.id) }
-                                    .semantics { contentDescription = "$remove ${item.name}" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(LodyIcons.Close, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.xs))
-                            }
-                        }
-                    }
-                    items(quotes, key = { "quote:${it.id}" }) { card ->
-                        QuoteCardChip(card, onOpen = { onOpenQuote(card) }, onRemove = { onRemoveQuote(card.id) }, modifier = Modifier.animateItem())
-                    }
-                }
+                ComposerAttachmentStrip(
+                    attachments = attachments,
+                    onRemoveAttachment = onRemoveAttachment,
+                    removeEnabled = active,
+                    contentPadding = PaddingValues(horizontal = LodySpacing.sm, vertical = LodySpacing.xs),
+                    quotes = quotes,
+                    onOpenQuote = onOpenQuote,
+                    onRemoveQuote = onRemoveQuote,
+                )
             }
             // At rest the line holds +, the prompt, the agent's mark ⌄ and Send; open, only the prompt.
             Row(Modifier.fillMaxWidth().heightIn(min = LodySize.controlLg - LodySpacing.xs * 2), verticalAlignment = Alignment.CenterVertically) {

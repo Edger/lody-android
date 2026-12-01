@@ -213,6 +213,8 @@
     <string name="chat_attach_photos">Photos and videos</string>
     <string name="chat_attach_files">Files</string>
     <string name="chat_attach_remove">Remove</string>
+    <string name="chat_attach_preview">Preview attachment %1$s</string>
+    <string name="chat_attach_remove_named">Remove attachment %1$s</string>
     <string name="chat_attach_limit">Up to 8 images and 8 files per message.</string>
     <string name="chat_attach_failed">Couldn’t upload the attachments. The message wasn’t sent.</string>
     <string name="chat_attach_too_large">Files must be %1$d MB or smaller: %2$s</string>

@@ -373,6 +373,27 @@ internal fun ImageViewer(images: List<TurnImage>, start: Int, onDismiss: (Int) -
     MediaImageViewer(items, start, onDismiss)
 }
 
+/** Full-screen viewer for picked local composer image attachments before upload. */
+@Composable
+internal fun PendingImageViewer(images: List<PendingAttachment>, start: Int, onDismiss: (Int) -> Unit) {
+    val resolver = LocalContext.current.contentResolver
+    val items = remember(images, resolver) {
+        images.map { item ->
+            object : ViewerImage {
+                override val id: String = item.id
+                override val fileName: String = item.name
+                override val available: Boolean = true
+                override val allowSave: Boolean = false
+                override val declaredMime: String? = item.mime.ifBlank { null }
+                override fun cached(full: Boolean) = LocalAttachmentImages.cached(item.uri, full = full)
+                override suspend fun bitmap(full: Boolean) = LocalAttachmentImages.bitmap(resolver, item.uri, full = full)
+                override suspend fun original() = LocalAttachmentImages.readBytes(resolver, item.uri)
+            }
+        }
+    }
+    MediaImageViewer(items, start, onDismiss)
+}
+
 @Composable
 private fun MediaImageViewer(images: List<ViewerImage>, start: Int, onDismiss: (Int) -> Unit) {
     if (images.isNotEmpty()) {

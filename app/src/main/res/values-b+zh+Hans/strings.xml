@@ -212,6 +212,8 @@
     <string name="chat_attach_photos">照片和视频</string>
     <string name="chat_attach_files">文件</string>
     <string name="chat_attach_remove">移除</string>
+    <string name="chat_attach_preview">预览附件 %1$s</string>
+    <string name="chat_attach_remove_named">移除附件 %1$s</string>
     <string name="chat_attach_limit">每条消息最多 8 张图片和 8 个文件。</string>
     <string name="chat_attach_failed">附件上传失败，消息未发送。</string>
     <string name="chat_attach_too_large">文件不能超过 %1$d MB：%2$s</string>
