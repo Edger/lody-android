@@ -263,6 +263,7 @@ fun ChatListScreen(
     /** Last accepted settings-page reads (display only). */
     settingsCache: SettingsSnapshotStore? = null,
     githubSettings: GitHubSettingsService? = null,
+    workspaceMembers: WorkspaceMembersService? = null,
     projectVisibility: ProjectVisibilityService? = null,
     scope: app.lody.android.runtime.RuntimeScope? = null,
     /** Opens a conversation by id (a schedule's last run). */
@@ -309,6 +310,7 @@ fun ChatListScreen(
     var rolesOpen by rememberSaveable(scope) { mutableStateOf(false) }
     var shortcutsOpen by rememberSaveable(scope) { mutableStateOf(false) }
     var githubOpen by rememberSaveable(scope) { mutableStateOf(false) }
+    var membersOpen by rememberSaveable(scope) { mutableStateOf(false) }
     var projectsOpen by rememberSaveable(scope) { mutableStateOf(false) }
     val deferredMessage = stringResource(R.string.settings_deferred)
     // The screen owns the pill's shown state so the workspace capsule can collapse with it.
@@ -441,6 +443,10 @@ fun ChatListScreen(
     }
     if (githubOpen) {
         GitHubSettingsScreen(githubSettings, scope, onBack = { githubOpen = false })
+        return
+    }
+    if (membersOpen) {
+        WorkspaceMembersScreen(workspaceMembers, scope, state.workspaces.firstOrNull { it.id == scope?.workspaceId }, onBack = { membersOpen = false })
         return
     }
     if (projectsOpen) {
@@ -629,7 +635,7 @@ fun ChatListScreen(
                 archivedList = archived,
                 status = statusControls.takeIf { !archived },
             )
-            else -> SettingsHome(state, padding, onSelectWorkspace, onSignOut, onAgents = { agentsOpen = true }, onPreferences = { preferencesOpen = true }, onRoles = { rolesOpen = true }, onShortcuts = { shortcutsOpen = true }, onGitHub = { githubOpen = true }, onProjects = { projectsOpen = true }, onDeferred = { notice(deferredMessage) })
+            else -> SettingsHome(state, padding, onSelectWorkspace, onSignOut, onAgents = { agentsOpen = true }, onPreferences = { preferencesOpen = true }, onRoles = { rolesOpen = true }, onShortcuts = { shortcutsOpen = true }, onGitHub = { githubOpen = true }, onProjects = { projectsOpen = true }, onMembers = { membersOpen = true }, onDeferred = { notice(deferredMessage) })
         }
         }
     }

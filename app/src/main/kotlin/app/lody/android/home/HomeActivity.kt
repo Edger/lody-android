@@ -295,6 +295,7 @@ class HomeActivity : ComponentActivity() {
                                 shortcutSettings = remember { RuntimeShortcutSettingsService(app.runtimeOwner) },
                                 settingsCache = app.settingsCache,
                                 githubSettings = remember { LiveGitHubSettingsService(app.account) },
+                                workspaceMembers = remember { LiveWorkspaceMembersService(app.account, select = { app.cloud.select(it) }) },
                                 projectVisibility = remember { LiveProjectVisibilityService(app.account) },
                                 scope = workspace?.let { RuntimeScope(user.id, it.id) },
                                 onOpenSession = { id -> selectedId = id; selectedTitle = "" },
