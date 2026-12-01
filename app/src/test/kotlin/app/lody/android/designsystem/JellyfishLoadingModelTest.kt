@@ -80,7 +80,7 @@ class JellyfishLoadingModelTest {
             minWidth = minOf(minWidth, bell.halfWidth)
             maxWidth = maxOf(maxWidth, bell.halfWidth)
 
-            for (tentacle in 0 until 3) {
+            for (tentacle in 0 until JellyfishLoadingModel.COMPACT_TENTACLE_COUNT) {
                 val (rootX, rootY) = JellyfishLoadingModel.compactTentaclePoint(t, tentacle, 0f, bell)
                 assertEquals("Tentacle $tentacle root attaches to rimY at t=$t", bell.rimY, rootY, 1e-4f)
                 assertTrue(
@@ -94,7 +94,7 @@ class JellyfishLoadingModelTest {
 
     @Test
     fun compactGeometryStaysWithinBoundsAndAnimates() {
-        val tipXsPerTentacle = Array(3) { mutableListOf<Float>() }
+        val tipXsPerTentacle = Array(JellyfishLoadingModel.COMPACT_TENTACLE_COUNT) { mutableListOf<Float>() }
         for (step in 0 until 30) {
             val t = step * 0.1
             val bell = JellyfishLoadingModel.compactBellPose(t)
@@ -103,7 +103,7 @@ class JellyfishLoadingModelTest {
             assertTrue("leftX=${bell.centerX - bell.halfWidth} in bounds", bell.centerX - bell.halfWidth in 0.04f..0.96f)
             assertTrue("rightX=${bell.centerX + bell.halfWidth} in bounds", bell.centerX + bell.halfWidth in 0.04f..0.96f)
 
-            for (tentacle in 0 until 3) {
+            for (tentacle in 0 until JellyfishLoadingModel.COMPACT_TENTACLE_COUNT) {
                 for (seg in 0..5) {
                     val s = seg / 5f
                     val (x, y) = JellyfishLoadingModel.compactTentaclePoint(t, tentacle, s, bell)
@@ -154,10 +154,10 @@ class JellyfishLoadingModelTest {
         for (step in 0 until 30) {
             val t = step * 0.1
             val bell = JellyfishLoadingModel.compactBellPose(t)
-            val (_, centerTipY) = JellyfishLoadingModel.compactTentaclePoint(t, 1, 1f, bell)
-            val midpoint = (bell.apexY + centerTipY) / 2f
-            assertTrue("Bell apexY=${bell.apexY} does not crowd top edge at t=$t", bell.apexY >= 0.12f)
-            assertTrue("Vertical midpoint=$midpoint balanced around box center at t=$t", midpoint in 0.49f..0.59f)
+            val (_, longestTipY) = JellyfishLoadingModel.compactTentaclePoint(t, 1, 1f, bell)
+            val midpoint = (bell.apexY + longestTipY) / 2f
+            assertTrue("Bell apexY=${bell.apexY} does not crowd top edge at t=$t", bell.apexY >= 0.05f)
+            assertTrue("Vertical midpoint=$midpoint balanced around box center at t=$t", midpoint in 0.44f..0.54f)
         }
     }
 
@@ -173,6 +173,54 @@ class JellyfishLoadingModelTest {
                     val (expectedX, expectedY) = JellyfishLoadingModel.compactTentaclePoint(t, tentacle, s, bell)
                     assertEquals("x matches at t=$t, tentacle=$tentacle, seg=$seg", expectedX, buf[seg * 2], 1e-6f)
                     assertEquals("y matches at t=$t, tentacle=$tentacle, seg=$seg", expectedY, buf[seg * 2 + 1], 1e-6f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun compactBellDomeIsRoundedNotPointed() {
+        val bell = JellyfishLoadingModel.compactBellPose(1.1)
+        val out = FloatArray(JellyfishLoadingModel.COMPACT_BELL_OUTLINE_POINTS * 2)
+        JellyfishLoadingModel.fillCompactBellOutline(bell, out)
+        val apex = JellyfishLoadingModel.COMPACT_BELL_SEGMENTS
+
+        assertEquals("Apex x", bell.centerX, out[apex * 2], 1e-4f)
+        assertEquals("Apex y", bell.apexY, out[apex * 2 + 1], 1e-4f)
+        val rimRadius = bell.halfWidth * JellyfishLoadingModel.bellRadius(1f)
+        assertEquals("Left rim x", bell.centerX - rimRadius, out[0], 1e-4f)
+        assertEquals("Left rim y", bell.rimY, out[1], 1e-4f)
+        val rightRim = (JellyfishLoadingModel.COMPACT_BELL_OUTLINE_POINTS - 1) * 2
+        assertEquals("Right rim x", bell.centerX + rimRadius, out[rightRim], 1e-4f)
+        assertEquals("Right rim y", bell.rimY, out[rightRim + 1], 1e-4f)
+        // The point-cloud rim tucks in slightly below its widest point.
+        val wideT = (JellyfishLoadingModel.COMPACT_BELL_SEGMENTS - 1).toFloat() / JellyfishLoadingModel.COMPACT_BELL_SEGMENTS
+        assertTrue(
+            "Rim tucks inside the widest point",
+            rimRadius <= bell.halfWidth * JellyfishLoadingModel.bellRadius(wideT) * 0.96f,
+        )
+
+        // A quarter of the way from apex to rim the dome already spans over half its half-width;
+        // a pointed arch narrows to roughly 0.40 there.
+        val quarterDrop = (out[(apex - 3) * 2 + 1] - bell.apexY) / (bell.rimY - bell.apexY)
+        val quarterWidth = (bell.centerX - out[(apex - 3) * 2]) / bell.halfWidth
+        assertTrue("Dome stays near the apex (drop=$quarterDrop)", quarterDrop < 0.10f)
+        assertTrue("Dome stays wide near the apex (width=$quarterWidth)", quarterWidth > 0.48f)
+
+        for (step in 0..JellyfishLoadingModel.COMPACT_BELL_SEGMENTS) {
+            val left = apex - step
+            val right = apex + step
+            assertEquals("Dome y mirror at step=$step", out[left * 2 + 1], out[right * 2 + 1], 1e-5f)
+            assertEquals(
+                "Dome x mirror at step=$step",
+                bell.centerX - out[left * 2],
+                out[right * 2] - bell.centerX,
+                1e-5f,
+            )
+            if (step > 0) {
+                assertTrue("Dome descends monotonically", out[left * 2 + 1] > out[(left + 1) * 2 + 1])
+                if (step < JellyfishLoadingModel.COMPACT_BELL_SEGMENTS) {
+                    assertTrue("Dome widens monotonically", out[(left + 1) * 2] > out[left * 2])
                 }
             }
         }

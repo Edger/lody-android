@@ -108,7 +108,7 @@ private fun Pill(shown: HomeSyncShown) {
         horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs + LodySpacing.xxs),
     ) {
         when (shown) {
-            HomeSyncShown.Syncing, HomeSyncShown.Connecting -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(markSize), color = colors.textSecondary)
+            HomeSyncShown.Syncing, HomeSyncShown.Connecting -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(markSize))
             HomeSyncShown.Recovered -> Icon(LodyIcons.Check, contentDescription = null, tint = colors.successDefault, modifier = Modifier.size(markSize))
         }
         Text(label, style = LodyTheme.typography.label, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)

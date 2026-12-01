@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -121,7 +120,7 @@ class StickyGroupsProbeActivity : ComponentActivity() {
                                 ) {
                                     listOf(12, 14, 16, 20, 24).forEach { dpSize ->
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            LodyLoadingIndicator(Modifier.size(dpSize.dp), color = colors.textSecondary)
+                                            LodyLoadingIndicator(Modifier.size(dpSize.dp))
                                             Text("${dpSize}dp", style = type.caption, color = colors.textTertiary)
                                         }
                                     }
@@ -137,7 +136,7 @@ class StickyGroupsProbeActivity : ComponentActivity() {
                                 ) {
                                     listOf(32, 40, 48, 64).forEach { dpSize ->
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            LodyLoadingIndicator(Modifier.size(dpSize.dp), color = MaterialTheme.colorScheme.primary)
+                                            LodyLoadingIndicator(Modifier.size(dpSize.dp))
                                             Text("${dpSize}dp", style = type.caption, color = colors.textTertiary)
                                         }
                                     }
