@@ -197,6 +197,7 @@
     <string name="chat_attach_remove_named">Supprimer la pièce jointe %1$s</string>
     <string name="chat_attach_limit">Jusqu’à 8 images et 8 fichiers par message.</string>
     <string name="chat_attach_failed">Impossible d’envoyer les pièces jointes. Le message n’a pas été envoyé.</string>
+    <string name="chat_attach_unreadable">Impossible de lire certaines pièces jointes.</string>
     <string name="chat_attach_too_large">Les fichiers doivent faire %1$d Mo ou moins : %2$s</string>
     <plurals name="chat_free_turns_remaining">
         <item quantity="one">Session gratuite · %d message restant.</item>

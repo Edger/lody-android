@@ -43,12 +43,10 @@ class SessionAttachmentsTest {
         assertTrue(SessionAttachmentUploads.isImage("IMAGE/PNG; charset=utf-8", "photo.bin", sdkInt = 28))
         assertTrue(SessionAttachmentUploads.isImage("", "7338.jpg", sdkInt = 28))
         assertTrue(SessionAttachmentUploads.isImage("application/octet-stream", "photo.HEIC", sdkInt = 28))
-        assertTrue(SessionAttachmentUploads.isImage("image/avif", "shot.avif", sdkInt = 28))
 
-        // API 26-27 cannot decode HEIC/HEIF/AVIF via BitmapFactory, so fall back to ordinary file upload.
+        // API 26-27 cannot decode HEIC/HEIF via BitmapFactory, so fall back to ordinary file upload.
         assertFalse(SessionAttachmentUploads.isImage("image/heic", "photo.heic", sdkInt = 26))
         assertFalse(SessionAttachmentUploads.isImage("application/octet-stream", "photo.HEIC", sdkInt = 27))
-        assertFalse(SessionAttachmentUploads.isImage("image/avif", "shot.avif", sdkInt = 26))
         assertTrue(SessionAttachmentUploads.isImage("image/jpeg", "7338.jpg", sdkInt = 26))
         assertTrue(SessionAttachmentUploads.isImage("", "diagram.bmp", sdkInt = 26))
 
@@ -57,6 +55,17 @@ class SessionAttachmentsTest {
         assertFalse(SessionAttachmentUploads.isImage("application/pdf", "photo.jpg", sdkInt = 28))
         assertFalse(SessionAttachmentUploads.isImage("text/plain", "notes.txt", sdkInt = 28))
         assertFalse(SessionAttachmentUploads.isImage("", "archive.zip", sdkInt = 28))
+    }
+
+    @Test fun avifIsAnImageOnlyWhereThePlatformCanDecodeIt() {
+        // ImageDecoder gains AVIF on Android 12 (API 31) and BitmapFactory never decodes it, so on
+        // API 28-30 a picked .avif must upload as a file instead of failing the whole send at decode.
+        assertFalse(SessionAttachmentUploads.isImage("image/avif", "shot.avif", sdkInt = 26))
+        assertFalse(SessionAttachmentUploads.isImage("image/avif", "shot.avif", sdkInt = 28))
+        assertFalse(SessionAttachmentUploads.isImage("image/avif", "shot.avif", sdkInt = 30))
+        assertFalse(SessionAttachmentUploads.isImage("application/octet-stream", "shot.avif", sdkInt = 30))
+        assertTrue(SessionAttachmentUploads.isImage("image/avif", "shot.avif", sdkInt = 31))
+        assertTrue(SessionAttachmentUploads.isImage("application/octet-stream", "shot.avif", sdkInt = 31))
     }
 
     @Test fun directImageMimeNormalizesAndInfersDirectUploadTypes() {

@@ -608,6 +608,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var quoteEditor by remember(id) { mutableStateOf<QuoteEditing?>(null) }
     val attachLimit = stringResource(R.string.chat_attach_limit)
     val uploadFailed = stringResource(R.string.chat_attach_failed)
+    val attachUnreadable = stringResource(R.string.chat_attach_unreadable)
     val snackbar = remember { SnackbarHostState() }
     // Later / Settle / Move to Focus for the conversation, with the Later sheet, the opened
     // sub-conversation question and Undo (shared with Home).
@@ -911,7 +912,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         attachments = merged.filter { it in kept }
         if (oversized.isNotEmpty()) coroutines.launch { snackbar.showSnackbar(appContext.getString(R.string.chat_attach_too_large, SessionAttachmentUploads.FILE_LIMIT_MB, oversized.first().name)) }
         else if (kept.size < merged.size) coroutines.launch { snackbar.showSnackbar(attachLimit) }
-        else if (unreadable) coroutines.launch { snackbar.showSnackbar(uploadFailed) }
+        else if (unreadable) coroutines.launch { snackbar.showSnackbar(attachUnreadable) }
     }
     // @ references (iOS `ChatMentionPanel`, Notion-style): every category is read once the
     // conversation is live (or from its parent session for a local draft Tab).

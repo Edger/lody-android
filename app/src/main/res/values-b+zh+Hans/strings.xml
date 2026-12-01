@@ -216,6 +216,7 @@
     <string name="chat_attach_remove_named">移除附件 %1$s</string>
     <string name="chat_attach_limit">每条消息最多 8 张图片和 8 个文件。</string>
     <string name="chat_attach_failed">附件上传失败，消息未发送。</string>
+    <string name="chat_attach_unreadable">部分附件无法读取。</string>
     <string name="chat_attach_too_large">文件不能超过 %1$d MB：%2$s</string>
     <plurals name="chat_free_turns_remaining">
         <item quantity="other">免费会话 · 还可发送 %d 条消息</item>
