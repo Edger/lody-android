@@ -2126,6 +2126,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                     ChatActionBar(
                                         bar,
                                         writing = writing,
+                                        // iOS `ChatComposerView.queueGap`: 8 pt under a shown bar while
+                                        // the queue is present, 0 without it.
+                                        queueGap = if (queueRows.isNotEmpty()) LodySpacing.sm else 0.dp,
                                         // `writing` changes with every begin/finish, so this read recomposes with it.
                                         pullRequestBusy = writing != null && bar.pullRequest?.let(prUpdates::writes) == true,
                                         pullRequestPanel = pullRequestPanel,
@@ -3061,6 +3064,8 @@ internal fun ChatActionBar(
     onAction: (SessionInfoBar.Action) -> Unit,
     onCopied: (String) -> Unit,
     writing: SessionInfoBar.Action? = null,
+    /** Space below a shown bar before the queue; iOS `ChatComposerView.queueGap`. */
+    queueGap: Dp = 0.dp,
     /** A merge or Ready for review on the bar's PR is in flight: a spinner replaces its mark. */
     pullRequestBusy: Boolean = false,
     relations: (@Composable () -> Unit)? = null,
@@ -3116,7 +3121,7 @@ internal fun ChatActionBar(
     val stages: List<@Composable (Boolean) -> Unit> = listOf<@Composable (Boolean) -> Unit>({ fill -> Line(fill, diffDot = false, caps.first()) }) +
         caps.map { cap -> @Composable { fill: Boolean -> Line(fill, diffDot = true, cap) } }
     FirstThatFits(
-        Modifier.padding(horizontal = LodyLayout.screenPaddingX).padding(top = LodySpacing.xs).fillMaxWidth(),
+        Modifier.padding(horizontal = LodyLayout.screenPaddingX).padding(top = LodySpacing.xs).padding(bottom = queueGap).fillMaxWidth(),
         stages = stages,
     ) { Line(fill = true, diffDot = true, caps.last(), last = true) }
 }
