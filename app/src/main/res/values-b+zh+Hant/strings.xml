@@ -546,6 +546,7 @@
     <string name="chat_compacted">上下文已壓縮</string>
     <string name="chat_compaction_failed">上下文壓縮失敗</string>
     <string name="usage_open">開啟用量詳情，已使用 %1$d%%</string>
+    <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">上下文</string>
     <string name="usage_tokens">%1$s / %2$s tokens</string>
     <string name="usage_model">模型用量</string>
@@ -1200,6 +1201,38 @@
     </plurals>
     <string name="preferences_usage_sharing">分享應用程式使用資料，協助改進 Lody</string>
     <string name="preferences_sharing_retry">無法確認設定，點一下重試。</string>
+    <string name="share_image_action">分享為圖片…</string>
+    <string name="share_image_title">分享為圖片</string>
+    <string name="share_image_empty">目前對話尚無可分享為圖片的訊息。</string>
+    <string name="share_image_load_failed">無法準備分享內容，請再試一次。</string>
+    <string name="share_image_select_all">全選</string>
+    <string name="share_image_clear_selection">清除選取</string>
+    <string name="share_image_cancel">取消</string>
+    <string name="share_image_preview">預覽圖片</string>
+    <string name="share_image_destination">尺寸</string>
+    <string name="share_image_destination_chat">聊天</string>
+    <string name="share_image_destination_post">長帖</string>
+    <string name="share_image_padding">邊距</string>
+    <string name="share_image_padding_value">%1$d px</string>
+    <string name="share_image_backdrop">背景</string>
+    <string name="share_image_backdrop_none">無</string>
+    <string name="share_image_backdrop_lody">Lody</string>
+    <string name="share_image_backdrop_welcome">淺色</string>
+    <string name="share_image_backdrop_aurora">極光</string>
+    <string name="share_image_backdrop_ocean">海洋</string>
+    <string name="share_image_backdrop_sunset">落日</string>
+    <string name="share_image_theme">主題</string>
+    <string name="share_image_theme_light">淺色</string>
+    <string name="share_image_theme_dark">深色</string>
+    <string name="share_image_copy">複製圖片</string>
+    <string name="share_image_export">匯出 PNG</string>
+    <string name="share_image_copied">已複製圖片</string>
+    <string name="share_image_too_large">所選內容過長，無法匯出為單張圖片。請減少所選訊息後再試一次。</string>
+    <string name="share_image_export_failed">無法匯出圖片，請再試一次。</string>
+    <string name="share_image_tokens">~%1$s tokens</string>
+    <plurals name="share_image_selected_count">
+        <item quantity="other">已選取 %d 則</item>
+    </plurals>
     <string name="schedules_run_now_confirm">仍然執行</string>
     <string name="schedules_run_now_busy_title">對話「%1$s」正在執行中</string>
     <string name="schedules_run_now_busy_help">立即執行「%1$s」將依目前佇列或引導行為向此對話傳送新一輪工作。確定要繼續嗎？</string>

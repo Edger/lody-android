@@ -546,6 +546,7 @@
     <string name="chat_compacted">Contexte compressé</string>
     <string name="chat_compaction_failed">Échec de la compression du contexte</string>
     <string name="usage_open">Ouvrir les détails d’utilisation, %1$d %% utilisé</string>
+    <string name="usage_percent">%1$d %%</string>
     <string name="usage_context">Contexte</string>
     <string name="usage_tokens">%1$s / %2$s tokens</string>
     <string name="usage_model">Utilisation du modèle</string>
@@ -1200,6 +1201,39 @@
     </plurals>
     <string name="preferences_usage_sharing">Partager les données d’utilisation pour améliorer Lody</string>
     <string name="preferences_sharing_retry">Impossible de confirmer le réglage. Appuyez pour réessayer.</string>
+    <string name="share_image_action">Partager en image…</string>
+    <string name="share_image_title">Partager en image</string>
+    <string name="share_image_empty">Aucun message partageable dans cette conversation pour l’instant.</string>
+    <string name="share_image_load_failed">Impossible de préparer les messages à partager. Réessayez.</string>
+    <string name="share_image_select_all">Tout sélectionner</string>
+    <string name="share_image_clear_selection">Effacer la sélection</string>
+    <string name="share_image_cancel">Annuler</string>
+    <string name="share_image_preview">Aperçu de l’image</string>
+    <string name="share_image_destination">Taille</string>
+    <string name="share_image_destination_chat">Conversation</string>
+    <string name="share_image_destination_post">Publication</string>
+    <string name="share_image_padding">Marge</string>
+    <string name="share_image_padding_value">%1$d px</string>
+    <string name="share_image_backdrop">Arrière-plan</string>
+    <string name="share_image_backdrop_none">Aucun</string>
+    <string name="share_image_backdrop_lody">Lody</string>
+    <string name="share_image_backdrop_welcome">Clair</string>
+    <string name="share_image_backdrop_aurora">Aurore</string>
+    <string name="share_image_backdrop_ocean">Océan</string>
+    <string name="share_image_backdrop_sunset">Coucher de soleil</string>
+    <string name="share_image_theme">Thème</string>
+    <string name="share_image_theme_light">Clair</string>
+    <string name="share_image_theme_dark">Sombre</string>
+    <string name="share_image_copy">Copier l’image</string>
+    <string name="share_image_export">Exporter en PNG</string>
+    <string name="share_image_copied">Image copiée</string>
+    <string name="share_image_too_large">La sélection est trop longue pour une seule image. Sélectionnez moins de messages et réessayez.</string>
+    <string name="share_image_export_failed">Impossible d’exporter l’image. Réessayez.</string>
+    <string name="share_image_tokens">~%1$s jetons</string>
+    <plurals name="share_image_selected_count">
+        <item quantity="one">%d sélectionné</item>
+        <item quantity="other">%d sélectionnés</item>
+    </plurals>
     <string name="schedules_run_now_confirm">Exécuter quand même</string>
     <string name="schedules_run_now_busy_title">« %1$s » est en cours d’exécution</string>
     <string name="schedules_run_now_busy_help">Exécuter « %1$s » maintenant enverra un nouveau tour à cette discussion selon son comportement actuel de file d’attente ou de guidage. Exécuter quand même ?</string>
