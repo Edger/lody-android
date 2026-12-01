@@ -549,6 +549,7 @@
     <string name="chat_compacted">컨텍스트 압축 완료</string>
     <string name="chat_compaction_failed">컨텍스트 압축 실패</string>
     <string name="usage_open">사용량 상세 열기, %1$d%% 사용됨</string>
+    <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">컨텍스트</string>
     <string name="usage_tokens">%1$s / %2$s 토큰</string>
     <string name="usage_model">모델 사용량</string>
@@ -1203,6 +1204,38 @@
     </plurals>
     <string name="preferences_usage_sharing">Lody 개선을 위해 앱 사용 데이터 공유</string>
     <string name="preferences_sharing_retry">설정을 확인할 수 없습니다. 탭하여 다시 시도하세요.</string>
+    <string name="share_image_action">이미지로 공유…</string>
+    <string name="share_image_title">이미지로 공유</string>
+    <string name="share_image_empty">이 대화에는 아직 공유할 수 있는 메시지가 없습니다.</string>
+    <string name="share_image_load_failed">공유할 메시지를 준비하지 못했습니다. 다시 시도하세요.</string>
+    <string name="share_image_select_all">모두 선택</string>
+    <string name="share_image_clear_selection">선택 해제</string>
+    <string name="share_image_cancel">취소</string>
+    <string name="share_image_preview">이미지 미리보기</string>
+    <string name="share_image_destination">크기</string>
+    <string name="share_image_destination_chat">채팅</string>
+    <string name="share_image_destination_post">게시물</string>
+    <string name="share_image_padding">여백</string>
+    <string name="share_image_padding_value">%1$d px</string>
+    <string name="share_image_backdrop">배경</string>
+    <string name="share_image_backdrop_none">없음</string>
+    <string name="share_image_backdrop_lody">Lody</string>
+    <string name="share_image_backdrop_welcome">라이트</string>
+    <string name="share_image_backdrop_aurora">오로라</string>
+    <string name="share_image_backdrop_ocean">오션</string>
+    <string name="share_image_backdrop_sunset">선셋</string>
+    <string name="share_image_theme">테마</string>
+    <string name="share_image_theme_light">라이트</string>
+    <string name="share_image_theme_dark">다크</string>
+    <string name="share_image_copy">이미지 복사</string>
+    <string name="share_image_export">PNG 내보내기</string>
+    <string name="share_image_copied">이미지 복사됨</string>
+    <string name="share_image_too_large">선택한 내용이 너무 길어 한 장의 이미지로 만들 수 없습니다. 메시지를 줄여 다시 시도하세요.</string>
+    <string name="share_image_export_failed">이미지를 내보내지 못했습니다. 다시 시도하세요.</string>
+    <string name="share_image_tokens">~%1$s 토큰</string>
+    <plurals name="share_image_selected_count">
+        <item quantity="other">%d개 선택됨</item>
+    </plurals>
     <string name="schedules_run_now_confirm">그래도 실행</string>
     <string name="schedules_run_now_busy_title">“%1$s”이(가) 현재 실행 중입니다</string>
     <string name="schedules_run_now_busy_help">지금 “%1$s”을(를) 실행하면 현재 대기열 또는 스티어 동작에 따라 이 채팅에 새 턴이 전송됩니다. 계속 실행할까요?</string>

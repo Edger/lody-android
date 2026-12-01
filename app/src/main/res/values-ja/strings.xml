@@ -549,6 +549,7 @@
     <string name="chat_compacted">コンテキストを圧縮しました</string>
     <string name="chat_compaction_failed">コンテキストの圧縮に失敗しました</string>
     <string name="usage_open">使用量の詳細を開く（%1$d%% 使用済み）</string>
+    <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">コンテキスト</string>
     <string name="usage_tokens">%1$s / %2$s トークン</string>
     <string name="usage_model">モデル使用量</string>
@@ -1203,6 +1204,38 @@
     </plurals>
     <string name="preferences_usage_sharing">アプリの使用状況データを共有して Lody の改善に協力する</string>
     <string name="preferences_sharing_retry">設定を確認できませんでした。タップして再試行してください。</string>
+    <string name="share_image_action">画像として共有…</string>
+    <string name="share_image_title">画像として共有</string>
+    <string name="share_image_empty">この会話には共有できるメッセージがまだありません。</string>
+    <string name="share_image_load_failed">共有するメッセージを準備できませんでした。もう一度お試しください。</string>
+    <string name="share_image_select_all">すべて選択</string>
+    <string name="share_image_clear_selection">選択を解除</string>
+    <string name="share_image_cancel">キャンセル</string>
+    <string name="share_image_preview">画像をプレビュー</string>
+    <string name="share_image_destination">サイズ</string>
+    <string name="share_image_destination_chat">チャット</string>
+    <string name="share_image_destination_post">投稿</string>
+    <string name="share_image_padding">余白</string>
+    <string name="share_image_padding_value">%1$d px</string>
+    <string name="share_image_backdrop">背景</string>
+    <string name="share_image_backdrop_none">なし</string>
+    <string name="share_image_backdrop_lody">Lody</string>
+    <string name="share_image_backdrop_welcome">ライト</string>
+    <string name="share_image_backdrop_aurora">オーロラ</string>
+    <string name="share_image_backdrop_ocean">オーシャン</string>
+    <string name="share_image_backdrop_sunset">サンセット</string>
+    <string name="share_image_theme">テーマ</string>
+    <string name="share_image_theme_light">ライト</string>
+    <string name="share_image_theme_dark">ダーク</string>
+    <string name="share_image_copy">画像をコピー</string>
+    <string name="share_image_export">PNG を書き出す</string>
+    <string name="share_image_copied">画像をコピーしました</string>
+    <string name="share_image_too_large">選択範囲が長すぎて 1 枚の画像に収まりません。選択するメッセージを減らして、もう一度お試しください。</string>
+    <string name="share_image_export_failed">画像を書き出せませんでした。もう一度お試しください。</string>
+    <string name="share_image_tokens">~%1$s トークン</string>
+    <plurals name="share_image_selected_count">
+        <item quantity="other">%d 件を選択</item>
+    </plurals>
     <string name="schedules_run_now_confirm">このまま実行</string>
     <string name="schedules_run_now_busy_title">「%1$s」は現在実行中です</string>
     <string name="schedules_run_now_busy_help">今すぐ「%1$s」を実行すると、現在のキューまたはステア設定に従ってこのチャットに新しいターンが送信されます。実行しますか？</string>
