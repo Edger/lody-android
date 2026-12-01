@@ -74,8 +74,11 @@ internal object JellyfishLoadingModel {
     const val BELL_LOBES = 11
     const val RIM_SCALLOP = 0.07f
     const val STRIDE = 4
-    const val COMPACT_TENTACLE_SEGMENTS = 5
+    const val COMPACT_TENTACLE_COUNT = 3
+    const val COMPACT_TENTACLE_SEGMENTS = 6
     const val COMPACT_TENTACLE_VERTICES = COMPACT_TENTACLE_SEGMENTS + 1
+    const val COMPACT_BELL_SEGMENTS = 12
+    const val COMPACT_BELL_OUTLINE_POINTS = COMPACT_BELL_SEGMENTS * 2 + 1
 
     // Batch buckets approximate per-point alpha and Fresnel radius within half a step so one
     // drawPoints call can cover every point sharing a bucket instead of one drawCircle each.
@@ -98,9 +101,15 @@ internal object JellyfishLoadingModel {
     private val PART_TENTACLE = JellyfishPart.Tentacle.ordinal.toByte()
     private val PART_ORAL = JellyfishPart.OralArm.ordinal.toByte()
 
-    private val COMPACT_ANCHORS = floatArrayOf(-0.58f, 0f, 0.58f)
-    private val COMPACT_LENGTHS = floatArrayOf(0.40f, 0.45f, 0.40f)
-    private val COMPACT_PHASES = floatArrayOf(0f, 1.9f, 3.8f)
+    private val COMPACT_ANCHORS = floatArrayOf(-0.6f, 0f, 0.6f)
+    private val COMPACT_LENGTHS = floatArrayOf(0.42f, 0.62f, 0.42f)
+    private val COMPACT_PHASES = floatArrayOf(0f, 2.1f, 4.2f)
+
+    init {
+        require(COMPACT_ANCHORS.size == COMPACT_TENTACLE_COUNT) { "Compact anchor table out of sync" }
+        require(COMPACT_LENGTHS.size == COMPACT_TENTACLE_COUNT) { "Compact length table out of sync" }
+        require(COMPACT_PHASES.size == COMPACT_TENTACLE_COUNT) { "Compact phase table out of sync" }
+    }
 
     val pointCloud: List<JellyfishPoint> = buildPointCloud()
 
@@ -141,7 +150,14 @@ internal object JellyfishLoadingModel {
     }
 
     fun bellRadius(t: Float): Float =
-        sin(t * HALF_PI).coerceAtLeast(0f).pow(0.7f) * (1f - 0.08f * smoothstep(0.9f, 1f, t))
+        bellProfileRadius(t) * (1f - 0.08f * smoothstep(0.9f, 1f, t))
+
+    /**
+     * Bell half-width at [t] (0 apex, 1 rim), shared by both tiers. The `0.7` exponent keeps the
+     * dome wide and rounded near the apex instead of tapering to a pointed arch.
+     */
+    private fun bellProfileRadius(t: Float): Float =
+        sin(t * HALF_PI).coerceAtLeast(0f).pow(0.7f)
 
     fun bellY(t: Float): Float = cos(t * HALF_PI) * 0.72f - max(0f, t - 0.9f) * 0.50f
 
@@ -336,12 +352,14 @@ internal object JellyfishLoadingModel {
 
     fun compactBellPose(timeSeconds: Double): CompactBellPose {
         val c = contractionWave(timeSeconds, 0.9f)
-        val bob = swimBobY(timeSeconds) * 0.16f
+        val bob = swimBobY(timeSeconds) * 0.22f
         return CompactBellPose(
             centerX = 0.5f,
-            rimY = 0.50f + bob - 0.016f * c,
-            apexY = 0.17f + bob - 0.028f * c,
-            halfWidth = 0.230f * (1f - 0.16f * c),
+            rimY = 0.28f + bob - 0.018f * c,
+            apexY = 0.10f + bob - 0.028f * c,
+            // The point-cloud bell is a wide shallow cap (height ≈ 0.36 of its width); matching
+            // that ratio is what keeps the compact tier reading as the same jellyfish.
+            halfWidth = 0.25f * (1f - 0.16f * c),
             rimWave = c,
         )
     }
@@ -351,8 +369,8 @@ internal object JellyfishLoadingModel {
         val phase = COMPACT_PHASES[tentacleIndex]
         val baseX = bell.centerX + anchorFrac * bell.halfWidth
         val sway = (
-            sin(timeSeconds * SWAY_SPEED + s * 4.8 + phase) * 0.085 +
-                sin(timeSeconds * (SWAY_SPEED * 0.7) - s * 2.2 + phase) * 0.025
+            sin(timeSeconds * SWAY_SPEED + s * 4.8 + phase) * 0.075 +
+                sin(timeSeconds * (SWAY_SPEED * 0.7) - s * 2.2 + phase) * 0.022
             ).toFloat() * s
         return (baseX + (bell.centerX - baseX) * 0.16f * s + sway).coerceIn(0.06f, 0.94f)
     }
@@ -386,6 +404,27 @@ internal object JellyfishLoadingModel {
             out[idx + 1] = compactTentacleY(timeSeconds, tentacleIndex, s, bell)
         }
     }
+
+    /**
+     * Writes the compact bell dome as [COMPACT_BELL_OUTLINE_POINTS] `(x, y)` vertices, left rim →
+     * apex → right rim. It samples the point cloud's own [bellRadius] / [bellY] profile, including
+     * the slight inward tuck at the rim, so both tiers draw the same silhouette.
+     */
+    fun fillCompactBellOutline(bell: CompactBellPose, out: FloatArray) {
+        require(out.size >= COMPACT_BELL_OUTLINE_POINTS * 2) { "Compact bell buffer too small: ${out.size}" }
+        val spanY = bell.rimY - bell.apexY
+        var slot = 0
+        for (step in COMPACT_BELL_SEGMENTS downTo 0) {
+            val t = step.toFloat() / COMPACT_BELL_SEGMENTS
+            out[slot++] = bell.centerX - bell.halfWidth * bellRadius(t)
+            out[slot++] = bell.apexY + spanY * (1f - cos(t * HALF_PI))
+        }
+        for (step in 1..COMPACT_BELL_SEGMENTS) {
+            val t = step.toFloat() / COMPACT_BELL_SEGMENTS
+            out[slot++] = bell.centerX + bell.halfWidth * bellRadius(t)
+            out[slot++] = bell.apexY + spanY * (1f - cos(t * HALF_PI))
+        }
+    }
 }
 
 private class JellyfishDrawCache {
@@ -400,7 +439,10 @@ private class JellyfishDrawCache {
     }
     val addXfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
     val compactCoords = FloatArray(JellyfishLoadingModel.COMPACT_TENTACLE_VERTICES * 2)
+    val bellOutline = FloatArray(JellyfishLoadingModel.COMPACT_BELL_OUTLINE_POINTS * 2)
     val bellPath = Path()
+    val domePath = Path()
+    val frontRimPath = Path()
     val backRimPath = Path()
     var strokeWidthPx = -1f
     var bellStroke: Stroke? = null
@@ -549,37 +591,63 @@ fun LodyJellyfishLoading(
                 }
             }
         } else {
+            // The point cloud lifts its bright dots toward white in dark mode; run the vector
+            // tier through the same ramp so one color reads the same at every size.
+            fun tint(alpha: Float): Color =
+                if (highlightLut != null && alpha > 0.30f) {
+                    highlightLut[((alpha - 0.30f) / 0.66f * 15f).toInt().coerceIn(0, 15)]
+                } else {
+                    color
+                }
             val bell = JellyfishLoadingModel.compactBellPose(timeSeconds)
             val centerX = ox + bell.centerX * side
             val halfW = bell.halfWidth * side
-            val leftX = centerX - halfW
-            val rightX = centerX + halfW
             val rimY = oy + bell.rimY * side
             val apexY = oy + bell.apexY * side
-            val domeCtrlY = apexY - (rimY - apexY) / 3f
-            val domeCtrlInset = halfW * 0.02f
-            val frontRimCtrlY = rimY + side * 0.055f * (1f + 0.25f * bell.rimWave)
-            val backRimCtrlY = rimY - side * 0.045f * (1f + 0.25f * bell.rimWave)
+            val frontRimCtrlY = rimY + side * 0.028f * (1f + 0.25f * bell.rimWave)
+            val backRimCtrlY = rimY - side * 0.020f * (1f + 0.25f * bell.rimWave)
 
+            val outline = cache.bellOutline
+            JellyfishLoadingModel.fillCompactBellOutline(bell, outline)
+            val leftRimX = ox + outline[0] * side
+            val rightRimX = ox + outline[outline.size - 2] * side
             cache.bellPath.apply {
                 reset()
-                moveTo(leftX, rimY)
-                cubicTo(leftX + domeCtrlInset, domeCtrlY, rightX - domeCtrlInset, domeCtrlY, rightX, rimY)
-                quadraticTo(centerX, frontRimCtrlY, leftX, rimY)
+                moveTo(leftRimX, rimY)
+                var idx = 2
+                while (idx < outline.size) {
+                    lineTo(ox + outline[idx] * side, oy + outline[idx + 1] * side)
+                    idx += 2
+                }
+                quadraticTo(centerX, frontRimCtrlY, leftRimX, rimY)
                 close()
+            }
+            cache.domePath.apply {
+                reset()
+                moveTo(leftRimX, rimY)
+                var idx = 2
+                while (idx < outline.size) {
+                    lineTo(ox + outline[idx] * side, oy + outline[idx + 1] * side)
+                    idx += 2
+                }
+            }
+            cache.frontRimPath.apply {
+                reset()
+                moveTo(leftRimX, rimY)
+                quadraticTo(centerX, frontRimCtrlY, rightRimX, rimY)
             }
             cache.backRimPath.apply {
                 reset()
-                moveTo(leftX, rimY)
-                quadraticTo(centerX, backRimCtrlY, rightX, rimY)
+                moveTo(leftRimX, rimY)
+                quadraticTo(centerX, backRimCtrlY, rightRimX, rimY)
             }
 
-            drawPath(cache.bellPath, color = color, alpha = 0.18f)
+            drawPath(cache.bellPath, color = color, alpha = 0.22f)
             drawCircle(
-                color = color,
-                radius = halfW * 0.42f,
-                center = Offset(centerX, apexY + (rimY - apexY) * 0.56f),
-                alpha = 0.20f,
+                color = tint(0.38f),
+                radius = halfW * 0.22f,
+                center = Offset(centerX, apexY + (rimY - apexY) * 0.45f),
+                alpha = 0.38f,
             )
 
             val bellStrokeWidth = (side * 0.072f).coerceAtLeast(0.95.dp.toPx())
@@ -588,20 +656,21 @@ fun LodyJellyfishLoading(
                 cache.bellStroke = Stroke(width = bellStrokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 cache.backRimStroke = Stroke(width = bellStrokeWidth * 0.65f, cap = StrokeCap.Round)
             }
-            drawPath(cache.backRimPath, color = color, alpha = 0.30f, style = cache.backRimStroke!!)
-            drawPath(cache.bellPath, color = color, alpha = 0.95f, style = cache.bellStroke!!)
+            drawPath(cache.backRimPath, color = tint(0.34f), alpha = 0.34f, style = cache.backRimStroke!!)
+            drawPath(cache.domePath, color = tint(0.82f), alpha = 0.82f, style = cache.bellStroke!!)
+            drawPath(cache.frontRimPath, color = tint(0.98f), alpha = 0.98f, style = cache.bellStroke!!)
 
             val coords = cache.compactCoords
             val segments = JellyfishLoadingModel.COMPACT_TENTACLE_SEGMENTS
-            for (tentacle in 0 until 3) {
+            for (tentacle in 0 until JellyfishLoadingModel.COMPACT_TENTACLE_COUNT) {
                 JellyfishLoadingModel.fillCompactTentacle(timeSeconds, tentacle, bell, coords)
                 for (seg in 0 until segments) {
                     val idx = seg * 2
                     val progress = (seg + 0.5f) / segments
-                    val strokeW = bellStrokeWidth * (0.84f - 0.28f * progress)
-                    val segAlpha = 0.90f - 0.42f * progress
+                    val strokeW = bellStrokeWidth * (0.80f - 0.26f * progress)
+                    val segAlpha = 0.95f - 0.45f * progress
                     drawLine(
-                        color = color,
+                        color = tint(segAlpha),
                         start = Offset(ox + coords[idx] * side, oy + coords[idx + 1] * side),
                         end = Offset(ox + coords[idx + 2] * side, oy + coords[idx + 3] * side),
                         strokeWidth = strokeW,
