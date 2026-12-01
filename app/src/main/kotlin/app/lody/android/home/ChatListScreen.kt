@@ -1929,27 +1929,37 @@ internal fun SwipeActions(
                 .background(homePageColor())
                 .pointerInput(startMax, endMax, rtl) {
                     var startReveal = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = {
-                            startReveal = reveal
-                            drag = reveal
-                            dragging = true
-                            onOpenChange(true)
-                        },
-                        onDragEnd = {
-                            reveal = swipeSnapTarget(drag, startReveal, startMax, endMax, endSlotPx)
+                    try {
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                startReveal = reveal
+                                drag = reveal
+                                dragging = true
+                                onOpenChange(true)
+                            },
+                            onDragEnd = {
+                                reveal = swipeSnapTarget(drag, startReveal, startMax, endMax, endSlotPx)
+                                dragging = false
+                                onOpenChange(reveal != 0f)
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                if (reveal == 0f) onOpenChange(false)
+                            },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                drag = (drag + if (rtl) -amount else amount).coerceIn(-endMax, startMax)
+                            },
+                        )
+                    } finally {
+                        // Restarting this handler (a key changed) cancels the gesture coroutine
+                        // without calling onDragCancel, so release the drag here as well.
+                        if (dragging) {
                             dragging = false
-                            onOpenChange(reveal != 0f)
-                        },
-                        onDragCancel = {
-                            dragging = false
-                            if (reveal == 0f) onOpenChange(false)
-                        },
-                        onHorizontalDrag = { change, amount ->
-                            change.consume()
-                            drag = (drag + if (rtl) -amount else amount).coerceIn(-endMax, startMax)
-                        },
-                    )
+                            reveal = 0f
+                            onOpenChange(false)
+                        }
+                    }
                 },
         ) {
             content(revealedWidthPx > 0)
