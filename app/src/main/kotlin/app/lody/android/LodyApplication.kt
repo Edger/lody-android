@@ -138,6 +138,7 @@ open class LodyApplication : Application() {
             if (::notifications.isInitialized) notifications.clear()
             app.lody.android.chat.ComposerDrafts.clear(this)
             app.lody.android.chat.ChatShareImageExporter.clearCache(this)
+            app.lody.android.chat.LocalAttachmentImages.clear()
             sessionOutbox.clear()
             scheduleCache.invalidate()
             if (::todaySnapshots.isInitialized) applicationScope.launch { todaySnapshots.clear() }

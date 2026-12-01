@@ -193,6 +193,8 @@
     <string name="chat_attach_photos">照片與影片</string>
     <string name="chat_attach_files">檔案</string>
     <string name="chat_attach_remove">移除</string>
+    <string name="chat_attach_preview">預覽附件 %1$s</string>
+    <string name="chat_attach_remove_named">移除附件 %1$s</string>
     <string name="chat_attach_limit">每則訊息最多可附加 8 張圖片與 8 個檔案。</string>
     <string name="chat_attach_failed">附件上傳失敗，訊息未傳送。</string>
     <string name="chat_attach_too_large">檔案大小不得超過 %1$d MB：%2$s</string>

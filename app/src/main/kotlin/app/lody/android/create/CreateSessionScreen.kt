@@ -20,11 +20,11 @@ import app.lody.android.designsystem.LodyIconButton as IconButton
 import app.lody.android.designsystem.LodyTextButton as TextButton
 
 import app.lody.android.chat.ComposerAddMenu
+import app.lody.android.chat.ComposerAttachmentStrip
 import app.lody.android.chat.ComposerMcpState
 import app.lody.android.chat.PendingAttachment
 import app.lody.android.chat.SessionAttachmentUploads
 import app.lody.android.chat.SessionMcpSelection
-import app.lody.android.chat.AttachmentChip
 import app.lody.android.designsystem.shadow
 import app.lody.android.home.AgentMark
 import app.lody.android.runtime.AgentRole
@@ -982,17 +982,20 @@ private fun Composer(
             .animateContentSize()
             .padding(LodySpacing.sm),
     ) {
-        if (attachments.isNotEmpty()) {
-            val remove = stringResource(R.string.chat_attach_remove)
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs)) {
-                items(attachments, key = { it.id }) { item ->
-                    AttachmentChip(item.name, item.image) {
-                        IconButton(onClick = { onRemoveAttachment(item.id) }, enabled = !busy) {
-                            Icon(LodyIcons.Close, "$remove ${item.name}", modifier = Modifier.size(LodyIconSize.xs))
-                        }
-                    }
-                }
-            }
+        AnimatedVisibility(
+            attachments.isNotEmpty(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            ComposerAttachmentStrip(
+                attachments = attachments,
+                onRemoveAttachment = onRemoveAttachment,
+                removeEnabled = !busy,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = LodySpacing.sm,
+                    vertical = LodySpacing.xs,
+                ),
+            )
         }
         if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
         BasicTextField(
