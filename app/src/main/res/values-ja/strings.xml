@@ -66,7 +66,6 @@
     <string name="home_ci_fail">CI 失敗</string>
     <string name="home_ci_pending">CI 実行中</string>
     <plurals name="home_group_show_all">
-        <item quantity="one">すべて表示（%1$d件）</item>
         <item quantity="other">すべて表示（%1$d件）</item>
     </plurals>
     <string name="home_age_now">たった今</string>
@@ -200,7 +199,6 @@
     <string name="chat_attach_unreadable">一部の添付ファイルを読み取れませんでした。</string>
     <string name="chat_attach_too_large">ファイルサイズは %1$d MB 以下にしてください: %2$s</string>
     <plurals name="chat_free_turns_remaining">
-        <item quantity="one">フリーセッション · 残り %d 件のメッセージ</item>
         <item quantity="other">フリーセッション · 残り %d 件のメッセージ</item>
     </plurals>
     <string name="chat_free_turn_limit">フリーセッション · メッセージ上限（%d件）に達しました。</string>
@@ -315,27 +313,21 @@
     <string name="chat_question_other">その他…</string>
     <string name="chat_question_submit">回答を送信</string>
     <plurals name="chat_activity_commands">
-        <item quantity="one">%d 件のコマンドを実行</item>
         <item quantity="other">%d 件のコマンドを実行</item>
     </plurals>
     <plurals name="chat_activity_reads">
-        <item quantity="one">%d 件のファイルを読み取り</item>
         <item quantity="other">%d 件のファイルを読み取り</item>
     </plurals>
     <plurals name="chat_activity_edits">
-        <item quantity="one">%d 件のファイルを編集</item>
         <item quantity="other">%d 件のファイルを編集</item>
     </plurals>
     <plurals name="chat_activity_searches">
-        <item quantity="one">%d件の検索を実行</item>
         <item quantity="other">%d件の検索を実行</item>
     </plurals>
     <plurals name="chat_activity_fetches">
-        <item quantity="one">%d件のリソースを取得</item>
         <item quantity="other">%d件のリソースを取得</item>
     </plurals>
     <plurals name="chat_activity_tools">
-        <item quantity="one">%d件のツールを呼び出し</item>
         <item quantity="other">%d件のツールを呼び出し</item>
     </plurals>
     <string name="chat_step_detail_failed">このステップを読み込めませんでした。</string>
@@ -348,19 +340,15 @@
     <string name="chat_task_waiting_first">最初のステップを待機中…</string>
     <string name="chat_task_no_steps">ステップを受信しませんでした。</string>
     <plurals name="chat_tasks_waiting">
-        <item quantity="one">%d件のタスクを待機中</item>
         <item quantity="other">%d件のタスクを待機中</item>
     </plurals>
     <plurals name="chat_tasks_waiting_background">
-        <item quantity="one">%d件のバックグラウンドタスクを待機中</item>
         <item quantity="other">%d件のバックグラウンドタスクを待機中</item>
     </plurals>
     <plurals name="chat_tasks_count">
-        <item quantity="one">%d件のタスク</item>
         <item quantity="other">%d件のタスク</item>
     </plurals>
     <plurals name="chat_tasks_count_background">
-        <item quantity="one">%d件のバックグラウンドタスク</item>
         <item quantity="other">%d件のバックグラウンドタスク</item>
     </plurals>
     <string name="create_no_available_agents">このコンピューターに利用可能なアシスタントがありません。別のコンピューターを選択してください。</string>
@@ -370,14 +358,12 @@
     <string name="chat_tab_creation_failed">タブの会話を作成できませんでした。</string>
     <string name="chat_tab_creation_unknown">作成結果が不明です。もう一度タップして会話を開いてください。</string>
     <plurals name="chat_directory_tabs">
-        <item quantity="one">このディレクトリ内の会話 %d件</item>
         <item quantity="other">このディレクトリ内の会話 %d件</item>
     </plurals>
     <string name="chat_tasks_subagents">サブエージェント</string>
     <string name="chat_tasks_others">タスク</string>
     <string name="chat_tasks_back">タスクに戻る</string>
     <plurals name="chat_files_count">
-        <item quantity="one">%d件のファイル</item>
         <item quantity="other">%d件のファイル</item>
     </plurals>
     <string name="chat_file_save">ファイルに保存</string>
@@ -435,7 +421,6 @@
     <string name="chat_diff_base_turn">このターン</string>
     <string name="chat_diff_base_current">現在</string>
     <plurals name="chat_diff_unchanged">
-        <item quantity="one">⋯ 変更なしの %d 行</item>
         <item quantity="other">⋯ 変更なしの %d 行</item>
     </plurals>
     <string name="bar_workspace_changes">すべての変更</string>
@@ -464,23 +449,18 @@
     <string name="home_projects_source_local">ローカル</string>
     <string name="home_projects_hide_empty">チャットのないプロジェクトを非表示</string>
     <plurals name="home_project_attention">
-        <item quantity="one">%d件のチャットで確認が必要</item>
         <item quantity="other">%d件のチャットで確認が必要</item>
     </plurals>
     <plurals name="home_project_running">
-        <item quantity="one">%d件実行中</item>
         <item quantity="other">%d件実行中</item>
     </plurals>
     <plurals name="home_project_finished">
-        <item quantity="one">%d件が完了</item>
         <item quantity="other">%d件が完了</item>
     </plurals>
     <plurals name="home_project_prs">
-        <item quantity="one">オープン中の PR %d件</item>
         <item quantity="other">オープン中の PR %d件</item>
     </plurals>
     <plurals name="home_project_open">
-        <item quantity="one">%d件のチャット</item>
         <item quantity="other">%d件のチャット</item>
     </plurals>
     <string name="home_projects_search_empty">「%1$s」に一致するプロジェクトはありません</string>
@@ -509,7 +489,6 @@
     <string name="projects_github_missing">リポジトリが見つからない場合は、GitHub で Lody GitHub App にアクセス権を付与してください。</string>
     <string name="projects_github_install">GitHub で設定</string>
     <plurals name="create_group_members">
-        <item quantity="one">%d件のリポジトリ</item>
         <item quantity="other">%d件のリポジトリ</item>
     </plurals>
     <string name="message_copy">メッセージをコピー</string>
@@ -682,11 +661,9 @@
     <string name="schedules_error_workspace_changed">ワークスペースが変更されました。もう一度お試しください。</string>
     <string name="schedules_error_generic">エラーが発生しました。もう一度お試しください。</string>
     <plurals name="schedules_every_hours">
-        <item quantity="one">%d時間ごと</item>
         <item quantity="other">%d時間ごと</item>
     </plurals>
     <plurals name="schedules_every_minutes">
-        <item quantity="one">%d分ごと</item>
         <item quantity="other">%d分ごと</item>
     </plurals>
     <string name="home_project_index">プロジェクト一覧</string>
@@ -922,17 +899,14 @@
     <string name="shortcuts_save_unknown">保存を確認できませんでした。安全に再試行できるよう同じ保存内容が保持されています。もう一度編集するには閉じて更新してください。</string>
     <string name="shortcuts_save_failed">ショートカットを保存できませんでした。コマンド名を確認してから、もう一度お試しください。</string>
     <plurals name="bar_group_repositories">
-        <item quantity="one">%d 個のリポジトリ</item>
         <item quantity="other">%d 個のリポジトリ</item>
     </plurals>
     <plurals name="bar_group_pull_requests">
-        <item quantity="one">%d 件の PR</item>
         <item quantity="other">%d 件の PR</item>
     </plurals>
     <string name="bar_group_in_place">元のディレクトリ · 非分離</string>
     <string name="bar_group_all_changes">すべての変更</string>
     <plurals name="project_group_members">
-        <item quantity="one">%d 個のリポジトリまたはフォルダー</item>
         <item quantity="other">%d 個のリポジトリまたはフォルダー</item>
     </plurals>
     <string name="project_visibility_hint">このワークスペース内で各プロジェクトを閲覧できるメンバーを選択します。</string>
@@ -1187,19 +1161,15 @@
     <string name="status_section_save">保存</string>
     <string name="status_cancel">キャンセル</string>
     <plurals name="status_sub_description">
-        <item quantity="one">この会話は %d 件のアクティブなサブ会話を開いています。</item>
         <item quantity="other">この会話は %d 件のアクティブなサブ会話を開いています。</item>
     </plurals>
     <plurals name="status_sub_working">
-        <item quantity="one">うち %d 件がまだ実行中です。</item>
         <item quantity="other">うち %d 件がまだ実行中です。</item>
     </plurals>
     <plurals name="status_section_hidden">
-        <item quantity="one">現在のビューにより %d 件の会話が非表示です</item>
         <item quantity="other">現在のビューにより %d 件の会話が非表示です</item>
     </plurals>
     <plurals name="status_tier_count">
-        <item quantity="one">%d 件の会話</item>
         <item quantity="other">%d 件の会話</item>
     </plurals>
     <string name="preferences_usage_sharing">アプリの使用状況データを共有して Lody の改善に協力する</string>

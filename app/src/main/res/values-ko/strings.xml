@@ -66,7 +66,6 @@
     <string name="home_ci_fail">CI 실패</string>
     <string name="home_ci_pending">CI 실행 중</string>
     <plurals name="home_group_show_all">
-        <item quantity="one">%1$d개 모두 보기</item>
         <item quantity="other">%1$d개 모두 보기</item>
     </plurals>
     <string name="home_age_now">방금</string>
@@ -200,7 +199,6 @@
     <string name="chat_attach_unreadable">일부 첨부 파일을 읽을 수 없습니다.</string>
     <string name="chat_attach_too_large">파일 크기는 %1$d MB 이하여야 합니다: %2$s</string>
     <plurals name="chat_free_turns_remaining">
-        <item quantity="one">무료 세션 · 메시지 %d개 남음</item>
         <item quantity="other">무료 세션 · 메시지 %d개 남음</item>
     </plurals>
     <string name="chat_free_turn_limit">무료 세션 · 메시지 %d개 한도에 도달했습니다.</string>
@@ -315,27 +313,21 @@
     <string name="chat_question_other">기타…</string>
     <string name="chat_question_submit">답변 제출</string>
     <plurals name="chat_activity_commands">
-        <item quantity="one">명령 %d개 실행함</item>
         <item quantity="other">명령 %d개 실행함</item>
     </plurals>
     <plurals name="chat_activity_reads">
-        <item quantity="one">파일 %d개 읽음</item>
         <item quantity="other">파일 %d개 읽음</item>
     </plurals>
     <plurals name="chat_activity_edits">
-        <item quantity="one">파일 %d개 수정함</item>
         <item quantity="other">파일 %d개 수정함</item>
     </plurals>
     <plurals name="chat_activity_searches">
-        <item quantity="one">검색 %d회 실행</item>
         <item quantity="other">검색 %d회 실행</item>
     </plurals>
     <plurals name="chat_activity_fetches">
-        <item quantity="one">리소스 %d개 가져옴</item>
         <item quantity="other">리소스 %d개 가져옴</item>
     </plurals>
     <plurals name="chat_activity_tools">
-        <item quantity="one">도구 %d회 호출</item>
         <item quantity="other">도구 %d회 호출</item>
     </plurals>
     <string name="chat_step_detail_failed">이 단계를 불러올 수 없어요.</string>
@@ -348,19 +340,15 @@
     <string name="chat_task_waiting_first">첫 번째 단계 대기 중…</string>
     <string name="chat_task_no_steps">수신된 단계가 없어요.</string>
     <plurals name="chat_tasks_waiting">
-        <item quantity="one">작업 %d개 대기 중</item>
         <item quantity="other">작업 %d개 대기 중</item>
     </plurals>
     <plurals name="chat_tasks_waiting_background">
-        <item quantity="one">백그라운드 작업 %d개 대기 중</item>
         <item quantity="other">백그라운드 작업 %d개 대기 중</item>
     </plurals>
     <plurals name="chat_tasks_count">
-        <item quantity="one">작업 %d개</item>
         <item quantity="other">작업 %d개</item>
     </plurals>
     <plurals name="chat_tasks_count_background">
-        <item quantity="one">백그라운드 작업 %d개</item>
         <item quantity="other">백그라운드 작업 %d개</item>
     </plurals>
     <string name="create_no_available_agents">이 컴퓨터에 사용 가능한 어시스턴트가 없어요. 다른 컴퓨터를 선택하세요.</string>
@@ -370,14 +358,12 @@
     <string name="chat_tab_creation_failed">탭 대화를 만들 수 없어요.</string>
     <string name="chat_tab_creation_unknown">생성 결과를 확인할 수 없어요. 다시 탭해 대화를 열어 보세요.</string>
     <plurals name="chat_directory_tabs">
-        <item quantity="one">이 디렉터리의 대화 %d개</item>
         <item quantity="other">이 디렉터리의 대화 %d개</item>
     </plurals>
     <string name="chat_tasks_subagents">서브에이전트</string>
     <string name="chat_tasks_others">작업</string>
     <string name="chat_tasks_back">작업 목록으로</string>
     <plurals name="chat_files_count">
-        <item quantity="one">파일 %d개</item>
         <item quantity="other">파일 %d개</item>
     </plurals>
     <string name="chat_file_save">파일에 저장</string>
@@ -435,7 +421,6 @@
     <string name="chat_diff_base_turn">이 턴</string>
     <string name="chat_diff_base_current">현재</string>
     <plurals name="chat_diff_unchanged">
-        <item quantity="one">⋯ 변경 없는 %d줄</item>
         <item quantity="other">⋯ 변경 없는 %d줄</item>
     </plurals>
     <string name="bar_workspace_changes">모든 변경 사항</string>
@@ -464,23 +449,18 @@
     <string name="home_projects_source_local">로컬</string>
     <string name="home_projects_hide_empty">대화가 없는 프로젝트 숨기기</string>
     <plurals name="home_project_attention">
-        <item quantity="one">확인이 필요한 대화 %d개</item>
         <item quantity="other">확인이 필요한 대화 %d개</item>
     </plurals>
     <plurals name="home_project_running">
-        <item quantity="one">%d개 실행 중</item>
         <item quantity="other">%d개 실행 중</item>
     </plurals>
     <plurals name="home_project_finished">
-        <item quantity="one">%d개 방금 완료됨</item>
         <item quantity="other">%d개 방금 완료됨</item>
     </plurals>
     <plurals name="home_project_prs">
-        <item quantity="one">열린 PR %d개</item>
         <item quantity="other">열린 PR %d개</item>
     </plurals>
     <plurals name="home_project_open">
-        <item quantity="one">대화 %d개</item>
         <item quantity="other">대화 %d개</item>
     </plurals>
     <string name="home_projects_search_empty">“%1$s”에 일치하는 프로젝트가 없어요</string>
@@ -509,7 +489,6 @@
     <string name="projects_github_missing">원하는 저장소가 보이지 않나요? GitHub에서 Lody GitHub 앱에 접근 권한을 허용하세요.</string>
     <string name="projects_github_install">GitHub에서 설정</string>
     <plurals name="create_group_members">
-        <item quantity="one">저장소 %d개</item>
         <item quantity="other">저장소 %d개</item>
     </plurals>
     <string name="message_copy">메시지 복사</string>
@@ -682,11 +661,9 @@
     <string name="schedules_error_workspace_changed">워크스페이스가 변경되었습니다. 다시 시도하세요.</string>
     <string name="schedules_error_generic">문제가 발생했습니다. 다시 시도하세요.</string>
     <plurals name="schedules_every_hours">
-        <item quantity="one">%d시간마다</item>
         <item quantity="other">%d시간마다</item>
     </plurals>
     <plurals name="schedules_every_minutes">
-        <item quantity="one">%d분마다</item>
         <item quantity="other">%d분마다</item>
     </plurals>
     <string name="home_project_index">프로젝트 인덱스</string>
@@ -922,17 +899,14 @@
     <string name="shortcuts_save_unknown">저장을 확인할 수 없습니다. 안전하게 다시 시도할 수 있도록 동일한 저장 내용이 보류되었습니다. 다시 편집하려면 닫고 새로고침하세요.</string>
     <string name="shortcuts_save_failed">바로가기를 저장할 수 없습니다. 명령어 이름을 확인한 후 다시 시도하세요.</string>
     <plurals name="bar_group_repositories">
-        <item quantity="one">리포지토리 %d개</item>
         <item quantity="other">리포지토리 %d개</item>
     </plurals>
     <plurals name="bar_group_pull_requests">
-        <item quantity="one">PR %d개</item>
         <item quantity="other">PR %d개</item>
     </plurals>
     <string name="bar_group_in_place">원본 디렉터리 · 격리되지 않음</string>
     <string name="bar_group_all_changes">모든 변경 사항</string>
     <plurals name="project_group_members">
-        <item quantity="one">리포지토리 또는 폴더 %d개</item>
         <item quantity="other">리포지토리 또는 폴더 %d개</item>
     </plurals>
     <string name="project_visibility_hint">이 워크스페이스에서 각 프로젝트를 볼 수 있는 대상을 선택하세요.</string>
@@ -1187,19 +1161,15 @@
     <string name="status_section_save">저장</string>
     <string name="status_cancel">취소</string>
     <plurals name="status_sub_description">
-        <item quantity="one">이 대화에서 활성 하위 대화 %d개를 열었습니다.</item>
         <item quantity="other">이 대화에서 활성 하위 대화 %d개를 열었습니다.</item>
     </plurals>
     <plurals name="status_sub_working">
-        <item quantity="one">%d개가 아직 작업 중입니다.</item>
         <item quantity="other">%d개가 아직 작업 중입니다.</item>
     </plurals>
     <plurals name="status_section_hidden">
-        <item quantity="one">이 보기에서 대화 %d개 숨겨짐</item>
         <item quantity="other">이 보기에서 대화 %d개 숨겨짐</item>
     </plurals>
     <plurals name="status_tier_count">
-        <item quantity="one">대화 %d개</item>
         <item quantity="other">대화 %d개</item>
     </plurals>
     <string name="preferences_usage_sharing">Lody 개선을 위해 앱 사용 데이터 공유</string>

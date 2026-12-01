@@ -333,27 +333,21 @@
     <string name="chat_question_other">其他…</string>
     <string name="chat_question_submit">提交答案</string>
     <plurals name="chat_activity_commands">
-        <item quantity="one">调用了 %d 个命令</item>
         <item quantity="other">调用了 %d 个命令</item>
     </plurals>
     <plurals name="chat_activity_reads">
-        <item quantity="one">阅读了 %d 个文件</item>
         <item quantity="other">阅读了 %d 个文件</item>
     </plurals>
     <plurals name="chat_activity_edits">
-        <item quantity="one">编辑了 %d 个文件</item>
         <item quantity="other">编辑了 %d 个文件</item>
     </plurals>
     <plurals name="chat_activity_searches">
-        <item quantity="one">进行了 %d 次搜索</item>
         <item quantity="other">进行了 %d 次搜索</item>
     </plurals>
     <plurals name="chat_activity_fetches">
-        <item quantity="one">获取了 %d 项内容</item>
         <item quantity="other">获取了 %d 项内容</item>
     </plurals>
     <plurals name="chat_activity_tools">
-        <item quantity="one">调用了 %d 个工具</item>
         <item quantity="other">调用了 %d 个工具</item>
     </plurals>
     <string name="chat_step_detail_failed">无法加载这一步。</string>
@@ -366,19 +360,15 @@
     <string name="chat_task_waiting_first">正在等待第一步…</string>
     <string name="chat_task_no_steps">没有收到步骤。</string>
     <plurals name="chat_tasks_waiting">
-        <item quantity="one">正在等待 %d 个任务</item>
         <item quantity="other">正在等待 %d 个任务</item>
     </plurals>
     <plurals name="chat_tasks_waiting_background">
-        <item quantity="one">正在等待 %d 个后台任务</item>
         <item quantity="other">正在等待 %d 个后台任务</item>
     </plurals>
     <plurals name="chat_tasks_count">
-        <item quantity="one">%d 个任务</item>
         <item quantity="other">%d 个任务</item>
     </plurals>
     <plurals name="chat_tasks_count_background">
-        <item quantity="one">%d 个后台任务</item>
         <item quantity="other">%d 个后台任务</item>
     </plurals>
     <string name="create_no_available_agents">这台电脑没有可用助手，请选择其他电脑。</string>
@@ -387,12 +377,11 @@
     <string name="chat_current_tab">当前对话</string>
     <string name="chat_tab_creation_failed">无法创建 Tab 对话。</string>
     <string name="chat_tab_creation_unknown">创建结果暂未确认，再次点击可打开该对话。</string>
-    <plurals name="chat_directory_tabs"><item quantity="one">%d 个当前目录对话</item><item quantity="other">%d 个当前目录对话</item></plurals>
+    <plurals name="chat_directory_tabs"><item quantity="other">%d 个当前目录对话</item></plurals>
     <string name="chat_tasks_subagents">子代理</string>
     <string name="chat_tasks_others">任务</string>
     <string name="chat_tasks_back">返回任务列表</string>
     <plurals name="chat_files_count">
-        <item quantity="one">%d 个文件</item>
         <item quantity="other">%d 个文件</item>
     </plurals>
     <string name="chat_file_save">存储到文件</string>
@@ -450,7 +439,6 @@
     <string name="chat_diff_base_turn">本轮</string>
     <string name="chat_diff_base_current">当前</string>
     <plurals name="chat_diff_unchanged">
-        <item quantity="one">⋯ %d 行未改动</item>
         <item quantity="other">⋯ %d 行未改动</item>
     </plurals>
     <string name="bar_workspace_changes">所有变更</string>
