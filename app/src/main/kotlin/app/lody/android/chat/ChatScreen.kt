@@ -439,7 +439,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         }
     }
     val creationNotice = if (creationUnconfirmed && creation?.state != "sending") {
-        stringResource(quotaFailure(creation?.reason) ?: if (creation?.state == "rejected") R.string.create_result_rejected else R.string.create_result_unknown)
+        stringResource(quotaFailure(creation?.reason) ?: creationFailure(creation?.reason) ?: if (creation?.state == "rejected") R.string.create_result_rejected else R.string.create_result_unknown)
     } else null
     val session = context.session
     // Web's free-plan turn quota: from turn 25 the composer says how many remain, and at 30 it
@@ -838,6 +838,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 displayText = shownText, displayReferences = shownRefs,
                 parentSessionId = parentId,
                 mcpServerIds = sendMcpServerIds,
+                // An attachment-only first turn has no text; the Tab keeps its own "New chat" title.
+                title = newTabTitle.takeIf { text.isBlank() },
             )
             if (files.isEmpty()) {
                 onSubmitDraftTab(baseRequest)
@@ -2539,6 +2541,15 @@ internal fun quotaFailure(reason: String?): Int? = when (reason) {
     else -> null
 }
 
+/** Copy for a new chat's first turn refused for an MCP reason that names its cause. */
+internal fun creationFailure(reason: String?): Int? = when (reason) {
+    "mcp_catalog_unavailable" -> R.string.chat_error_mcp_catalog
+    "mcp_connection_missing" -> R.string.chat_error_mcp_connection
+    else -> null
+}
+
+/** Runtime `not_sent` reason: an earlier Roost input awaits its owner and nothing was written. */
+internal const val PREVIOUS_INPUT_PENDING = "previous_input_pending"
 private const val RUN_ROLE = "role"
 private const val RUN_ROLE_NONE = "__none__"
 private const val RUN_AGENT = "agent"
