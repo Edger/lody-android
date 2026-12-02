@@ -386,7 +386,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     }
     val creationUnconfirmed = creation != null && creation.request.turnId !in forgotten && creation.state !in setOf("accepted", "queued") && creation.request.turnId !in authorsByMessage
     val creationNotice = if (creationUnconfirmed && creation?.state != "sending") {
-        stringResource(quotaFailure(creation?.reason) ?: if (creation?.state == "rejected") R.string.create_result_rejected else R.string.create_result_unknown)
+        stringResource(quotaFailure(creation?.reason) ?: creationFailure(creation?.reason) ?: if (creation?.state == "rejected") R.string.create_result_rejected else R.string.create_result_unknown)
     } else null
     val session = context.session
     // Web's free-plan turn quota: from turn 25 the composer says how many remain, and at 30 it
@@ -783,6 +783,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 displayText = shownText, displayReferences = shownRefs,
                 parentSessionId = parentId,
                 mcpServerIds = sendMcpServerIds,
+                // An attachment-only first turn has no text; the Tab keeps its own "New chat" title.
+                title = newTabTitle.takeIf { text.isBlank() },
             )
             if (files.isEmpty()) {
                 onSubmitDraftTab(baseRequest)
@@ -2435,6 +2437,13 @@ internal fun quotaFailure(reason: String?): Int? = when (reason) {
     "free_session_turn_limit_reached" -> R.string.chat_free_turn_limit_reached
     "free_session_limit_reached" -> R.string.create_free_session_limit_reached
     "workspace_payment_required" -> R.string.chat_workspace_payment_required
+    else -> null
+}
+
+/** Copy for a new chat's first turn refused for an MCP reason that names its cause. */
+internal fun creationFailure(reason: String?): Int? = when (reason) {
+    "mcp_catalog_unavailable" -> R.string.chat_error_mcp_catalog
+    "mcp_connection_missing" -> R.string.chat_error_mcp_connection
     else -> null
 }
 
