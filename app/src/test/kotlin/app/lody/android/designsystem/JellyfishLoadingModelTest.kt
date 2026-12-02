@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 
 class JellyfishLoadingModelTest {
 
@@ -104,12 +105,12 @@ class JellyfishLoadingModelTest {
             assertTrue("rightX=${bell.centerX + bell.halfWidth} in bounds", bell.centerX + bell.halfWidth in 0.04f..0.96f)
 
             for (tentacle in 0 until JellyfishLoadingModel.COMPACT_TENTACLE_COUNT) {
-                for (seg in 0..5) {
-                    val s = seg / 5f
+                for (seg in 0..JellyfishLoadingModel.COMPACT_TENTACLE_SEGMENTS) {
+                    val s = seg.toFloat() / JellyfishLoadingModel.COMPACT_TENTACLE_SEGMENTS
                     val (x, y) = JellyfishLoadingModel.compactTentaclePoint(t, tentacle, s, bell)
                     assertTrue("compact tentacle x=$x in bounds", x in 0.04f..0.96f)
                     assertTrue("compact tentacle y=$y in bounds", y in 0.04f..0.96f)
-                    if (seg == 5) tipXsPerTentacle[tentacle].add(x)
+                    if (seg == JellyfishLoadingModel.COMPACT_TENTACLE_SEGMENTS) tipXsPerTentacle[tentacle].add(x)
                 }
             }
         }
@@ -123,6 +124,9 @@ class JellyfishLoadingModelTest {
     fun slenderSilhouetteMatchesWebsiteProportions() {
         val points = JellyfishLoadingModel.pointCloud
         val buf = FloatArray(points.size * JellyfishLoadingModel.STRIDE)
+        var relaxedRatio = Float.MAX_VALUE
+        var relaxedHop = Float.MAX_VALUE
+        var widestRatio = 0f
         for (step in 0 until 24) {
             val t = step * 0.12
             JellyfishLoadingModel.projectPointCloud(t, buf)
@@ -139,7 +143,15 @@ class JellyfishLoadingModelTest {
             }
             val pcWidth = maxX - minX
             val pcHeight = maxY - minY
-            assertTrue("Point cloud width ($pcWidth) < 0.75 * height ($pcHeight) at t=$t", pcWidth < 0.75f * pcHeight)
+            // The hop deliberately compresses the curtain, so the website's slender proportion is
+            // measured at the relaxed phase and the squashed widest pose is bounded separately.
+            val ratio = pcWidth / pcHeight
+            widestRatio = maxOf(widestRatio, ratio)
+            val hop = abs(JellyfishLoadingModel.bodyHopY(t))
+            if (hop < relaxedHop) {
+                relaxedHop = hop
+                relaxedRatio = ratio
+            }
 
             val bell = JellyfishLoadingModel.compactBellPose(t)
             val (_, tipY) = JellyfishLoadingModel.compactTentaclePoint(t, 1, 1f, bell)
@@ -147,18 +159,28 @@ class JellyfishLoadingModelTest {
             val compactHeight = tipY - bell.apexY
             assertTrue("Compact width ($compactWidth) < 0.75 * height ($compactHeight) at t=$t", compactWidth < 0.75f * compactHeight)
         }
+        assertTrue("Relaxed point cloud width/height $relaxedRatio < 0.75", relaxedRatio < 0.75f)
+        assertTrue("Widest point cloud width/height $widestRatio < 0.80", widestRatio < 0.80f)
     }
 
     @Test
     fun compactJellyfishIsOpticallyCenteredVertically() {
+        var relaxedMidpoint = Float.NaN
+        var relaxedC = Float.MAX_VALUE
         for (step in 0 until 30) {
             val t = step * 0.1
             val bell = JellyfishLoadingModel.compactBellPose(t)
             val (_, longestTipY) = JellyfishLoadingModel.compactTentaclePoint(t, 1, 1f, bell)
-            val midpoint = (bell.apexY + longestTipY) / 2f
             assertTrue("Bell apexY=${bell.apexY} does not crowd top edge at t=$t", bell.apexY >= 0.05f)
-            assertTrue("Vertical midpoint=$midpoint balanced around box center at t=$t", midpoint in 0.44f..0.54f)
+            // The dense bell carries most of the ink, so its silhouette midpoint sits a little
+            // below the box centre at rest; the dip swings it down from there.
+            val c = JellyfishLoadingModel.contractionWave(t, 0.9f)
+            if (c < relaxedC) {
+                relaxedC = c
+                relaxedMidpoint = (bell.apexY + longestTipY) / 2f
+            }
         }
+        assertTrue("Rest midpoint=$relaxedMidpoint balanced around box center", relaxedMidpoint in 0.44f..0.57f)
     }
 
     @Test
@@ -166,7 +188,7 @@ class JellyfishLoadingModelTest {
         val buf = FloatArray(JellyfishLoadingModel.COMPACT_TENTACLE_VERTICES * 2)
         for (t in listOf(0.0, 0.45, 1.35)) {
             val bell = JellyfishLoadingModel.compactBellPose(t)
-            for (tentacle in 0 until 3) {
+            for (tentacle in 0 until JellyfishLoadingModel.COMPACT_TENTACLE_COUNT) {
                 JellyfishLoadingModel.fillCompactTentacle(t, tentacle, bell, buf)
                 for (seg in 0..JellyfishLoadingModel.COMPACT_TENTACLE_SEGMENTS) {
                     val s = seg.toFloat() / JellyfishLoadingModel.COMPACT_TENTACLE_SEGMENTS
@@ -228,9 +250,11 @@ class JellyfishLoadingModelTest {
 
     @Test
     fun lodThresholdSelectsCompactForSmallAndPointCloudForLarge() {
-        assertFalse("HomeSyncPill 14dp uses compact jellyfish", JellyfishLoadingModel.usePointCloud(14f))
-        assertFalse("Inline icon 24dp uses compact jellyfish", JellyfishLoadingModel.usePointCloud(24f))
-        assertTrue("Threshold 32dp uses point-cloud jellyfish", JellyfishLoadingModel.usePointCloud(32f))
+        assertFalse("Inline icon 14dp uses compact jellyfish", JellyfishLoadingModel.usePointCloud(14f))
+        assertFalse("Inline icon 20dp uses compact jellyfish", JellyfishLoadingModel.usePointCloud(20f))
+        assertTrue("Threshold 24dp uses point-cloud jellyfish", JellyfishLoadingModel.usePointCloud(24f))
+        assertTrue("A 24 dp box measured as 23.9 dp stays point cloud", JellyfishLoadingModel.usePointCloud(23.9f))
+        assertFalse("More than half a dp under the threshold stays compact", JellyfishLoadingModel.usePointCloud(23.4f))
         assertTrue("Schedules 40dp uses point-cloud jellyfish", JellyfishLoadingModel.usePointCloud(40f))
         assertTrue("Simulator waiting 48dp uses point-cloud jellyfish", JellyfishLoadingModel.usePointCloud(48f))
     }

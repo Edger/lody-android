@@ -97,7 +97,7 @@ private fun Pill(shown: HomeSyncShown) {
         HomeSyncShown.Connecting -> stringResource(R.string.home_connecting) to colors.textSecondary
         HomeSyncShown.Recovered -> stringResource(R.string.home_connected) to colors.successDefault
     }
-    val markSize = LodyIconSize.xs + LodySpacing.xxs
+    val markSize = LodyIconSize.lg
     Row(
         modifier = Modifier
             .height(LodySize.touchTarget)

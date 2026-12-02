@@ -86,7 +86,7 @@ class StickyGroupsProbeActivity : ComponentActivity() {
                             Text("Jellyfish Loading · Size-Adaptive", style = type.headline, color = colors.textPrimary)
 
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("HomeSyncPill (14 dp · Compact Vector)", style = type.footnote, color = colors.textSecondary)
+                                Text("HomeSyncPill (24 dp · Point Cloud)", style = type.footnote, color = colors.textSecondary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     HomeSyncPill(HomeSyncShown.Syncing)
                                     HomeSyncPill(HomeSyncShown.Connecting)
@@ -112,13 +112,13 @@ class StickyGroupsProbeActivity : ComponentActivity() {
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("Compact Inline Tier (< 32 dp)", style = type.footnote, color = colors.textSecondary)
+                                Text("Compact Inline Tier (< 24 dp)", style = type.footnote, color = colors.textSecondary)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.Bottom,
                                 ) {
-                                    listOf(12, 14, 16, 20, 24).forEach { dpSize ->
+                                    listOf(12, 14, 16, 20).forEach { dpSize ->
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             LodyLoadingIndicator(Modifier.size(dpSize.dp))
                                             Text("${dpSize}dp", style = type.caption, color = colors.textTertiary)
@@ -128,13 +128,13 @@ class StickyGroupsProbeActivity : ComponentActivity() {
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("Point-Cloud Tier (>= 32 dp)", style = type.footnote, color = colors.textSecondary)
+                                Text("Point-Cloud Tier (>= 24 dp)", style = type.footnote, color = colors.textSecondary)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.Bottom,
                                 ) {
-                                    listOf(32, 40, 48, 64).forEach { dpSize ->
+                                    listOf(24, 32, 40, 48, 64).forEach { dpSize ->
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             LodyLoadingIndicator(Modifier.size(dpSize.dp))
                                             Text("${dpSize}dp", style = type.caption, color = colors.textTertiary)
