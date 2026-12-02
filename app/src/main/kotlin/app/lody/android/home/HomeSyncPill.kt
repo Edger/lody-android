@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.lody.android.R
+import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
 import app.lody.android.designsystem.LodySize
 import app.lody.android.designsystem.LodySpacing
@@ -99,6 +100,9 @@ private fun Pill(shown: HomeSyncShown) {
     }
     // A touch larger than LodyIconSize.xl (28 dp) so the mark reads beside the 13 sp label.
     val markSize = 30.dp
+    // The check's glyph nearly fills its box, so give it the smaller Medium size iOS uses for the
+    // recovered mark instead of matching the jellyfish's larger box.
+    val checkSize = LodyIconSize.md
     Row(
         modifier = Modifier
             .height(LodySize.touchTarget)
@@ -110,7 +114,7 @@ private fun Pill(shown: HomeSyncShown) {
     ) {
         when (shown) {
             HomeSyncShown.Syncing, HomeSyncShown.Connecting -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(markSize))
-            HomeSyncShown.Recovered -> Icon(LodyIcons.Check, contentDescription = null, tint = colors.successDefault, modifier = Modifier.size(markSize))
+            HomeSyncShown.Recovered -> Icon(LodyIcons.Check, contentDescription = null, tint = colors.successDefault, modifier = Modifier.size(checkSize))
         }
         Text(label, style = LodyTheme.typography.label, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
