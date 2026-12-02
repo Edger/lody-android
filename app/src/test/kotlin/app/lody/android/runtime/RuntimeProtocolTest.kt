@@ -15,6 +15,31 @@ class RuntimeProtocolTest {
   assertFalse(reply.creates)
   assertEquals("The answer", reply.cards.single().reply)
  }
+ @Test fun chatOperationProgressDecodesReplyKindAcrossAllStatusesWithoutReplyBody() {
+  val single = operationMessages("""[{"itemId":"chat-progress","rev":1,"type":"operation_progress","operation":{"cards":[{"id":"0","kind":"reply","sessionId":"peer-1","label":"Reviewer","status":"running"}],"notices":[]}}]""").single()
+  assertEquals("system", single.role)
+  val singleEvent = single.operations.single()
+  assertFalse(singleEvent.creates)
+  assertEquals(OperationCard("peer-1", "Reviewer", "running", null, null, false), singleEvent.cards.single())
+  val batch = operationMessages("""[{"itemId":"chat-many-progress","rev":2,"type":"operation_progress","operation":{"cards":[
+   {"id":"0","kind":"reply","sessionId":"p1","label":"One","status":"created"},
+   {"id":"1","kind":"reply","sessionId":"p2","label":"Two","status":"running"},
+   {"id":"2","kind":"reply","sessionId":"p3","label":"Three","status":"succeeded"},
+   {"id":"3","kind":"reply","sessionId":"p4","label":"Four","status":"failed"},
+   {"id":"4","kind":"reply","sessionId":"p5","label":"Five","status":"cancelled"}
+  ],"notices":[]}}]""").single().operations.single()
+  assertFalse(batch.creates)
+  assertEquals(
+   listOf(
+    OperationCard("p1", "One", "created", null, null, false),
+    OperationCard("p2", "Two", "running", null, null, false),
+    OperationCard("p3", "Three", "succeeded", null, null, false),
+    OperationCard("p4", "Four", "failed", null, null, false),
+    OperationCard("p5", "Five", "cancelled", null, null, false),
+   ),
+   batch.cards,
+  )
+ }
  @Test fun savedReplyRetainsFullMarkdownAndUpstreamTruncationIndependentlyOfDetail() {
   val full = "# Saved answer\n\n" + "Long reply with **formatting**.\n".repeat(40)
   val card = JSONObject().put("kind", "reply").put("sessionId", "deleted-target")

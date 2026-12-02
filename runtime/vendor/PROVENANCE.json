@@ -823,5 +823,12 @@
       "src/runtime/index.ts"
     ],
     "note": "Preserves structured ephemeral session presence (initializing stages git-clone / managed-runtime / acp / resuming with detail, running finalizing / image_generation) in machine-presence.ts and attaches liveStatus onto SessionSnapshot envelopes so mobile chat UIs surface remote repository cloning, worktree setup, runtime downloads, process startup, and session resume instead of a generic connecting label. Mirrored verbatim from iOS cloud-runtime; dependencies and licenses are unchanged."
+  },
+  "sessionChatOperationProgress": {
+    "repository": "LodyAI/lody-ios",
+    "files": [
+      "src/runtime/operation-presentation.ts"
+    ],
+    "note": "Projects operation_progress cards for session_chat and session_chat_many with kind 'reply' instead of hardcoded 'created', ignores unknown operationKind values and items missing target.sessionId, keeps kind 'created' for session_create and session_create_many, and keeps session_chat completion reply cards visible. Mirrored verbatim from the companion lody-ios runtime source in the same change; dependencies and licenses are unchanged."
   }
 }
