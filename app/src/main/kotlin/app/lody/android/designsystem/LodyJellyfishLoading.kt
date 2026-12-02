@@ -65,7 +65,7 @@ internal data class CompactBellPose(
  * multi-strand oral arms, 16 long trailing tentacles, and a traveling contraction wave.
  */
 internal object JellyfishLoadingModel {
-    const val POINT_CLOUD_MIN_DP = 32f
+    const val POINT_CLOUD_MIN_DP = 24f
     const val FRAME_INTERVAL_MS = 16L
     const val PULSE_SPEED = 2.6f
     const val WAVE_LEN = 2.6f
@@ -77,6 +77,8 @@ internal object JellyfishLoadingModel {
     const val COMPACT_TENTACLE_COUNT = 3
     const val COMPACT_TENTACLE_SEGMENTS = 6
     const val COMPACT_TENTACLE_VERTICES = COMPACT_TENTACLE_SEGMENTS + 1
+    const val COMPACT_HOP_LIFT = 0.19f
+    const val POINT_CLOUD_HOP_LIFT = 0.85f
     const val COMPACT_BELL_SEGMENTS = 12
     const val COMPACT_BELL_OUTLINE_POINTS = COMPACT_BELL_SEGMENTS * 2 + 1
 
@@ -93,7 +95,7 @@ internal object JellyfishLoadingModel {
     private const val TWO_PI = (PI * 2.0).toFloat()
     private const val CAMERA_TILT_RAD = 0.10f
     private const val CAMERA_Z = 6.5f
-    private const val WORLD_Y_CENTER = -1.14f
+    private const val WORLD_Y_CENTER = -0.895f
     private const val WORLD_HALF_SPAN = 2.15f
 
     private val PART_BELL = JellyfishPart.Bell.ordinal.toByte()
@@ -101,8 +103,8 @@ internal object JellyfishLoadingModel {
     private val PART_TENTACLE = JellyfishPart.Tentacle.ordinal.toByte()
     private val PART_ORAL = JellyfishPart.OralArm.ordinal.toByte()
 
-    private val COMPACT_ANCHORS = floatArrayOf(-0.6f, 0f, 0.6f)
-    private val COMPACT_LENGTHS = floatArrayOf(0.42f, 0.62f, 0.42f)
+    private val COMPACT_ANCHORS = floatArrayOf(-0.75f, 0f, 0.75f)
+    private val COMPACT_LENGTHS = floatArrayOf(0.42f, 0.598f, 0.42f)
     private val COMPACT_PHASES = floatArrayOf(0f, 2.1f, 4.2f)
 
     init {
@@ -121,7 +123,11 @@ internal object JellyfishLoadingModel {
     private val ptAngle = FloatArray(pointCloud.size) { pointCloud[it].angle }
     private val ptPart = ByteArray(pointCloud.size) { pointCloud[it].part.ordinal.toByte() }
 
-    fun usePointCloud(minDimensionDp: Float): Boolean = minDimensionDp >= POINT_CLOUD_MIN_DP
+    // `Modifier.size` rounds dp to whole pixels, so a box requested at exactly this threshold can
+    // measure a fraction of a dp under it. Half a dp of slack keeps a 24 dp request on the
+    // point-cloud tier on every density.
+    fun usePointCloud(minDimensionDp: Float): Boolean =
+        minDimensionDp >= POINT_CLOUD_MIN_DP - 0.5f
 
     fun alphaBucket(alpha: Float): Int =
         (alpha * ALPHA_BUCKETS).toInt().coerceIn(0, ALPHA_BUCKETS - 1)
@@ -164,8 +170,16 @@ internal object JellyfishLoadingModel {
     fun contractionWave(timeSeconds: Double, along: Float): Float =
         sin(timeSeconds * PULSE_SPEED - along * WAVE_LEN).toFloat()
 
-    fun swimBobY(timeSeconds: Double): Float =
-        (-0.07 * sin(timeSeconds * PULSE_SPEED - 1.3)).toFloat()
+    /**
+     * The point-cloud body hop: the contraction wave squeezes the bell and drives the body down,
+     * then relaxing lets it settle back. The dip is deep enough that the bell's lower edge settles
+     * on the icon's mid-line at the bottom of each pulse; the trailing tentacle tips hold their
+     * place, so the visible effect is the bell pressing the tentacle curtain flat.
+     */
+    fun bodyHopY(timeSeconds: Double): Float {
+        val c = contractionWave(timeSeconds, 0.9f)
+        return -POINT_CLOUD_HOP_LIFT * (0.5f + 0.5f * c)
+    }
 
     private fun buildPointCloud(): List<JellyfishPoint> = buildList {
         add(JellyfishPoint(0f, bellY(0f), 0f, JellyfishPart.Bell, 0f, 0f))
@@ -184,11 +198,13 @@ internal object JellyfishLoadingModel {
             }
         }
 
+        // A compact knot at the bell's centre. Spread over the dome it used to line up into a
+        // bright vertical seam through the bell; a tight cluster reads as the inner glow instead.
         for (i in 0 until 10) {
-            val t = i / 10f
-            val r = 0.11f * (1f - t)
-            val a = t * 9f
-            add(JellyfishPoint(cos(a) * r, 0.46f - t * 0.42f, sin(a) * r, JellyfishPart.Core, 0.25f, a))
+            val a = i / 10f * TWO_PI
+            val r = 0.10f * (0.55f + 0.45f * hash2D(i.toFloat(), 11f))
+            val y = 0.30f + (hash2D(i.toFloat(), 13f) - 0.5f) * 0.10f
+            add(JellyfishPoint(cos(a) * r, y, sin(a) * r, JellyfishPart.Core, 0.25f, a))
         }
 
         for (arm in 0 until 5) {
@@ -220,10 +236,10 @@ internal object JellyfishLoadingModel {
             val rimR = bellRadius(0.99f) * (0.72f + hash2D(idx.toFloat(), 2f) * 0.12f)
             val baseX = rimR * cos(angle)
             val baseZ = rimR * sin(angle)
-            val length = 2.15f + hash2D(idx.toFloat(), 5f) * 1.15f
+            val length = 1.90f + hash2D(idx.toFloat(), 5f) * 0.90f
             for (step in 0 until 15) {
                 val s = step / 15f
-                if (s > 0.52f && hash2D(idx * 3.1f, step.toFloat()) < s * 0.38f) continue
+                if (s > 0.52f && hash2D(idx * 3.1f, step.toFloat()) < s * 0.18f) continue
                 add(
                     JellyfishPoint(
                         baseX * (1f - 0.18f * s),
@@ -246,7 +262,7 @@ internal object JellyfishLoadingModel {
         val count = ptPart.size
         require(out.size >= count * STRIDE) { "Projection buffer too small: ${out.size}" }
 
-        val bobY = swimBobY(timeSeconds)
+        val bobY = bodyHopY(timeSeconds)
         val roll = (0.035 * sin(timeSeconds * 0.65)).toFloat()
         val cosRoll = cos(roll)
         val sinRoll = sin(roll)
@@ -272,7 +288,8 @@ internal object JellyfishLoadingModel {
                     pz *= scale
                     py += 0.14f * c * k * param
                     glow = if (part == PART_CORE) {
-                        0.78f
+                        // A soft inner glow; brighter values read as a bright bead through the bell.
+                        0.42f
                     } else {
                         (0.45f + 0.55f * param + smoothstep(0.85f, 1.0f, param) * 0.30f)
                             .coerceAtMost(1f)
@@ -288,7 +305,7 @@ internal object JellyfishLoadingModel {
                     py += 0.14f * c * (0.4f + 0.6f * attach)
                     px += sin(timeSeconds * SWAY_SPEED + param * 5.0 + angle * 1.4).toFloat() * 0.22f * param
                     pz += cos(timeSeconds * (SWAY_SPEED * 0.88) + param * 4.0 + angle).toFloat() * 0.18f * param
-                    glow = ((1f - param) * 0.70f + 0.08f).coerceIn(0.08f, 0.85f)
+                    glow = ((1f - param) * 0.52f + 0.28f).coerceIn(0.18f, 0.85f)
                 }
 
                 else -> {
@@ -299,7 +316,14 @@ internal object JellyfishLoadingModel {
                 }
             }
 
-            py += bobY
+            // The bell leads the hop; tentacle and oral-arm tips trail, so the long parts
+            // bunch up under the bell at the top of each bounce instead of moving rigidly.
+            val hopWeight = when (part) {
+                PART_TENTACLE -> 1f - param
+                PART_ORAL -> 1f - 0.60f * param
+                else -> 1f
+            }
+            py += bobY * hopWeight
             val rx = px * cosRoll - py * sinRoll
             val ry0 = px * sinRoll + py * cosRoll
             val ry = ry0 * cosTilt - pz * sinTilt
@@ -328,7 +352,7 @@ internal object JellyfishLoadingModel {
 
                 PART_CORE -> {
                     radiusFactor = 0.85f + 0.25f * frontFactor
-                    alpha = (glow * (0.60f + 0.40f * frontFactor)).coerceIn(0.25f, 0.88f)
+                    alpha = (glow * (0.60f + 0.40f * frontFactor)).coerceIn(0.14f, 0.52f)
                 }
 
                 PART_ORAL -> {
@@ -337,7 +361,7 @@ internal object JellyfishLoadingModel {
                 }
 
                 else -> {
-                    radiusFactor = (0.64f + 0.28f * frontFactor) * (1f - 0.32f * param)
+                    radiusFactor = (0.70f + 0.28f * frontFactor) * (1f - 0.30f * param)
                     alpha = (glow * (0.42f + 0.58f * frontFactor)).coerceIn(0.06f, 0.82f)
                 }
             }
@@ -352,14 +376,17 @@ internal object JellyfishLoadingModel {
 
     fun compactBellPose(timeSeconds: Double): CompactBellPose {
         val c = contractionWave(timeSeconds, 0.9f)
-        val bob = swimBobY(timeSeconds) * 0.22f
+        // The squeeze presses the jellyfish down and relaxing lets it settle back, the same motion
+        // the point-cloud tier makes. At the bottom the rim reaches the icon's mid-line.
+        val hop = COMPACT_HOP_LIFT * (0.5f + 0.5f * c)
         return CompactBellPose(
             centerX = 0.5f,
-            rimY = 0.28f + bob - 0.018f * c,
-            apexY = 0.10f + bob - 0.028f * c,
+            rimY = 0.325f + hop - 0.018f * c,
+            apexY = 0.145f + hop - 0.028f * c,
             // The point-cloud bell is a wide shallow cap (height ≈ 0.36 of its width); matching
-            // that ratio is what keeps the compact tier reading as the same jellyfish.
-            halfWidth = 0.25f * (1f - 0.16f * c),
+            // that ratio is what keeps the compact tier reading as the same jellyfish. The bell
+            // is the visually heavy part, so the pose sits low enough for its mass to read centred.
+            halfWidth = 0.243f * (1f - 0.16f * c),
             rimWave = c,
         )
     }
@@ -378,7 +405,9 @@ internal object JellyfishLoadingModel {
     private fun compactTentacleY(timeSeconds: Double, tentacleIndex: Int, s: Float, bell: CompactBellPose): Float {
         val length = COMPACT_LENGTHS[tentacleIndex]
         val c = contractionWave(timeSeconds, 1f + s)
-        return (bell.rimY + s * length + 0.012f * c * s).coerceIn(0.06f, 0.955f)
+        // The bell leads the hop; the tip trails so the curtain compresses as the bell presses down.
+        val bodyHop = COMPACT_HOP_LIFT * (0.5f + 0.5f * contractionWave(timeSeconds, 0.9f))
+        return (bell.rimY - bodyHop * s + s * length + 0.012f * c * s).coerceIn(0.06f, 0.955f)
     }
 
     fun compactTentaclePoint(
@@ -451,8 +480,8 @@ private class JellyfishDrawCache {
 
 /**
  * Size-adaptive indeterminate jellyfish loading indicator inspired by `lody.ai/home/`:
- * renders a 2.5D Fresnel-shaded point-cloud jellyfish at large sizes (`>= 32.dp`) and a sculpted
- * translucent vector jellyfish at compact inline sizes (`< 32.dp`), updating strictly in the
+ * renders a 2.5D Fresnel-shaded point-cloud jellyfish at large sizes (`>= 24.dp`) and a sculpted
+ * translucent vector jellyfish at compact inline sizes (`< 24.dp`), updating strictly in the
  * Compose Draw phase at up to 60 fps without per-frame recompositions or allocations. Point-cloud dots
  * are batched into one `drawPoints` call per quantized alpha/radius bucket.
  */
@@ -667,8 +696,8 @@ fun LodyJellyfishLoading(
                 for (seg in 0 until segments) {
                     val idx = seg * 2
                     val progress = (seg + 0.5f) / segments
-                    val strokeW = bellStrokeWidth * (0.80f - 0.26f * progress)
-                    val segAlpha = 0.95f - 0.45f * progress
+                    val strokeW = bellStrokeWidth * (0.84f - 0.28f * progress)
+                    val segAlpha = 0.95f - 0.42f * progress
                     drawLine(
                         color = tint(segAlpha),
                         start = Offset(ox + coords[idx] * side, oy + coords[idx + 1] * side),
