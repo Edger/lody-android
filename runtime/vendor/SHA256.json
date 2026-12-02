@@ -134,7 +134,7 @@
   "src/runtime/mcp.ts": "d7d7916e082bc8cf2a6e065b3a1dc2bc2697e83ac787c3c1694b24bb8576fcea",
   "src/runtime/mention-expansion.ts": "1e3aaf1aad1695ca5d9ec9dd6bbde8a9db06b77d1853536292a184e83e740a4c",
   "src/runtime/mentions.ts": "87cd0372e20603fa5c41f6211ecefbe22b92077c5003d9f67c93f859d234a1d0",
-  "src/runtime/operation-presentation.ts": "c29318aa2c0cbc896449e5935c002e6ec3ee1a85990e027f3574354f0f23003a",
+  "src/runtime/operation-presentation.ts": "927a3eaea5037a352602d80fdd42c06926376029cbd9396eac0ad087c92af9b7",
   "src/runtime/platform-fallbacks.ts": "60dd14ff4429979f8d1ad76c6b317752b5929109af1b4ec66d8b6e5b79e54936",
   "src/runtime/preview.ts": "47654a390890e6877df3ac8d756b6706197f7972ea149de42d645b0b41520ad8",
   "src/runtime/project-groups.ts": "c95238ae10b164f2e71b478b0af1ed61fdbd846d426d406c1b5ce92c9a829059",

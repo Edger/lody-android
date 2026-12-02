@@ -150,3 +150,43 @@ test('Android bundled Loro projection reads windowed turns and full-history meta
   doc.free();
  }
 });
+
+test('Android bundled session projection emits reply cards for session_chat and session_chat_many operation_progress', async () => {
+ const {LoroDoc} = await import('loro-crdt/base64');
+ const doc = new LoroDoc();
+ const target={sessionId:'peer',userTurnId:'req-1'};
+ const entries=[
+  {id:'chat-progress',role:'system',items:[{type:'operation_progress',operationId:'op-chat',operationKind:'session_chat',items:[{target,label:'Reviewer',status:'running'}]}]},
+  {id:'chat-many-progress',role:'system',items:[{type:'operation_progress',operationId:'op-chat-many',operationKind:'session_chat_many',items:[
+   {target:{sessionId:'p1',userTurnId:'t1'},label:'One',status:'created'},
+   {target:{sessionId:'p2',userTurnId:'t2'},label:'Two',status:'running'},
+   {target:{sessionId:'p3',userTurnId:'t3'},label:'Three',status:'succeeded'},
+   {target:{sessionId:'p4',userTurnId:'t4'},label:'Four',status:'failed'},
+   {target:{sessionId:'p5',userTurnId:'t5'},label:'Five',status:'cancelled'},
+  ]}]},
+  {id:'create-many-progress',role:'system',items:[{type:'operation_progress',operationId:'op-create-many',operationKind:'session_create_many',items:[{target:{sessionId:'c1',userTurnId:'ct1'},label:'Child',status:'created'}]}]},
+  {id:'chat-many-completion',role:'system',items:[{type:'operation_completion',deliveryId:'chat-many-done',operationId:'op-chat-many',operationKind:'session_chat_many',progressMessageId:'chat-many-progress',completion:{type:'result',value:{items:[{status:'succeeded',target:{sessionId:'p3',userTurnId:'t3'},label:'Three',assistantTurnId:'a3',output:{text:'Done'}}]}}}]},
+  {id:'unknown-kind-progress',role:'system',items:[{type:'operation_progress',operationId:'op-future',operationKind:'session_future',items:[{target:{sessionId:'pf',userTurnId:'tf'},label:'Future',status:'running'}]}]},
+  {id:'missing-target-progress',role:'system',items:[{type:'operation_progress',operationId:'op-malformed',operationKind:'session_chat',items:[{label:'No target',status:'running'},{target:{sessionId:'p-ok',userTurnId:'t-ok'},label:'Valid',status:'running'}]}]},
+ ];
+ for(const entry of entries) doc.getList('history').push(entry);
+ const snapshot=JSON.parse(JSON.stringify(projection.projectSession(doc,'live')));
+ const item=id=>snapshot.entries.find(entry=>entry.id===id).items[0];
+ assert.deepEqual(item('chat-progress').operation,{cards:[{id:'0',kind:'reply',sessionId:'peer',label:'Reviewer',status:'running'}],notices:[]});
+ assert.deepEqual(item('chat-many-progress').operation,{
+  cards:[
+   {id:'0',kind:'reply',sessionId:'p1',label:'One',status:'created'},
+   {id:'1',kind:'reply',sessionId:'p2',label:'Two',status:'running'},
+   {id:'2',kind:'reply',sessionId:'p3',label:'Three',status:'succeeded'},
+   {id:'3',kind:'reply',sessionId:'p4',label:'Four',status:'failed'},
+   {id:'4',kind:'reply',sessionId:'p5',label:'Five',status:'cancelled'},
+  ],
+  notices:[],
+ });
+ assert.deepEqual(item('create-many-progress').operation,{cards:[{id:'0',kind:'created',sessionId:'c1',label:'Child',status:'created'}],notices:[]});
+ assert.equal(item('chat-many-completion').operation.cards.length,1);
+ assert.equal(item('chat-many-completion').operation.cards[0].kind,'reply');
+ assert.equal(item('chat-many-completion').operation.cards[0].reply,'Done');
+ assert.deepEqual(item('unknown-kind-progress').operation,{cards:[],notices:[]});
+ assert.deepEqual(item('missing-target-progress').operation,{cards:[{id:'1',kind:'reply',sessionId:'p-ok',label:'Valid',status:'running'}],notices:[]});
+});
