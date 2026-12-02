@@ -810,5 +810,12 @@
     "commit": "9731c4d067608b4a32b9d8ab4d5a7a0fa7531281",
     "pullRequest": "https://github.com/LodyAI/lody-ios/pull/254",
     "note": "Complete verbatim iOS cloud-runtime export at this commit includes both Today cross-day moves with linked undo and the new-session latency improvements from lody-ios #262. The Roost authoring paths are omitted. Dependencies and licenses are unchanged."
+  },
+  "sessionChatOperationProgress": {
+    "repository": "LodyAI/lody-ios",
+    "files": [
+      "src/runtime/operation-presentation.ts"
+    ],
+    "note": "Projects operation_progress cards for session_chat and session_chat_many with kind 'reply' instead of hardcoded 'created', ignores unknown operationKind values and items missing target.sessionId, keeps kind 'created' for session_create and session_create_many, and keeps session_chat completion reply cards visible. Mirrored verbatim from the companion lody-ios runtime source in the same change; dependencies and licenses are unchanged."
   }
 }
