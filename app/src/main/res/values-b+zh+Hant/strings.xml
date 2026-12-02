@@ -681,6 +681,8 @@
     <string name="chat_operation_conversation">對話</string>
     <string name="chat_operation_created">已開啟 %1$d 個對話</string>
     <string name="chat_operation_replies">%1$d 則對話回覆</string>
+    <string name="chat_operation_sent">已傳送 %1$d 則訊息</string>
+    <string name="chat_operation_sent_status">已傳送</string>
     <string name="chat_operation_batch">已完成 %1$d 項任務結果</string>
     <string name="chat_operation_batch_unknown">已儲存 %1$d 項任務結果，但無法確認模型是否已收到</string>
     <string name="chat_operation_failed">失敗</string>

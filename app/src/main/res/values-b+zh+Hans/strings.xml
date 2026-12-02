@@ -700,6 +700,8 @@
     <string name="chat_operation_conversation">对话</string>
     <string name="chat_operation_created">已开启 %1$d 个对话</string>
     <string name="chat_operation_replies">%1$d 个对话回复</string>
+    <string name="chat_operation_sent">共发送 %1$d 条消息</string>
+    <string name="chat_operation_sent_status">已发送</string>
     <string name="chat_operation_batch">%1$d 个任务结果</string>
     <string name="chat_operation_batch_unknown">已保存 %1$d 个任务结果；尚无法确认模型是否收到</string>
     <string name="chat_operation_failed">失败</string>

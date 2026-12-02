@@ -681,6 +681,8 @@
     <string name="chat_operation_conversation">대화</string>
     <string name="chat_operation_created">열린 대화 %1$d개</string>
     <string name="chat_operation_replies">대화 응답 %1$d개</string>
+    <string name="chat_operation_sent">보낸 메시지 %1$d개</string>
+    <string name="chat_operation_sent_status">전송됨</string>
     <string name="chat_operation_batch">완료된 작업 결과 %1$d개</string>
     <string name="chat_operation_batch_unknown">작업 결과 %1$d개가 저장되었지만 모델에 전달되었는지 확실하지 않습니다</string>
     <string name="chat_operation_failed">실패</string>

@@ -750,6 +750,8 @@
     <string name="chat_operation_conversation">Диалог</string>
     <string name="chat_operation_created">Открыто диалогов: %1$d</string>
     <string name="chat_operation_replies">Ответов в диалогах: %1$d</string>
+    <string name="chat_operation_sent">Отправлено сообщений: %1$d</string>
+    <string name="chat_operation_sent_status">Отправлено</string>
     <string name="chat_operation_batch">Результатов выполненных задач: %1$d</string>
     <string name="chat_operation_batch_unknown">Сохранено результатов задач: %1$d; доставка модели не подтверждена</string>
     <string name="chat_operation_failed">Ошибка</string>

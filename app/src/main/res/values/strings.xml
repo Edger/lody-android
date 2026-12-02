@@ -722,6 +722,8 @@
     <string name="chat_operation_conversation">Conversation</string>
     <string name="chat_operation_created">%1$d opened conversations</string>
     <string name="chat_operation_replies">%1$d conversation replies</string>
+    <string name="chat_operation_sent">%1$d sent messages</string>
+    <string name="chat_operation_sent_status">Sent</string>
     <string name="chat_operation_batch">%1$d completed task results</string>
     <string name="chat_operation_batch_unknown">%1$d task results saved; model delivery is uncertain</string>
     <string name="chat_operation_failed">Failed</string>

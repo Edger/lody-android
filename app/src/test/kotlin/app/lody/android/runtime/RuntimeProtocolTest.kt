@@ -13,13 +13,17 @@ class RuntimeProtocolTest {
   assertEquals(OperationCard("child", "Research", "running", null), progress.operations.single().cards.single())
   val reply = operationMessages("""[{"itemId":"receipt","rev":1,"type":"operation_completion","operation":{"cards":[{"id":"0","kind":"reply","sessionId":"child","status":"succeeded","reply":"The answer"}],"notices":[]}}]""").single().operations.single()
   assertFalse(reply.creates)
+  assertFalse(reply.sentMessages)
   assertEquals("The answer", reply.cards.single().reply)
+  assertFalse(progress.operations.single().sentMessages)
  }
  @Test fun chatOperationProgressDecodesReplyKindAcrossAllStatusesWithoutReplyBody() {
   val single = operationMessages("""[{"itemId":"chat-progress","rev":1,"type":"operation_progress","operation":{"cards":[{"id":"0","kind":"reply","sessionId":"peer-1","label":"Reviewer","status":"running"}],"notices":[]}}]""").single()
   assertEquals("system", single.role)
   val singleEvent = single.operations.single()
   assertFalse(singleEvent.creates)
+  // A chat progress row reads as sent messages, not as replies that have not arrived yet.
+  assertTrue(singleEvent.sentMessages)
   assertEquals(OperationCard("peer-1", "Reviewer", "running", null, null, false), singleEvent.cards.single())
   val batch = operationMessages("""[{"itemId":"chat-many-progress","rev":2,"type":"operation_progress","operation":{"cards":[
    {"id":"0","kind":"reply","sessionId":"p1","label":"One","status":"created"},

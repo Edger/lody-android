@@ -48,7 +48,7 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
             var expanded by remember(event.id) { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth()) {
                 if (event.memberCount != null) Text(stringResource(if (event.deliveryUnknown) R.string.chat_operation_batch_unknown else R.string.chat_operation_batch, event.memberCount), color = colors.textSecondary)
-                if (event.cards.isNotEmpty()) Text(stringResource(if (event.creates) R.string.chat_operation_created else R.string.chat_operation_replies, event.cards.size), style = LodyTheme.typography.caption, color = colors.textSecondary)
+                if (event.cards.isNotEmpty()) Text(stringResource(when { event.creates -> R.string.chat_operation_created; event.sentMessages -> R.string.chat_operation_sent; else -> R.string.chat_operation_replies }, event.cards.size), style = LodyTheme.typography.caption, color = colors.textSecondary)
                 event.outcome?.let { outcome -> Text(stringResource(when (outcome) { "failed" -> R.string.chat_operation_failed; "cancelled" -> R.string.chat_operation_cancelled; else -> R.string.chat_operation_partial }), color = colors.textPrimary) }
                 event.error?.let { Text(it, color = colors.textSecondary) }
                 val visibleCards = if (expanded) event.cards else event.cards.take(5)
@@ -63,7 +63,7 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                         RelatedConversationRow(
                             session = target,
                             title = target?.title?.takeIf { it.isNotBlank() } ?: card.label ?: stringResource(R.string.chat_operation_conversation),
-                            status = stringResource(when (card.status) { "created" -> R.string.chat_operation_ready; "running" -> R.string.chat_operation_running; "succeeded" -> R.string.chat_operation_succeeded; "failed" -> R.string.chat_operation_failed; else -> R.string.chat_operation_cancelled }),
+                            status = stringResource(when (card.status) { "created" -> if (event.sentMessages) R.string.chat_operation_sent_status else R.string.chat_operation_ready; "running" -> R.string.chat_operation_running; "succeeded" -> R.string.chat_operation_succeeded; "failed" -> R.string.chat_operation_failed; else -> R.string.chat_operation_cancelled }),
                             attention = when (card.status) { "running" -> ChatAttention.Running; "failed" -> ChatAttention.Failed; else -> null },
                             enabled = target != null,
                             onClick = { SessionRelations.target(card.sessionId, sessions)?.let { navigate(it.id) } },

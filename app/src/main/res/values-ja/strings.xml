@@ -681,6 +681,8 @@
     <string name="chat_operation_conversation">会話</string>
     <string name="chat_operation_created">%1$d件の会話を開始</string>
     <string name="chat_operation_replies">%1$d件の会話への返信</string>
+    <string name="chat_operation_sent">%1$d 件のメッセージを送信</string>
+    <string name="chat_operation_sent_status">送信済み</string>
     <string name="chat_operation_batch">完了したタスク結果 %1$d件</string>
     <string name="chat_operation_batch_unknown">%1$d件のタスク結果を保存しました（モデルへの配信は未確認）</string>
     <string name="chat_operation_failed">失敗</string>

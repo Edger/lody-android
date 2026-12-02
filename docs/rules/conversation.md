@@ -58,7 +58,10 @@ Read before changing the conversation page: the transcript and its turns, compos
 - Conversation usage is a display-only session projection (`SessionUsageJson`): context tokens take precedence, compacting replaces the ring, and quota-only rings prefer the five-hour window (including zero) then the longest reported window. The runtime emits `usage.quota` only after eligibility and selected provider/config/model resolution; native requires `quotaEligible: true`; native code must not infer subscription eligibility from provider names or per-turn token totals. Missing data stays hidden; an explicitly reported empty plan says unavailable. Reset times switch between localized relative and absolute presentation.
 
 - Operation receipt cards are display-only. Preserve creation-progress duplicate
-  suppression and failure/cancellation details. Related-conversation navigation
+  suppression and failure/cancellation details. Progress of messages sent to
+  existing conversations (`operation_progress` reply cards, `OperationEvent.sentMessages`)
+  is labelled as sent messages, with "Sent" before the target starts; only the later
+  completion receipt is labelled as replies. Related-conversation navigation
   requires the exact target and its containing root in the current catalog;
   opened-by provenance never becomes Tab containment. Relation trees group a root
   and its contained Tabs in one horizontally scrollable row without a scrollbar,

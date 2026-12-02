@@ -727,6 +727,8 @@
     <string name="chat_operation_conversation">Conversación</string>
     <string name="chat_operation_created">%1$d conversaciones abiertas</string>
     <string name="chat_operation_replies">%1$d respuestas de conversación</string>
+    <string name="chat_operation_sent">%1$d mensajes enviados</string>
+    <string name="chat_operation_sent_status">Enviado</string>
     <string name="chat_operation_batch">%1$d resultados de tareas completadas</string>
     <string name="chat_operation_batch_unknown">%1$d resultados de tareas guardados; la entrega al modelo es incierta</string>
     <string name="chat_operation_failed">Fallido</string>

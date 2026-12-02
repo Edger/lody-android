@@ -12,6 +12,8 @@ data class OperationEvent(
     val error: String? = null,
     val memberCount: Int? = null,
     val deliveryUnknown: Boolean = false,
+    /** Live progress of messages sent to existing Sessions; their replies arrive in a later receipt. */
+    val sentMessages: Boolean = false,
 )
 data class OperationCard(val sessionId: String?, val label: String?, val status: String, val detail: String?, val reply: String? = null, val replyTruncated: Boolean = false)
 
@@ -41,7 +43,10 @@ internal object OperationEvents {
                     if (status !in setOf("created", "running", "succeeded", "failed", "cancelled")) return@mapNotNull null
                     OperationCard(target, value.text("label"), status, value.text("detail"), value.text("reply"), value.optBoolean("replyTruncated", false))
                 }
-                if (decoded.isEmpty()) null else OperationEvent("$id:$kind", kind == "created", decoded)
+                if (decoded.isEmpty()) null else OperationEvent(
+                    "$id:$kind", kind == "created", decoded,
+                    sentMessages = kind == "reply" && item.optString("type") == "operation_progress",
+                )
             }
         return notices + cards
     }
