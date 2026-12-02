@@ -1299,7 +1299,10 @@
     <string name="today_date_tomorrow">明天</string>
     <string name="today_date_yesterday">昨天</string>
     <string name="today_done">完成</string>
-    <string name="today_drag_cross_day_denied">無法移動到其他日期</string>
+    <string name="today_action_move_to_today">移到今天</string>
+    <string name="today_batch_move_to_today">到今天</string>
+    <string name="today_toast_moved_to_today">已移到今天</string>
+    <string name="today_drag_cross_day_denied">不能放在這裡</string>
     <string name="today_e2ee_blocked_toast">加密工作區在 Android 上暫不支援每日筆記。</string>
     <string name="today_e2ee_message">原生 Android 暫不支援端對端加密工作區，請前往 Lody 桌面端或網頁版使用每日筆記。</string>
     <string name="today_e2ee_title">加密工作區暫不支援每日筆記</string>

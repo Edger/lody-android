@@ -1363,7 +1363,10 @@
     <string name="today_date_tomorrow">Demain</string>
     <string name="today_date_yesterday">Hier</string>
     <string name="today_done">Terminé</string>
-    <string name="today_drag_cross_day_denied">Impossible de déplacer vers un autre jour</string>
+    <string name="today_action_move_to_today">Déplacer à aujourd’hui</string>
+    <string name="today_batch_move_to_today">Aujourd’hui</string>
+    <string name="today_toast_moved_to_today">Déplacé vers aujourd’hui</string>
+    <string name="today_drag_cross_day_denied">Impossible de déposer ici</string>
     <string name="today_e2ee_blocked_toast">Today n’est pas disponible dans les espaces chiffrés sur Android.</string>
     <string name="today_e2ee_message">Les espaces chiffrés de bout en bout ne sont pas encore pris en charge sur Android natif. Veuillez ouvrir Today sur Lody Desktop ou Web.</string>
     <string name="today_e2ee_title">Today n’est pas disponible dans les espaces chiffrés</string>

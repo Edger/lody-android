@@ -1395,7 +1395,10 @@
     <string name="today_date_tomorrow">Завтра</string>
     <string name="today_date_yesterday">Вчера</string>
     <string name="today_done">Готово</string>
-    <string name="today_drag_cross_day_denied">Нельзя переместить на другой день</string>
+    <string name="today_action_move_to_today">Переместить на сегодня</string>
+    <string name="today_batch_move_to_today">Сегодня</string>
+    <string name="today_toast_moved_to_today">Перенесено на сегодня</string>
+    <string name="today_drag_cross_day_denied">Сюда нельзя перетащить</string>
     <string name="today_e2ee_blocked_toast">Today недоступен в зашифрованных пространствах на Android.</string>
     <string name="today_e2ee_message">Сквозное шифрование пока не поддерживается в нативном Android. Откройте Today в Lody для компьютера или в веб-версии.</string>
     <string name="today_e2ee_title">Today недоступен в зашифрованных рабочих пространствах</string>

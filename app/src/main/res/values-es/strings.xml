@@ -1363,7 +1363,10 @@
     <string name="today_date_tomorrow">Mañana</string>
     <string name="today_date_yesterday">Ayer</string>
     <string name="today_done">Listo</string>
-    <string name="today_drag_cross_day_denied">No se puede mover a otro día</string>
+    <string name="today_action_move_to_today">Mover a hoy</string>
+    <string name="today_batch_move_to_today">Hoy</string>
+    <string name="today_toast_moved_to_today">Movido a hoy</string>
+    <string name="today_drag_cross_day_denied">No se puede soltar aquí</string>
     <string name="today_e2ee_blocked_toast">Today no está disponible en espacios cifrados en Android.</string>
     <string name="today_e2ee_message">Los espacios cifrados de extremo a extremo aún no son compatibles con Android nativo. Abre Today en Lody Desktop o Web.</string>
     <string name="today_e2ee_title">Today no está disponible en espacios cifrados</string>

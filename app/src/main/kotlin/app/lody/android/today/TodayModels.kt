@@ -109,6 +109,7 @@ data class TodaySubtreeModel(
 data class TodayCommandOutcome(
     val changed: Boolean,
     val page: TodayPageModel,
+    val otherPage: TodayPageModel? = null,
 )
 
 data class TodayExtractOutput(
@@ -153,6 +154,13 @@ sealed interface TodayCommandInput {
     data class Outdent(val ids: List<String>, val within: String? = null) : TodayCommandInput
     data class MoveUp(val ids: List<String>) : TodayCommandInput
     data class MoveDown(val ids: List<String>) : TodayCommandInput
+    data class MoveAcross(
+        val ids: List<String>,
+        val targetDate: String,
+        val parentId: String? = null,
+        val index: Int? = null,
+        val within: String? = null,
+    ) : TodayCommandInput
     data class MoveTo(val ids: List<String>, val parentId: String?, val index: Int) : TodayCommandInput
     data class CycleTodo(val ids: List<String>) : TodayCommandInput
     data class SetTodo(val ids: List<String>, val state: String) : TodayCommandInput

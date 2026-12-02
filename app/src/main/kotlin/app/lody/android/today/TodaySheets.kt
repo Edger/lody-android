@@ -462,18 +462,20 @@ private fun SessionQuickTile(
     }
 }
 
-enum class TodayNodeMenuAction { Focus, CycleTodo, ConvertToTask, Select, Copy, Delete }
+enum class TodayNodeMenuAction { Focus, CycleTodo, ConvertToTask, MoveToToday, Select, Copy, Delete }
 
 /** Node action sheet presented on browse-mode long-press release or toolbar More. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayNodeMenuSheet(
     colors: TodayColors,
+    canMoveToToday: Boolean,
     onAction: (TodayNodeMenuAction) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.elevatedSurface,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
@@ -485,6 +487,11 @@ fun TodayNodeMenuSheet(
             }
             NodeMenuRow(LodyIcons.Sparkles, stringResource(R.string.today_action_convert_to_task), colors) {
                 onDismiss(); onAction(TodayNodeMenuAction.ConvertToTask)
+            }
+            if (canMoveToToday) {
+                NodeMenuRow(LodyIcons.CalendarArrowUp, stringResource(R.string.today_action_move_to_today), colors) {
+                    onDismiss(); onAction(TodayNodeMenuAction.MoveToToday)
+                }
             }
             NodeMenuRow(LodyIcons.ListChecks, stringResource(R.string.today_action_multi_select), colors) {
                 onDismiss(); onAction(TodayNodeMenuAction.Select)

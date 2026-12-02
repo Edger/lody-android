@@ -392,6 +392,7 @@ enum class TodayBatchAction {
     MoveUp,
     MoveDown,
     ConvertToTask,
+    MoveToToday,
     Copy,
     Delete,
     Done,
@@ -401,6 +402,7 @@ enum class TodayBatchAction {
 @Composable
 fun TodayBatchBar(
     selectedCount: Int,
+    canMoveToToday: Boolean,
     colors: TodayColors,
     onAction: (TodayBatchAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -429,42 +431,45 @@ fun TodayBatchBar(
                 Text(stringResource(R.string.today_done), color = colors.accent, fontWeight = FontWeight.SemiBold)
             }
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            BatchChip(LodyIcons.ListTodo, stringResource(R.string.today_toolbar_todo), colors) {
-                onAction(TodayBatchAction.CycleTodo)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (canMoveToToday) {
+                    BatchChip(LodyIcons.CalendarArrowUp, stringResource(R.string.today_batch_move_to_today), colors, Modifier.weight(1f)) {
+                        onAction(TodayBatchAction.MoveToToday)
+                    }
+                }
+                BatchChip(LodyIcons.ListTodo, stringResource(R.string.today_toolbar_todo), colors, Modifier.weight(1f)) {
+                    onAction(TodayBatchAction.CycleTodo)
+                }
+                BatchChip(LodyIcons.IndentIncrease, stringResource(R.string.today_toolbar_indent), colors, Modifier.weight(1f)) {
+                    onAction(TodayBatchAction.Indent)
+                }
+                BatchChip(LodyIcons.IndentDecrease, stringResource(R.string.today_toolbar_outdent), colors, Modifier.weight(1f)) {
+                    onAction(TodayBatchAction.Outdent)
+                }
+                BatchChip(LodyIcons.ArrowUp, stringResource(R.string.today_toolbar_move_up), colors, Modifier.weight(1f)) {
+                    onAction(TodayBatchAction.MoveUp)
+                }
             }
-            BatchChip(LodyIcons.IndentIncrease, stringResource(R.string.today_toolbar_indent), colors) {
-                onAction(TodayBatchAction.Indent)
-            }
-            BatchChip(LodyIcons.IndentDecrease, stringResource(R.string.today_toolbar_outdent), colors) {
-                onAction(TodayBatchAction.Outdent)
-            }
-            BatchChip(LodyIcons.ArrowUp, stringResource(R.string.today_toolbar_move_up), colors) {
-                onAction(TodayBatchAction.MoveUp)
-            }
-            BatchChip(LodyIcons.ArrowDown, stringResource(R.string.today_toolbar_move_down), colors) {
-                onAction(TodayBatchAction.MoveDown)
-            }
-            BatchChip(
-                LodyIcons.Sparkles,
-                stringResource(R.string.today_action_convert_to_task),
-                colors,
-                enabled = selectedCount == 1,
-            ) {
-                onAction(TodayBatchAction.ConvertToTask)
-            }
-            BatchChip(LodyIcons.Copy, stringResource(R.string.today_action_copy), colors) {
-                onAction(TodayBatchAction.Copy)
-            }
-            BatchChip(LodyIcons.Trash, stringResource(R.string.today_action_delete), colors, destructive = true) {
-                onAction(TodayBatchAction.Delete)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                BatchChip(LodyIcons.ArrowDown, stringResource(R.string.today_toolbar_move_down), colors, Modifier.weight(1f)) {
+                    onAction(TodayBatchAction.MoveDown)
+                }
+                BatchChip(
+                    LodyIcons.Sparkles, stringResource(R.string.today_action_convert_to_task), colors,
+                    Modifier.weight(1f), enabled = selectedCount == 1,
+                ) {
+                    onAction(TodayBatchAction.ConvertToTask)
+                }
+                BatchChip(LodyIcons.Copy, stringResource(R.string.today_action_copy), colors, Modifier.weight(1f)) {
+                    onAction(TodayBatchAction.Copy)
+                }
+                BatchChip(LodyIcons.Trash, stringResource(R.string.today_action_delete), colors, Modifier.weight(1f), destructive = true) {
+                    onAction(TodayBatchAction.Delete)
+                }
             }
         }
     }
@@ -475,24 +480,31 @@ private fun BatchChip(
     icon: ImageVector,
     label: String,
     colors: TodayColors,
+    modifier: Modifier,
     enabled: Boolean = true,
     destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val bg = if (destructive) colors.dangerFill else colors.cardFill
     val fg = if (destructive) colors.danger else colors.label
-    Row(
-        modifier = Modifier
+    Column(
+        modifier = modifier
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.38f)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .alpha(if (enabled) 1f else 0.38f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1)
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+        Text(
+            label,
+            color = fg,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

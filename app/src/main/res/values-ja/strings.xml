@@ -1299,7 +1299,10 @@
     <string name="today_date_tomorrow">明日</string>
     <string name="today_date_yesterday">昨日</string>
     <string name="today_done">完了</string>
-    <string name="today_drag_cross_day_denied">別の日には移動できません</string>
+    <string name="today_action_move_to_today">今日に移動</string>
+    <string name="today_batch_move_to_today">今日</string>
+    <string name="today_toast_moved_to_today">今日に移動しました</string>
+    <string name="today_drag_cross_day_denied">ここにはドロップできません</string>
     <string name="today_e2ee_blocked_toast">暗号化ワークスペースでは Android の Today は利用できません。</string>
     <string name="today_e2ee_message">ネイティブ Android はエンドツーエンド暗号化ワークスペースにまだ対応していません。Lody デスクトップまたは Web で Today を開いてください。</string>
     <string name="today_e2ee_title">暗号化ワークスペースでは Today を利用できません</string>

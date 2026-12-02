@@ -55,6 +55,7 @@ internal object TodayJson {
     fun commandOutcome(json: JSONObject): TodayCommandOutcome = TodayCommandOutcome(
         changed = json.optBoolean("changed", false),
         page = page(json.getJSONObject("page")),
+        otherPage = json.optJSONObject("otherPage")?.let(::page),
     )
 
     fun extract(json: JSONObject): TodayExtractOutput = TodayExtractOutput(
@@ -110,6 +111,14 @@ internal object TodayJson {
             .put("ids", JSONArray(command.ids))
             .put("parentId", command.parentId ?: JSONObject.NULL)
             .put("index", command.index)
+        is TodayCommandInput.MoveAcross -> JSONObject().put("type", "moveAcross")
+            .put("ids", JSONArray(command.ids))
+            .put("targetDate", command.targetDate)
+            .apply {
+                command.parentId?.let { put("parentId", it) }
+                command.index?.let { put("index", it) }
+                command.within?.let { put("within", it) }
+            }
         is TodayCommandInput.CycleTodo -> JSONObject().put("type", "cycleTodo")
             .put("ids", JSONArray(command.ids))
         is TodayCommandInput.SetTodo -> JSONObject().put("type", "setTodo")

@@ -1352,7 +1352,10 @@
     <string name="today_date_tomorrow">Tomorrow</string>
     <string name="today_date_yesterday">Yesterday</string>
     <string name="today_done">Done</string>
-    <string name="today_drag_cross_day_denied">Cannot move to another day</string>
+    <string name="today_action_move_to_today">Move to today</string>
+    <string name="today_batch_move_to_today">Today</string>
+    <string name="today_toast_moved_to_today">Moved to today</string>
+    <string name="today_drag_cross_day_denied">Can’t drop here</string>
     <string name="today_e2ee_blocked_toast">Today is unavailable in encrypted workspaces on Android.</string>
     <string name="today_e2ee_message">End-to-end encrypted workspaces are not yet supported on native Android. Please open Today on Lody Desktop or Web.</string>
     <string name="today_e2ee_title">Today is unavailable in encrypted workspaces</string>

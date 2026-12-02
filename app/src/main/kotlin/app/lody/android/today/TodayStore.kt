@@ -47,6 +47,8 @@ class TodayStore(
 ) {
     private val storeGeneration: Long = service.snapshotGeneration
     private val pinnedDates = LinkedHashSet<String>()
+    private var linkedDates = emptySet<String>()
+    private var movingDates = emptySet<String>()
     private val openDates = LinkedHashSet<String>()
     private val loadingDates = LinkedHashSet<String>()
     private var eventJob: Job? = null
@@ -103,6 +105,8 @@ class TodayStore(
         refreshJob = null
         val owner = _state.value.ownerUserId
         val toClose = openDates.toList()
+        linkedDates = emptySet()
+        movingDates = emptySet()
         openDates.clear()
         loadingDates.clear()
         if (toClose.isNotEmpty()) {
@@ -126,6 +130,8 @@ class TodayStore(
         }
         val prevOwner = current.ownerUserId
         val toClose = openDates.toList()
+        linkedDates = emptySet()
+        movingDates = emptySet()
         openDates.clear()
         loadingDates.clear()
         if (toClose.isNotEmpty()) {
@@ -209,7 +215,7 @@ class TodayStore(
             val keepEnd = (maxIdx + 6).coerceAtMost(stream.lastIndex)
             val keepSet = (keepStart..keepEnd).map { stream[it] }.toSet()
             val owner = current.ownerUserId
-            val evict = openDates.filter { it != current.anchorDate && it !in keepSet && it !in pinnedDates }
+            val evict = openDates.filter { it != current.anchorDate && it !in keepSet && it !in pinnedDates && it !in linkedDates && it !in movingDates }
             for (date in evict) {
                 openDates.remove(date)
                 coroutineScope.launch { service.closePage(scope, owner, date) }
@@ -217,18 +223,62 @@ class TodayStore(
         }
     }
 
-    suspend fun runCommand(date: String, command: TodayCommandInput): TodayPageModel? {
+    suspend fun runCommand(date: String, command: TodayCommandInput): TodayPageModel? =
+        commandOutcome(date, command)?.page
+
+    private suspend fun commandOutcome(date: String, command: TodayCommandInput, notifyFocus: Boolean = true): TodayCommandOutcome? {
         val current = _state.value
         if (!current.isPlaintext) return null
         if (date !in openDates) ensureLoaded(listOf(date))
         return try {
-            val result = service.runCommand(scope, _state.value.ownerUserId, date, command)
-            applyPageUpdate(result.page, notifyFocus = true)
-            result.page
+            if (_state.value.ownerUserId != current.ownerUserId || date !in openDates) return null
+            val result = service.runCommand(scope, current.ownerUserId, date, command)
+            if (_state.value.ownerUserId != current.ownerUserId || date !in openDates) return null
+            val other = result.otherPage
+            if (other == null) {
+                applyPageUpdate(result.page, notifyFocus = notifyFocus)
+            } else {
+                linkedDates = setOf(date, other.date)
+                applyPageUpdate(result.page, notifyFocus = false)
+                applyPageUpdate(other, notifyFocus = false)
+                val focused = if (other.focusIntent != null) other else result.page
+                if (notifyFocus) focused.focusIntent?.let { _focusEvents.tryEmit(TodayFocusEvent(focused.date, it)) }
+            }
+            result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             null
+        }
+    }
+
+    suspend fun moveAcross(
+        date: String,
+        targetDate: String,
+        ids: List<String>,
+        parentId: String? = null,
+        index: Int? = null,
+        within: String? = null,
+        sourceRows: List<TodayNodeRow> = _state.value.pages[date]?.visible.orEmpty(),
+        retainSelection: Boolean = false,
+    ): Boolean {
+        val owner = _state.value.ownerUserId
+        if (date == targetDate || movingDates.isNotEmpty()) return false
+        val selected = ids.toSet()
+        val byId = sourceRows.associateBy { it.id }
+        val roots = sourceRows.filter { row ->
+            row.id in selected && row.id != within &&
+                generateSequence(row.parentId) { byId[it]?.parentId }.none { it in selected && it != within }
+        }.map { it.id }
+        if (roots.isEmpty()) return false
+        movingDates = setOf(date, targetDate)
+        return try {
+            ensureLoaded(listOf(targetDate))
+            if (owner != _state.value.ownerUserId || date !in openDates || targetDate !in openDates) return false
+            val result = commandOutcome(date, TodayCommandInput.MoveAcross(roots, targetDate, parentId, index, within), notifyFocus = retainSelection)
+            result?.otherPage != null
+        } finally {
+            if (owner == _state.value.ownerUserId) movingDates = emptySet()
         }
     }
 

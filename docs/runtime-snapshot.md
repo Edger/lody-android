@@ -6,6 +6,10 @@
 snapshot for changed, added or missing files and symlinks. The drift test modifies
 a disposable copy.
 
+The Today cross-day snapshot adds the `moveAcross` command and its optional
+second page result. Both hosts consume the same outline and linked undo;
+the provenance entry `todayCrossDay` records the source revision.
+
 For Roost, snapshot the generated `src/runtime/upstream-roost.js` and the runtime
 licenses. Keep `vendor/upstream-roost/` and `scripts/build-upstream-roost.mjs` in
 the iOS package, where the iOS asset build verifies the generated module.

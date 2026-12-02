@@ -1299,7 +1299,10 @@
     <string name="today_date_tomorrow">내일</string>
     <string name="today_date_yesterday">어제</string>
     <string name="today_done">완료</string>
-    <string name="today_drag_cross_day_denied">다른 날짜로 이동할 수 없습니다</string>
+    <string name="today_action_move_to_today">오늘로 이동</string>
+    <string name="today_batch_move_to_today">오늘</string>
+    <string name="today_toast_moved_to_today">오늘로 이동했습니다</string>
+    <string name="today_drag_cross_day_denied">여기에 놓을 수 없습니다</string>
     <string name="today_e2ee_blocked_toast">암호화된 워크스페이스에서는 Android Today를 사용할 수 없습니다.</string>
     <string name="today_e2ee_message">네이티브 Android에서는 아직 종단간 암호화 워크스페이스를 지원하지 않습니다. Lody 데스크톱 또는 웹에서 Today를 열어 주세요.</string>
     <string name="today_e2ee_title">암호화된 워크스페이스에서는 Today를 사용할 수 없습니다</string>

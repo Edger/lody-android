@@ -352,6 +352,32 @@ class TodayTests {
         assertTrue(cmdJson.getBoolean("intoChildren"))
     }
 
+    @Test
+    fun crossDayCommandAndResultPreserveTheDestinationPageSelection() {
+        val command = TodayJson.encodeCommand(TodayCommandInput.MoveAcross(
+            ids = listOf("source"),
+            targetDate = "2026-11-30",
+            parentId = "parent",
+            index = 1,
+        ))
+        assertEquals("moveAcross", command.getString("type"))
+        assertEquals("source", command.getJSONArray("ids").getString(0))
+        assertEquals("2026-11-30", command.getString("targetDate"))
+        assertEquals("parent", command.getString("parentId"))
+        assertEquals(1, command.getInt("index"))
+
+        val source = JSONObject().put("workspaceId", "workspace").put("userId", "member")
+            .put("date", "2026-11-29")
+        val target = JSONObject(source.toString()).put("date", "2026-11-30")
+            .put("focusIntent", JSONObject().put("kind", "blockSelect")
+                .put("nodeIds", JSONArray().put("destination")))
+        val result = TodayJson.commandOutcome(JSONObject().put("changed", true)
+            .put("page", source).put("otherPage", target))
+        assertEquals("2026-11-29", result.page.date)
+        assertEquals("2026-11-30", result.otherPage?.date)
+        assertEquals(TodayFocusTarget.BlockSelect(listOf("destination")), result.otherPage?.focusIntent)
+    }
+
     // MARK: - Snapshot Cache (Plaintext Gating & Generation Fencing)
 
     @Test

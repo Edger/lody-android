@@ -805,5 +805,10 @@
       "src/runtime/status-view.ts"
     ],
     "note": "Eliminates full :meta Flock scans and full-replica staging copies (lightweight HLC-seeded StagedFlock in flock-stage.ts, targeted prefix/range scans in createSession/mentions/readTabContext, non-free plan session count skip, incremental flock.subscribe projectMetaRooms), overlaps warmSession with meta.append and wakes session reads on createSession/createTab, prioritizes online machines within catalogBootstrapSlots(2), and overlaps session/dispatch-turn reply stream preparation with markDispatch. Complete verbatim export at 3a0facd2; dependencies, contract and licenses are unchanged."
+  },
+  "todayCrossDay": {
+    "commit": "9731c4d067608b4a32b9d8ab4d5a7a0fa7531281",
+    "pullRequest": "https://github.com/LodyAI/lody-ios/pull/254",
+    "note": "Complete verbatim iOS cloud-runtime export at this commit includes both Today cross-day moves with linked undo and the new-session latency improvements from lody-ios #262. The Roost authoring paths are omitted. Dependencies and licenses are unchanged."
   }
 }
