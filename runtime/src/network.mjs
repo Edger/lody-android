@@ -37,6 +37,8 @@ const cloud=cloudCommands(runtime,access,stopSessions);
 // Native answers a scoped preview proof request.
 cloud.machineTokenReply=(requestId,reply)=>runtime.machineToken(requestId,reply);
 let identity;
+// The dispatcher appends its AbortSignal after the declared arguments; the grant's shard suffix
+// (5th) must reach connect too, or the runtime cannot join its rooms through the shard origins.
 const connect=cloud.connect;cloud.connect=(workspaceId,gateway,userId,readOnly,shardHostSuffix)=>{const result=connect(workspaceId,gateway,userId,readOnly,shardHostSuffix);identity={workspaceId,userId};return result;};
 // A tool step's detail (command, output, diff) reads the watched session's local replica only.
 const detail={

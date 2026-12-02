@@ -33,12 +33,16 @@ globalThis.webkit = {messageHandlers:{dataRuntime:{postMessage:message=>{if(!glo
 globalThis.fetch = async request => { requests.push({url:request.url,aborted:request.signal.aborted}); return new Response('ok'); };
 await import(process.argv[1]);
 // connect configures read access synchronously; its runtime start then waits on a native grant.
-void globalThis.androidDispatch({id:'connect',method:'connect',args:['fixture','https://gateway.example.org','user',false]});
+// The grant's shard suffix admits the per-traffic-class Streams origins (control/write/api/presence).
+void globalThis.androidDispatch({id:'connect',method:'connect',args:['fixture','https://gateway.example.org','user',false,'streams.example.org']});
 const response = await fetch('https://gateway.example.org/ds/lody/fixture%3Ameta');
+let shard;
+try { shard = await (await fetch('https://control-a.streams.example.org/ds/lody/fixture%3Ameta')).text(); }
+catch (error) { shard = 'error:' + error.message; }
 // The Status view clock's one read outside the gateway: the build's worker /api/time.
 const time = await (await fetch('https://worker.example.org/api/time')).text();
 const canParse = [URL.canParse('https://gateway.example.org/ds/lody/x'), URL.canParse('not a url'), URL.canParse('/ds/lody/x','https://gateway.example.org'), URL.canParse('/ds/lody/x')];
-console.log(JSON.stringify({time, installed:typeof AbortSignal.any, timeout:typeof AbortSignal.timeout, canParse, body:await response.text(), requests}));
+console.log(JSON.stringify({time, shard, installed:typeof AbortSignal.any, timeout:typeof AbortSignal.timeout, canParse, body:await response.text(), requests}));
 process.exit(0);
 `;
 
@@ -61,9 +65,11 @@ test('the network document reads through its guarded fetch on a WebView without 
   assert.deepEqual(result.canParse, [true, false, true, false]);
   assert.equal(result.body, 'ok');
   assert.equal(result.time, 'ok');
-  // Only gateway reads and the time read reach the network; the runtime's own clock calibration
-  // (started by connect) may add time reads of its own.
-  assert.deepEqual([...new Set(result.requests.map(r=>r.url))].sort(), ['https://gateway.example.org/ds/lody/fixture%3Ameta','https://worker.example.org/api/time']);
+  // The grant's shard suffix admits the Streams control shard the runtime joins its rooms through.
+  assert.equal(result.shard, 'ok');
+  // Only gateway and shard reads plus the time read reach the network; the runtime's own clock
+  // calibration (started by connect) may add time reads of its own.
+  assert.deepEqual([...new Set(result.requests.map(r=>r.url))].sort(), ['https://control-a.streams.example.org/ds/lody/fixture%3Ameta','https://gateway.example.org/ds/lody/fixture%3Ameta','https://worker.example.org/api/time']);
  }
 });
 
