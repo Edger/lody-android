@@ -179,6 +179,27 @@ private val MorePage.menuTitle: Int
         MorePage.Main -> R.string.bar_more
     }
 
+/** A row of the More menu at a `UIMenu`'s height, shorter than Material's list item. */
+@Composable
+private fun MoreMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    rowHeight: Dp = LodyMenuItemHeight,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+) {
+    DropdownMenuItem(
+        text = text,
+        onClick = onClick,
+        modifier = modifier.height(rowHeight),
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+    )
+}
+
 private data class BrowserEmptyDialogState(val stoppedLabel: String? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -3016,66 +3037,66 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                     // closed Tabs / rename / owner / copy / remote preview / Today / share / status /
                     // archive, with Delete alone in the last section as iOS's inline menu. A submenu
                     // opens as a nested panel over the row that opened it, as a native `UIMenu` child does.
-                    if (actions.onWorkspaceChanges != null) DropdownMenuItem(
+                    if (actions.onWorkspaceChanges != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.workspace_changes_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.WorkspaceChanges) },
                         onClick = { more = false; actions.onWorkspaceChanges?.invoke() },
                     )
-                    if (onBrowseFiles != null) DropdownMenuItem(text = { Text(stringResource(R.string.files_title)) },
+                    if (onBrowseFiles != null) MoreMenuItem(text = { Text(stringResource(R.string.files_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Folder) }, onClick = { more = false; onBrowseFiles() })
                     if (!creating && busy == null && !actions.archived) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_new_tab)) },
+                        MoreMenuItem(text = { Text(stringResource(R.string.chat_new_tab)) },
                             leadingIcon = { LodyMenuIcon(LodyMenuIcons.Plus) }, onClick = { more = false; onNewTab() })
                     }
-                    if (closedTabs.isNotEmpty()) DropdownMenuItem(
+                    if (closedTabs.isNotEmpty()) MoreMenuItem(
                         text = { Text(stringResource(R.string.chat_closed_tabs)) },
                         leadingIcon = { LodyMenuIcon(LodyIcons.History) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm)) },
                         onClick = { more = false; history = true; expanded = true },
                     )
-                    if (!actions.archived && actions.onRename != null) DropdownMenuItem(
+                    if (!actions.archived && actions.onRename != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.session_rename_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Pencil) },
                         onClick = { more = false; actions.onRename?.invoke() },
                     )
-                    if (!actions.archived && actions.owners.size > 1 && actions.onChangeOwner != null) DropdownMenuItem(
+                    if (!actions.archived && actions.owners.size > 1 && actions.onChangeOwner != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.session_owner_change)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Owner) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm)) },
                         modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Owner] = it.positionInParent().y.toInt() },
                         onClick = { openSubmenu(MorePage.Owner) },
                     )
-                    if (actions.copy != null) DropdownMenuItem(
+                    if (actions.copy != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.session_copy_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Docs) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm)) },
                         modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Copy] = it.positionInParent().y.toInt() },
                         onClick = { openSubmenu(MorePage.Copy) },
                     )
-                    if (previews != null) DropdownMenuItem(
+                    if (previews != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.preview_menu_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.PlayRectangle) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm)) },
                         modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Preview] = it.positionInParent().y.toInt() },
                         onClick = { openSubmenu(MorePage.Preview) },
                     )
-                    if (onAddToToday != null) DropdownMenuItem(text = { Text(stringResource(R.string.today_action_add_to_today)) },
+                    if (onAddToToday != null) MoreMenuItem(text = { Text(stringResource(R.string.today_action_add_to_today)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.CalendarPlus) }, onClick = { more = false; onAddToToday() })
-                    if (actions.onShareConversation != null || onShareImage != null) DropdownMenuItem(
+                    if (actions.onShareConversation != null || onShareImage != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.session_share_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Share) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm)) },
                         modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Share] = it.positionInParent().y.toInt() },
                         onClick = { openSubmenu(MorePage.Share) },
                     )
-                    if (status != null) DropdownMenuItem(
+                    if (status != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.status_menu_title)) },
                         leadingIcon = { LodyMenuIcon(LodyIcons.StateIdle) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm)) },
                         modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Status] = it.positionInParent().y.toInt() },
                         onClick = { openSubmenu(MorePage.Status) },
                     )
-                    if (actions.onArchive != null) DropdownMenuItem(
+                    if (actions.onArchive != null) MoreMenuItem(
                         text = { Text(stringResource(if (actions.archived) R.string.home_unarchive else R.string.home_archive)) },
                         leadingIcon = {
                             LodyMenuIcon(if (actions.archived) LodyMenuIcons.Unarchive else LodyMenuIcons.Archive)
@@ -3084,7 +3105,7 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                     )
                     if (actions.onDelete != null) {
                         HorizontalDivider(color = colors.borderSubtle)
-                        DropdownMenuItem(
+                        MoreMenuItem(
                             text = { Text(stringResource(R.string.session_delete_action), color = colors.dangerDefault) },
                             leadingIcon = { LodyMenuIcon(LodyMenuIcons.Trash, tint = colors.dangerDefault) },
                             onClick = { more = false; actions.onDelete?.invoke() },
@@ -3108,7 +3129,7 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                         scaleMillis = LodyMotion.slowMillis,
                         alphaMillis = LodyMotion.slowMillis,
                     ) {
-                        DropdownMenuItem(
+                        MoreMenuItem(
                             text = { Text(stringResource(openPage.menuTitle)) },
                             leadingIcon = { LodyMenuIcon(openPage.menuIcon) },
                             trailingIcon = { Icon(LodyMenuIcons.ChevronDown, null, modifier = Modifier.size(LodyIconSize.sm)) },
@@ -3118,17 +3139,17 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                         when (openPage) {
                             MorePage.Status -> {
                                 if (status != null) {
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.status_later)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Clock) },
                                         onClick = { more = false; page = MorePage.Main; status.onLater() },
                                     )
-                                    if (status.settle) DropdownMenuItem(
+                                    if (status.settle) MoreMenuItem(
                                         text = { Text(stringResource(R.string.status_action_settle)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.CheckCircle) },
                                         onClick = { more = false; page = MorePage.Main; status.onSettle() },
                                     )
-                                    if (status.focus) DropdownMenuItem(
+                                    if (status.focus) MoreMenuItem(
                                         text = { Text(stringResource(R.string.status_action_focus)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.UndoCircle) },
                                         onClick = { more = false; page = MorePage.Main; status.onFocus() },
@@ -3137,7 +3158,7 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                             }
                             MorePage.Preview -> {
                                 if (previews != null) {
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = {
                                             Column {
                                                 Text(stringResource(R.string.preview_browser))
@@ -3147,17 +3168,18 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                                             }
                                         },
                                         enabled = !previews.browserBusy,
+                                        rowHeight = 60.dp,
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Compass) },
                                         onClick = { more = false; page = MorePage.Main; previews.onBrowser() },
                                     )
                                     val iosColor = if (previews.iosDimmed) colors.textDisabled else colors.textPrimary
                                     val iosIconColor = if (previews.iosDimmed) colors.textDisabled else colors.iconPrimary
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.preview_ios), color = iosColor) },
                                         leadingIcon = { LodyMenuIcon(LodyIcons.Iphone, tint = iosIconColor) },
                                         onClick = { more = false; page = MorePage.Main; previews.onIosSimulator() },
                                     )
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.preview_android)) },
                                         leadingIcon = { LodyMenuIcon(LodyIcons.AndroidPhone) },
                                         onClick = { more = false; page = MorePage.Main; previews.onAndroidEmulator() },
@@ -3166,7 +3188,7 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                             }
                             MorePage.Owner -> {
                                 actions.owners.forEach { owner ->
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(owner.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         leadingIcon = { app.lody.android.home.Avatar(owner.image, owner.name.ifBlank { "?" }, LodySize.avatarSm) },
                                         trailingIcon = { if (owner.current) Icon(LodyMenuIcons.Checkmark, null, modifier = Modifier.size(LodyIconSize.sm)) },
@@ -3179,7 +3201,7 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                                 val copy = actions.copy
                                 if (copy != null) {
                                     copy.onBaseBranch?.let { onBaseBranch ->
-                                        DropdownMenuItem(
+                                        MoreMenuItem(
                                             text = {
                                                 Column {
                                                     Text(stringResource(R.string.session_copy_base_branch))
@@ -3189,25 +3211,26 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                                                 }
                                             },
                                             leadingIcon = { LodyMenuIcon(LodyMenuIcons.Branch) },
+                                            rowHeight = 60.dp,
                                             onClick = { more = false; page = MorePage.Main; onBaseBranch() },
                                         )
                                     }
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.session_copy_path)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Folder) },
                                         onClick = { more = false; page = MorePage.Main; copy.onPath() },
                                     )
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.session_copy_markdown)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.FileText) },
                                         onClick = { more = false; page = MorePage.Main; copy.onMarkdown() },
                                     )
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.session_copy_url)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Link) },
                                         onClick = { more = false; page = MorePage.Main; copy.onUrl() },
                                     )
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.session_copy_deeplink)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Link) },
                                         onClick = { more = false; page = MorePage.Main; copy.onDeeplink() },
@@ -3216,14 +3239,14 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                             }
                             MorePage.Share -> {
                                 actions.onShareConversation?.let { share ->
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.session_share_conversation)) },
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Link) },
                                         onClick = { more = false; page = MorePage.Main; share() },
                                     )
                                 }
                                 if (onShareImage != null) {
-                                    DropdownMenuItem(
+                                    MoreMenuItem(
                                         text = { Text(stringResource(R.string.share_image_action)) },
                                         enabled = !shareBusy,
                                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Photo, tint = if (shareBusy) colors.textDisabled else colors.textPrimary) },
@@ -3915,7 +3938,7 @@ private fun ContextItem(
                 }
             }
             if (pr != null && !listed) {
-                DropdownMenuItem(
+                MoreMenuItem(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.bar_view_pr), style = type.body, modifier = Modifier.width(100.dp))
@@ -3933,7 +3956,7 @@ private fun ContextItem(
             }
             changeScopes.forEach { diffScope ->
                 val uncommitted = diffScope == DiffScope.Uncommitted
-                DropdownMenuItem(
+                MoreMenuItem(
                     text = {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -3990,7 +4013,7 @@ private fun PullRequestLinkList(
         val label = pullRequestLinkLabel(link, bar.repository)
         val pr = link.pullRequest
         val subtitle = if (pr != null) listOfNotNull(states[pr.status], ciVerdict(pr.ci)).joinToString(" · ") else reasons[link.reason].orEmpty()
-        DropdownMenuItem(
+        MoreMenuItem(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs)) {
@@ -4043,12 +4066,12 @@ private fun PullRequestLinkMenu(
                 tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
+            MoreMenuItem(
                 text = { Text(stringResource(R.string.bar_open_github)) },
                 leadingIcon = { Icon(LodyIcons.ExternalLink, contentDescription = null, modifier = Modifier.size(LodyIconSize.md)) },
                 onClick = { open = false; onDone(); runCatching { browser.openUri(link.url) } },
             )
-            DropdownMenuItem(
+            MoreMenuItem(
                 text = { Text(stringResource(R.string.preview_copy_link)) },
                 leadingIcon = { Icon(LodyIcons.Link, contentDescription = null, modifier = Modifier.size(LodyIconSize.md)) },
                 onClick = {
@@ -4058,7 +4081,7 @@ private fun PullRequestLinkMenu(
                     onCopied(copied)
                 },
             )
-            if (onUnlink != null) DropdownMenuItem(
+            if (onUnlink != null) MoreMenuItem(
                 text = { Text(stringResource(R.string.bar_pr_links_unlink), color = colors.dangerDefault) },
                 leadingIcon = { Icon(LodyIcons.Trash, contentDescription = null, tint = colors.dangerDefault, modifier = Modifier.size(LodyIconSize.md)) },
                 onClick = { open = false; onDone(); onUnlink(link.url) },
@@ -4258,7 +4281,7 @@ private fun ActionSplit(actions: List<SessionInfoBar.Action>, onAction: (Session
         }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             for (action in actions.drop(1)) {
-                DropdownMenuItem(
+                MoreMenuItem(
                     text = { Text(actionTitle(action), style = type.body, color = colors.textPrimary) },
                     leadingIcon = { Icon(actionIcon(action), contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md)) },
                     onClick = {
