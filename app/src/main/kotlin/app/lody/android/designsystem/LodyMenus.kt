@@ -150,10 +150,10 @@ private val MenuGap = 8.dp
 private val MenuMargin = 8.dp
 
 /** A menu row's glyph, sized for a native `UIMenu` image rather than a toolbar icon. */
-private val MenuIconSize = 20.dp
+private val MenuIconSize = 18.dp
 
 /**
- * A menu row's icon as iOS draws it in a `UIMenu`: a 20dp glyph in the row's label colour, where
+ * A menu row's icon as iOS draws it in a `UIMenu`: an 18dp glyph in the row's label colour, where
  * Material's default would be a larger glyph in the muted `onSurfaceVariant` grey.
  */
 @Composable
