@@ -245,7 +245,7 @@ private fun OptionButton(option: PermissionOption, primary: Boolean, pending: Bo
         // The invisible label keeps the button's size under the spinner.
         Box(contentAlignment = Alignment.Center) {
             Text(option.name, Modifier.alpha(if (pending) 0f else 1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (pending) LodyLoadingIndicator(Modifier.size(LodyIconSize.sm), color = if (primary) colors.textInverse else colors.textPrimary)
+            if (pending) LodyLoadingIndicator(Modifier.size(LodyIconSize.lg), color = if (primary) colors.textInverse else colors.textPrimary)
         }
     }
 }

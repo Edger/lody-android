@@ -143,8 +143,12 @@ private fun NoticeRow(
         verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs),
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
-            if (running) LodyLoadingIndicator(Modifier.padding(top = 2.dp).size(LodyIconSize.sm))
-            else Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(LodyIconSize.sm))
+            // One 24 dp leading slot; the live mark takes the point-cloud tier and the settled
+            // glyph stays at 16 dp centred in it.
+            androidx.compose.foundation.layout.Box(Modifier.padding(top = 2.dp).size(LodyIconSize.lg), contentAlignment = Alignment.Center) {
+                if (running) LodyLoadingIndicator(Modifier.size(LodyIconSize.lg))
+                else Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(LodyIconSize.sm))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs)) {
                 Text(title, style = LodyTheme.typography.subhead, color = if (danger) colors.dangerDefault else colors.textSecondary)
                 summary?.takeIf { it.isNotBlank() && !open }?.let {

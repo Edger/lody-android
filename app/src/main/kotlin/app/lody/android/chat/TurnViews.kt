@@ -601,7 +601,7 @@ private fun StepDetailCard(entryId: String, tool: TurnItem.Tool, details: StepDe
     ) {
         when {
             failed -> Text(stringResource(R.string.chat_step_detail_failed), style = type.footnote, color = colors.textTertiary)
-            detail == null -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm))
+            detail == null -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.lg))
             detail.blocks.isEmpty() -> Text(stringResource(R.string.chat_step_detail_empty), style = type.footnote, color = colors.textTertiary)
             else -> androidx.compose.foundation.text.selection.SelectionContainer {
                 androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
@@ -700,7 +700,9 @@ private fun OutputRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
     ) {
-        androidx.compose.foundation.layout.Box(Modifier.size(LodyIconSize.md), contentAlignment = Alignment.Center) { leading() }
+        // A 24 dp live mark sets the slot for every output row, so the task card's text keeps
+        // its alignment when the mark settles back to the 16 dp glyph.
+        androidx.compose.foundation.layout.Box(Modifier.size(LodyIconSize.lg), contentAlignment = Alignment.Center) { leading() }
         androidx.compose.foundation.layout.Column(Modifier.weight(1f).animateContentSize()) {
             Text(title, style = type.subhead, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             detail?.let { Text(it, style = type.caption, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.shimmer()) }
@@ -1821,10 +1823,13 @@ private fun TaskCard(tasks: List<TurnItem.Task>, modifier: Modifier = Modifier, 
         modifier,
         detail = tasks.lastOrNull { it.running && it.latest.isNotBlank() }?.latest,
         leading = {
-            // The mark cross-fades as tasks start and settle.
+            // The mark cross-fades as tasks start and settle. Both branches take the same slot,
+            // so the settled glyph stays centred instead of snapping when the fade ends.
             androidx.compose.animation.Crossfade(running > 0, label = "tasks-mark") { live ->
-                if (live) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm).padding(1.dp))
-                else Icon(LodyIcons.Sessions, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))
+                androidx.compose.foundation.layout.Box(Modifier.size(LodyIconSize.lg), contentAlignment = Alignment.Center) {
+                    if (live) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.lg))
+                    else Icon(LodyIcons.Sessions, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))
+                }
             }
         },
         onOpen = onOpen,
@@ -1879,7 +1884,7 @@ private fun TaskRow(task: TurnItem.Task, modifier: Modifier = Modifier, onOpen: 
         if (task.running && task.latest.isNotBlank()) {
             Text(
                 task.latest, style = type.caption, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = LodyIconSize.sm + LodySpacing.sm).shimmer(),
+                modifier = Modifier.padding(start = LodyIconSize.lg + LodySpacing.sm).shimmer(),
             )
         }
     }
@@ -1887,14 +1892,19 @@ private fun TaskRow(task: TurnItem.Task, modifier: Modifier = Modifier, onOpen: 
 
 /** A task's state as a mark: live, done, failed, stopped, lost, or not started (web `TaskMark`). */
 @Composable
-private fun TaskMark(state: String) {
+private fun TaskMark(state: String, liveSize: Dp = LodyIconSize.sm) {
     val colors = LodyTheme.colors
-    val size = Modifier.size(LodyIconSize.sm)
-    when (state) {
-        "running" -> app.lody.android.designsystem.LodyLoadingIndicator(size.padding(2.dp))
-        "completed" -> Icon(LodyIcons.Check, contentDescription = null, tint = colors.successDefault, modifier = size)
-        "failed" -> Icon(LodyIcons.Alert, contentDescription = null, tint = colors.dangerDefault, modifier = size)
-        else -> Icon(LodyIcons.StateWaiting, contentDescription = null, tint = colors.iconTertiary, modifier = size)
+    // The 24 dp slot stays fixed so a task finishing does not shift the row's text sideways.
+    // The sheet's rows keep the 16 dp compact tier: many can be live at once, and the 24 dp
+    // point-cloud tier redraws per row at 60 fps. The run header, with a single mark, asks for
+    // the 24 dp live mark; the settled glyphs stay at 16 dp in either place.
+    androidx.compose.foundation.layout.Box(Modifier.size(LodyIconSize.lg), contentAlignment = Alignment.Center) {
+        when (state) {
+            "running" -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(liveSize))
+            "completed" -> Icon(LodyIcons.Check, contentDescription = null, tint = colors.successDefault, modifier = Modifier.size(LodyIconSize.sm))
+            "failed" -> Icon(LodyIcons.Alert, contentDescription = null, tint = colors.dangerDefault, modifier = Modifier.size(LodyIconSize.sm))
+            else -> Icon(LodyIcons.StateWaiting, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.sm))
+        }
     }
 }
 
@@ -1948,7 +1958,7 @@ internal fun TasksSheet(tasks: List<TurnItem.Task>, onDismiss: () -> Unit) {
                                 shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index, 2),
                                 icon = {
                                     // A live group carries a spinner, like web's tab; no count.
-                                    if (live) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.xs))
+                                    if (live) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm))
                                 },
                             ) { Text(stringResource(label), style = type.subhead) }
                         }
@@ -1998,7 +2008,7 @@ private fun TaskRun(task: TurnItem.Task, onBack: () -> Unit) {
                     IconButton(onClick = onBack) {
                         Icon(LodyIcons.Back, contentDescription = stringResource(R.string.chat_tasks_back), tint = colors.iconPrimary, modifier = Modifier.size(LodyIconSize.md))
                     }
-                    TaskMark(task.state)
+                    TaskMark(task.state, liveSize = LodyIconSize.lg)
                     androidx.compose.foundation.layout.Spacer(Modifier.size(LodySpacing.sm))
                     Text(task.actor.ifBlank { stringResource(R.string.chat_task_actor) }, style = type.headline, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

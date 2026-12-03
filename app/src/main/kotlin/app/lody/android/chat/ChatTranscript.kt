@@ -1160,15 +1160,17 @@ internal fun AttachmentChip(name: String, image: Boolean, modifier: Modifier = M
 }
 
 private val AttachmentChipMaxWidth = LodySize.controlLg * 5
-private val UserHeaderHeight = LodySpacing.xl
+// The delivery mark's 24 dp live tier sets the header line; the avatar clears it by the same gap.
+private val UserHeaderHeight = LodyIconSize.lg
 private val UserAvatarSize = LodySize.avatarLg - LodySpacing.xs
 private val UserBubbleRadius = LodySpacing.xl
 
 /** Web's delivery mark: a check once the agent picked the turn up, an open circle before. */
 @Composable
-private fun DeliveryMark(delivery: Delivery) {
+internal fun DeliveryMark(delivery: Delivery) {
     val colors = LodyTheme.colors
     val size = LodyIconSize.sm
+    val liveSize = LodyIconSize.lg
     val label = stringResource(
         when (delivery) {
             Delivery.Waiting -> R.string.chat_delivery_waiting_connection
@@ -1182,7 +1184,9 @@ private fun DeliveryMark(delivery: Delivery) {
     )
     val mark = Modifier.size(size).semantics { contentDescription = label }
     when (delivery) {
-        Delivery.Waiting, Delivery.Sending -> app.lody.android.designsystem.LodyLoadingIndicator(mark.padding(LodySpacing.xxs))
+        Delivery.Waiting, Delivery.Sending -> app.lody.android.designsystem.LodyLoadingIndicator(
+            Modifier.size(liveSize).semantics { contentDescription = label },
+        )
         Delivery.Seen -> Icon(LodyIcons.StateDone, contentDescription = label, tint = colors.accentDefault, modifier = Modifier.size(size))
         Delivery.Unknown -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
         Delivery.Failed -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.dangerDefault, modifier = Modifier.size(size))
