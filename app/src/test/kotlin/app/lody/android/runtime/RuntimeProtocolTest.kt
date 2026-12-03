@@ -316,8 +316,10 @@ class RuntimeProtocolTest {
   assertEquals(RuntimeEvent.GrantRequested,RuntimeProtocol.event(fixtures.getJSONObject("grant")))
   assertEquals(setOf("m"),RuntimeProtocol.schema(fixtures.getJSONObject("schema")).machineIds)
  }
- @Test fun networkFailureCannotBeMistakenForLiveAndDoesNotLeakRemoteText() {
-  assertEquals(RuntimeEvent.SyncFailed("network_unavailable"),RuntimeProtocol.event(JSONObject("""{"type":"networkStatus","status":"unavailable"}""")))
+ @Test fun networkReadinessIsNotACatalogFailureAndDoesNotLeakRemoteText() {
+  assertNull(RuntimeProtocol.event(JSONObject("""{"type":"networkStatus","status":"unavailable"}""")))
+  assertNull(RuntimeProtocol.event(JSONObject("""{"type":"networkStatus","status":"authorization_required"}""")))
+  assertEquals(RuntimeEvent.SyncFailed("network_or_auth"),RuntimeProtocol.event(JSONObject("""{"type":"syncError","reason":"network_or_auth"}""")))
   assertEquals(RuntimeEvent.SyncFailed("sync_failed"),RuntimeProtocol.event(JSONObject("""{"type":"syncError","reason":"private server contents"}""")))
  }
  @Test fun incompatibleOrIncompleteHandshakeFailsClosed() {

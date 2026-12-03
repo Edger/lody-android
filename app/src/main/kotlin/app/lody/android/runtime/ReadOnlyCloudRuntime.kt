@@ -61,7 +61,7 @@ internal class ReadOnlyCloudRuntime(
                     ConnectionTrace.mark("grant_ok", (System.nanoTime() - began) / 1_000_000)
                     ensureActive()
                     if (state.value.generation != generation) return@launch
-                    if (StreamAccess(scope.workspaceId, grant.gatewayBaseUrl).origin != access.origin) throw RuntimeException(RuntimeFault("grant_endpoint_changed", RuntimeErrorCategory.AUTH))
+                    if (grantChangesTopology(access, grant)) throw RuntimeException(RuntimeFault("grant_endpoint_changed", RuntimeErrorCategory.AUTH))
                     val payload = JSONObject().put("token", grant.token).put("gatewayBaseUrl", access.origin).put("expiresIn", grant.remainingSeconds().also { if (it <= 0) throw RuntimeException(RuntimeFault("grant_expired", RuntimeErrorCategory.AUTH)) })
                     access.shardHostSuffix?.let { payload.put("shardHostSuffix", it) }
                     runtime.call("grant", JSONArray().put(payload))
@@ -208,4 +208,15 @@ internal class EntitlementCache(
             if (inflight === deferred) inflight = null
         }
     }
+}
+
+/**
+ * A refreshed grant must describe the same gateway and shard topology the running generation was
+ * built for: [access] fixes the CSP and request allowlist at construction, and the runtime's grant
+ * payload carries its shard suffix. A different gateway or suffix needs a fresh runtime, not a
+ * silently stale allowlist, so the catalog reselects this workspace.
+ */
+internal fun grantChangesTopology(access: StreamAccess, grant: ShortLivedGrant): Boolean {
+    val next = StreamAccess(access.workspaceId, grant.gatewayBaseUrl, grant.shardHostSuffix)
+    return next.origin != access.origin || next.shardHostSuffix != access.shardHostSuffix
 }

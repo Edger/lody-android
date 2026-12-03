@@ -231,7 +231,10 @@ internal object RuntimeProtocol {
             val reason = message.optString("reason")
             RuntimeEvent.SyncFailed(if (reason in setOf("catalog_limit", "stream_closed", "stalled_cursor", "network_or_auth")) reason else "sync_failed")
         }
-        "networkStatus" -> RuntimeEvent.SyncFailed(if (message.optString("status") == "authorization_required") "grant_expired" else "network_unavailable")
+        // `networkStatus` is the Android bridge's per-read transport report (the iOS contract has
+        // no such event). The meta/catalog watcher keeps retrying and reports a real sync failure
+        // through `syncError`; treating a transient read failure as SyncFailed latched the Home
+        // pill on "Connecting" until a later catalog revision, long after the read recovered.
         "grant" -> RuntimeEvent.GrantRequested
         "machineToken" -> RuntimeEvent.MachineTokenRequested(message.getString("requestId"), message.getString("operation"), message.getString("intent"))
         "todayPageUpdated" -> RuntimeEvent.TodayPageUpdated(TodayJson.page(message))
