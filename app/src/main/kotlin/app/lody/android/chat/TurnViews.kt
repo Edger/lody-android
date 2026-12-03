@@ -248,9 +248,31 @@ private fun LazyListScope.step(
  * granular per-kind `contentType` so Compose reuses matching subcompositions (paragraphs with
  * paragraphs, code cards with code cards) and passes the pre-parsed [ParsedMarkdownBlock]
  * synchronously with zero `State.Loading` flash.
+ *
+ * A finished answer's blocks share one row and one selection surface, so a passage selects across
+ * its paragraphs (iOS shares one selection group between adjacent Markdown rows); a streaming
+ * answer keeps one row per block so only its growing tail re-renders.
  */
 private fun LazyListScope.prose(key: String, markdown: MarkdownBlocks?, secondary: Boolean, quotable: Boolean = false) {
     val blocks = markdown?.blocks ?: return
+    if (quotable && !markdown.streaming && blocks.size > 1) {
+        item(key = "$key#0", contentType = "markdown-run") {
+            val parsed = blocks.map { ChatMarkdownStore.getOrParse(it) }
+            QuotableSelection(Modifier.padding(horizontal = TranscriptMargin)) {
+                Column {
+                    blocks.forEachIndexed { index, _ ->
+                        val spacing = markdownBlockSpacing(blocks, index, trailingBottomDp = 12)
+                        MarkdownBlock(
+                            parsed[index],
+                            Modifier.fillMaxWidth().padding(top = spacing.topDp.dp, bottom = spacing.bottomDp.dp),
+                            secondary = secondary,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     blocks.forEachIndexed { index, text ->
         val spacing = markdownBlockSpacing(blocks, index, trailingBottomDp = 12)
         val parsed = ChatMarkdownStore.getOrParse(text)

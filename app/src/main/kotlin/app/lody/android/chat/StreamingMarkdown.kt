@@ -18,9 +18,10 @@ import org.intellij.markdown.parser.MarkdownParser
 data class MessageText(val text: String, val streaming: Boolean)
 
 /**
- * A message split into top-level Markdown blocks. Blocks are rendered as separate list
- * items, so while a reply streams only the growing tail block re-renders (iOS
- * `ChatMarkdownStore` reuses unchanged blocks the same way).
+ * A message split into top-level Markdown blocks. A streaming reply renders the blocks as
+ * separate list items, so only the growing tail re-renders (iOS `ChatMarkdownStore` reuses
+ * unchanged blocks the same way); a finished answer renders them as one item so its text can be
+ * selected across paragraphs.
  */
 @Immutable
 data class MarkdownBlocks(

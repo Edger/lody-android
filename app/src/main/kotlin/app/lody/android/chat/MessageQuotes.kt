@@ -136,9 +136,10 @@ internal object MessageQuotes {
 }
 
 /**
- * The transcript's one live selection. Each answer block owns its own [SelectionContainer], which
- * only clears for taps inside itself; this lets a new selection, or a tap anywhere else in the
- * transcript ([clearsTranscriptSelection]), clear the previous one.
+ * The transcript's one live selection. Each selectable answer surface owns its own
+ * [SelectionContainer], which only clears for taps inside itself; this lets a new selection, or a
+ * tap anywhere else in the transcript ([clearsTranscriptSelection]), clear the previous one. A
+ * finished answer's paragraphs share one surface, so its selection spans them.
  */
 @Stable
 internal class TranscriptSelection {
@@ -184,8 +185,9 @@ internal fun Modifier.clearsTranscriptSelection(selection: TranscriptSelection) 
 internal val LocalMessageQuoter = compositionLocalOf<((String) -> Unit)?> { null }
 
 /**
- * Makes [content]'s text selectable within this one block, with Quote beside the system Copy and
- * Select all. The passage comes from the selection state, so the clipboard is never touched.
+ * Makes [content]'s text selectable within this one surface, with Quote beside the system Copy
+ * and Select all. A finished answer passes all of its paragraphs here, so one passage can span
+ * them. The passage comes from the selection state, so the clipboard is never touched.
  * Without a quoter (previews, no composer) the content renders as before.
  */
 @Composable
