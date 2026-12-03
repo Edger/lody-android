@@ -85,6 +85,13 @@ export function contractBridge(runtime, emit) {
   // The user's unlink record for one linked PR; the catalog hides it at once.
   unlinkPullRequest:args=>invoke('unlinkPullRequest',args),
   archiveSession:args=>invoke('archiveSession',args),
+  // The conversation More menu's session actions (iOS `SessionWrite`): rename, owner, delete,
+  // the workspace path and the Markdown transcript; all writes except the last two reads.
+  renameSession:args=>invoke('renameSession',args),
+  setSessionOwner:args=>invoke('setSessionOwner',args),
+  deleteSession:args=>invoke('deleteSession',args),
+  sessionWorkspacePath:args=>invoke('sessionWorkspacePath',args),
+  conversationMarkdown:args=>invoke('conversationMarkdown',args),
   // Status view: one planned command (Later, Settle, Move to Focus, pin, move, sections) and the Later presets.
   statusViewCommand:args=>invoke('statusViewCommand',args),
   snoozePresets:args=>invoke('snoozePresets',args),

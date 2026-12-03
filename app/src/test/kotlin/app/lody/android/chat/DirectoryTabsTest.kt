@@ -44,6 +44,17 @@ class DirectoryTabsTest {
         val child = session("child", "missing")
         assertEquals(listOf(child), DirectoryTabs.sessions(child, listOf(child, session("other"))))
     }
+    @Test fun deletingATabReturnsToItsContainingConversation() {
+        val root = session("root")
+        val tab = session("tab", "root")
+        val nested = session("nested", "tab")
+        assertEquals("root", SessionRelations.afterDelete(tab, listOf(root, tab, nested))?.id)
+        assertEquals("tab", SessionRelations.afterDelete(nested, listOf(root, tab, nested))?.id)
+        assertNull(SessionRelations.afterDelete(root, listOf(root, tab)))
+        assertNull(SessionRelations.afterDelete(null, listOf(root)))
+        assertNull(SessionRelations.afterDelete(tab, listOf(root.copy(archived = true), tab)))
+    }
+
     @Test fun relationTreeKeepsOpenedConversationsSeparateFromTabs() {
         val root = session("root")
         val tab = session("tab", "root")

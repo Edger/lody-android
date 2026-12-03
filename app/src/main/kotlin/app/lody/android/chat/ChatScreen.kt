@@ -12,6 +12,11 @@ import app.lody.android.designsystem.LodyIconButton as IconButton
 import app.lody.android.designsystem.LodyTextButton as TextButton
 import app.lody.android.designsystem.LodyButton as Button
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -21,6 +26,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
@@ -43,7 +50,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -111,6 +121,63 @@ internal data class PreviewMenu(
     val onIosSimulator: () -> Unit = {},
     val onAndroidEmulator: () -> Unit = {},
 )
+
+/**
+ * The conversation More menu's session actions, as iOS `sessionMenuItems` and its neighbours:
+ * workspace changes, rename, Change owner, the Copy and Share submenus, archive and delete. A null
+ * callback hides its row, so the same header serves draft Tabs and read-only members.
+ */
+internal data class MoreActions(
+    val archived: Boolean = false,
+    val onWorkspaceChanges: (() -> Unit)? = null,
+    val onRename: (() -> Unit)? = null,
+    val owners: List<OwnerChoice> = emptyList(),
+    val onChangeOwner: ((String) -> Unit)? = null,
+    val copy: CopyMenu? = null,
+    val onShareConversation: (() -> Unit)? = null,
+    val onArchive: (() -> Unit)? = null,
+    val onDelete: (() -> Unit)? = null,
+)
+
+/** One workspace member in the Change owner submenu; [current] checks the conversation's owner. */
+internal data class OwnerChoice(val id: String, val name: String, val current: Boolean = false, val image: String? = null)
+
+/** The Copy submenu's links (iOS `copyMenu`); [onBaseBranch] is present only when the session's branch differs from its base, shown as the row's subtitle. */
+internal data class CopyMenu(
+    val onBaseBranch: (() -> Unit)? = null,
+    val baseBranch: String? = null,
+    val onPath: () -> Unit = {},
+    val onMarkdown: () -> Unit = {},
+    val onUrl: () -> Unit = {},
+    val onDeeplink: () -> Unit = {},
+)
+
+/** Statuses a delete may not interrupt, as iOS `SessionRows.deletionBlocked` / runtime `sessionDeletionBlocked`. */
+private val MoreDeletableStatuses = setOf("idle", "pending", "completed", "error")
+
+/** Which page of the More menu is showing; submenus open as a nested panel over their parent row. */
+private enum class MorePage { Main, Owner, Copy, Share, Status, Preview }
+
+/** The parent row's icon and title head its nested panel, as a `UIMenu` submenu keeps its parent's. */
+private val MorePage.menuIcon: ImageVector
+    get() = when (this) {
+        MorePage.Owner -> LodyIcons.UserCheck
+        MorePage.Copy -> LodyIcons.Docs
+        MorePage.Share -> LodyIcons.Share
+        MorePage.Status -> LodyIcons.StateIdle
+        MorePage.Preview -> LodyIcons.PlayRectangle
+        MorePage.Main -> LodyIcons.More
+    }
+
+private val MorePage.menuTitle: Int
+    get() = when (this) {
+        MorePage.Owner -> R.string.session_owner_change
+        MorePage.Copy -> R.string.session_copy_title
+        MorePage.Share -> R.string.session_share_title
+        MorePage.Status -> R.string.status_menu_title
+        MorePage.Preview -> R.string.preview_menu_title
+        MorePage.Main -> R.string.bar_more
+    }
 
 private data class BrowserEmptyDialogState(val stoppedLabel: String? = null)
 
@@ -2386,18 +2453,242 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                     }
                 }
             } else null
+            // The More menu's session actions (iOS `sessionMenuItems`): rename, Change owner, Copy,
+            // Share, archive and delete, plus the workspace-changes entry. Draft Tabs and read-only
+            // members get only the rows the conversation allows.
+            var renameOpen by remember(scope, id) { mutableStateOf(false) }
+            var renameDraft by remember(scope, id) { mutableStateOf("") }
+            var deleteOpen by remember(scope, id) { mutableStateOf(false) }
+            val resources = LocalContext.current.resources
+            val markdownCopyStrings = remember(resources) { object : MarkdownCopyStrings {
+                override val copied = resources.getString(R.string.session_copy_markdown_copied)
+                override fun overBudget(thousands: Int) = resources.getString(R.string.session_copy_markdown_over_budget, thousands)
+                override fun trimmed(joinedParts: String) = resources.getString(R.string.session_copy_markdown_trimmed, joinedParts)
+                override val toolCalls = resources.getString(R.string.session_copy_trim_tool_calls)
+                override val thinking = resources.getString(R.string.session_copy_trim_thinking)
+                override val terminal = resources.getString(R.string.session_copy_trim_terminal)
+                override fun toolResults(count: Int) = resources.getQuantityString(R.plurals.session_copy_trim_tool_results, count, count)
+            } }
+            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: java.util.Locale.ROOT
+            val listJoiner = remember(locale) { android.icu.text.ListFormatter.getInstance(locale) }
+            fun copyToClipboard(value: String) {
+                (appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(null, value))
+            }
+            val workspaceSlug = accountState.account?.workspaces?.firstOrNull { it.id == scope.workspaceId }?.slug
+            val canManageMore = !isDraftTab && !creationUnconfirmed && context.session != null && !context.readOnly
+            // The runtime deletes the conversation and its direct Tabs (not separately opened sessions)
+            // and refuses while any of them still runs; the catalog check keeps the dialog from failing late.
+            val deleteTargets = remember(context.relatedSessions, id) {
+                context.relatedSessions.filter { it.id == id || it.parentSessionId == id }
+            }
+            val deleteIds = remember(deleteTargets, id) { deleteTargets.map { it.id }.ifEmpty { listOf(id) } }
+            val deleteBlocked = deleteTargets.any { !it.archived && it.status !in MoreDeletableStatuses }
+            val owners = remember(members, session?.userId) {
+                members.values.sortedBy { it.name.lowercase() }.map {
+                    OwnerChoice(it.id, it.name.ifBlank { it.id }, it.id == session?.userId, it.image)
+                }
+            }
+            val reviewable = !isDraftTab && !creationUnconfirmed && context.session?.archived != true &&
+                context.session?.projectId?.let { it.indexOf(":local:") > 0 || it.startsWith("github:") } == true
+            val currentBranch = session?.branchName?.trim().orEmpty()
+            val copyBaseBranch = session?.baseBranch?.trim().orEmpty()
+                .takeIf { it.isNotEmpty() && currentBranch.isNotEmpty() && it != currentBranch }
+            val copyMenu = CopyMenu(
+                onBaseBranch = copyBaseBranch?.let { base ->
+                    {
+                        copyToClipboard(base)
+                        coroutines.launch { snackbar.showSnackbar(resources.getString(R.string.session_copy_base_branch_copied)) }
+                    }
+                },
+                baseBranch = copyBaseBranch,
+                onPath = {
+                    coroutines.launch {
+                        try {
+                            val path = repository.workspacePath(scope, id)?.trim().orEmpty()
+                            if (path.isEmpty()) snackbar.showSnackbar(resources.getString(R.string.session_copy_path_unavailable))
+                            else {
+                                copyToClipboard(path)
+                                snackbar.showSnackbar(resources.getString(R.string.session_copy_path_copied))
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            snackbar.showSnackbar(resources.getString(R.string.session_copy_path_failed))
+                        }
+                    }
+                },
+                onMarkdown = {
+                    coroutines.launch {
+                        try {
+                            val participants = members.mapValues { it.value.name }.toMutableMap()
+                            context.me?.let { participants[it.id] = it.name }
+                            when (val result = repository.conversationMarkdown(scope, id, participants, resources.getString(R.string.session_copy_markdown_incomplete))) {
+                                ConversationMarkdownResult.Empty -> snackbar.showSnackbar(resources.getString(R.string.session_copy_markdown_empty))
+                                is ConversationMarkdownResult.Ready -> {
+                                    // The runtime ships the whole transcript when the text alone is over
+                                    // budget; a clip that size can exceed the binder transaction limit.
+                                    if (clipboardTextTooLarge(result.markdown)) {
+                                        snackbar.showSnackbar(resources.getString(R.string.chat_diff_copy_too_large))
+                                    } else {
+                                        copyToClipboard(result.markdown)
+                                        snackbar.showSnackbar(describeMarkdown(result, markdownCopyStrings) { parts -> listJoiner.format(*parts.toTypedArray()) })
+                                    }
+                                }
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            snackbar.showSnackbar(resources.getString(R.string.session_copy_markdown_failed))
+                        }
+                    }
+                },
+                onUrl = {
+                    coroutines.launch {
+                        val link = SessionLinks.url(workspaceSlug, id)
+                        if (link == null) snackbar.showSnackbar(resources.getString(R.string.session_copy_link_failed))
+                        else {
+                            copyToClipboard(link)
+                            snackbar.showSnackbar(resources.getString(R.string.session_copy_url_copied))
+                        }
+                    }
+                },
+                onDeeplink = {
+                    coroutines.launch {
+                        val link = SessionLinks.deeplink(id, scope.workspaceId)
+                        if (link == null) snackbar.showSnackbar(resources.getString(R.string.session_copy_link_failed))
+                        else {
+                            copyToClipboard(link)
+                            snackbar.showSnackbar(resources.getString(R.string.session_copy_deeplink_copied))
+                        }
+                    }
+                },
+            )
+            val moreActions = MoreActions(
+                archived = context.session?.archived == true,
+                onWorkspaceChanges = if (reviewable) ({ workspaceChangesScope = DiffScope.Branch }) else null,
+                onRename = if (canManageMore && context.session?.archived != true) ({ renameDraft = context.title.take(200); renameOpen = true }) else null,
+                owners = owners,
+                onChangeOwner = if (canManageMore && context.session?.archived != true) ({ userId ->
+                    coroutines.launch {
+                        try {
+                            repository.setOwner(scope, id, userId)
+                            snackbar.showSnackbar(resources.getString(R.string.session_owner_changed, members[userId]?.name ?: userId))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            snackbar.showSnackbar(resources.getString(R.string.session_owner_failed))
+                        }
+                    }
+                }) else null,
+                copy = copyMenu.takeUnless { isDraftTab },
+                onShareConversation = if (isDraftTab) null else ({
+                    val link = SessionLinks.url(workspaceSlug, id)
+                    if (link == null) coroutines.launch { snackbar.showSnackbar(resources.getString(R.string.session_copy_link_failed)) }
+                    else {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link)
+                        appContext.startActivity(
+                            Intent.createChooser(send, resources.getString(R.string.session_share_conversation))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                }),
+                onArchive = if (canManageMore) ({
+                    coroutines.launch {
+                        val next = context.session?.archived != true
+                        try {
+                            repository.setArchived(scope, id, next)
+                            snackbar.showSnackbar(resources.getString(if (next) R.string.home_archived_done else R.string.home_unarchived))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            snackbar.showSnackbar(resources.getString(if (next) R.string.home_archive_failed else R.string.home_unarchive_failed))
+                        }
+                    }
+                }) else null,
+                onDelete = if (canManageMore) ({
+                    if (deleteBlocked) coroutines.launch { snackbar.showSnackbar(resources.getString(R.string.session_delete_busy)) }
+                    else deleteOpen = true
+                }) else null,
+            )
             // Drawn after the bottom dock so `ChatHeader` stays above `pageBottomFade()` on cramped viewports.
             ChatHeader(context.title, context.tabs, context.closedTabs, id, false, changingTab, onBack, onSelectTab, createTab, changeTab, context.machineName, machineOnline, loadMachine,
                 onBrowseFiles = if (!isDraftTab && ProjectFiles.browsable(context.session, creationUnconfirmed)) ({ browsingFiles = true }) else null,
                 previews = previewMenu.takeIf { !isDraftTab && context.session?.archived != true && context.session?.isTabClosed != true && !creationUnconfirmed && isPlaintextWorkspace },
                 status = statusMenu.takeUnless { isDraftTab },
-                onShareImage = if (!isDraftTab && context.session?.isTabClosed != true && !creationUnconfirmed && isPlaintextWorkspace && !selectingForShare) startShareImage else null,
+                onShareImage = if (!isDraftTab && context.session?.archived != true && context.session?.isTabClosed != true && !creationUnconfirmed && isPlaintextWorkspace && !selectingForShare) startShareImage else null,
                 shareBusy = shareLoading,
-                onAddToToday = triggerAddToToday)
+                onAddToToday = triggerAddToToday,
+                actions = moreActions)
             if (creationNotice != null) {
                 Text(creationNotice,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = top).padding(horizontal = TranscriptMargin),
                     style = LodyTheme.typography.footnote, color = colors.textSecondary)
+            }
+            if (renameOpen) {
+                AlertDialog(
+                    onDismissRequest = { renameOpen = false },
+                    title = { Text(stringResource(R.string.session_rename_title)) },
+                    text = {
+                        OutlinedTextField(
+                            value = renameDraft,
+                            onValueChange = { renameDraft = it.take(200) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val next = renameDraft.trim()
+                                if (next.isEmpty()) return@TextButton
+                                renameOpen = false
+                                coroutines.launch {
+                                    try {
+                                        repository.rename(scope, id, next)
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        snackbar.showSnackbar(resources.getString(R.string.session_rename_failed))
+                                    }
+                                }
+                            },
+                            enabled = renameDraft.isNotBlank(),
+                        ) { Text(stringResource(R.string.session_rename_title)) }
+                    },
+                    dismissButton = { TextButton(onClick = { renameOpen = false }) { Text(stringResource(android.R.string.cancel)) } },
+                )
+            }
+            if (deleteOpen) {
+                val message = if (deleteIds.size > 1) {
+                    val children = deleteIds.size - 1
+                    resources.getQuantityString(R.plurals.session_delete_with_tabs, children, context.title, children)
+                } else {
+                    resources.getString(R.string.session_delete_message, context.title)
+                }
+                AlertDialog(
+                    onDismissRequest = { deleteOpen = false },
+                    title = { Text(stringResource(R.string.session_delete_title)) },
+                    text = { Text(message) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            deleteOpen = false
+                            coroutines.launch {
+                                try {
+                                    repository.delete(scope, id, deleteIds)
+                                    // A deleted contained Tab leaves its parent conversation alive; go
+                                    // back to it as iOS's navigation stack does, not all the way Home.
+                                    val parent = SessionRelations.afterDelete(context.session, context.relatedSessions)
+                                    if (parent != null) onSelectTab(parent.id) else onBack()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    snackbar.showSnackbar(resources.getString(R.string.session_delete_failed))
+                                }
+                            }
+                        }) { Text(stringResource(R.string.session_delete_action), color = colors.dangerDefault) }
+                    },
+                    dismissButton = { TextButton(onClick = { deleteOpen = false }) { Text(stringResource(android.R.string.cancel)) } },
+                )
             }
         }
     }
@@ -2623,7 +2914,7 @@ private val BackButtonVisualInset = (LodySize.controlLg - LodySize.controlMd) / 
 
 /** Floating header: title over the tappable machine subtitle, with conditional Tabs and More. */
 @Composable
-internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, closedTabs: List<CatalogSession>, currentId: String, creating: Boolean, busy: String?, onBack: () -> Unit, onSelectTab: (String) -> Unit, onNewTab: () -> Unit, onChangeTab: (String, Boolean) -> Unit, machine: String = "", machineOnline: Boolean? = null, loadMachine: suspend () -> MachinePanelData = { MachinePanelData() }, onBrowseFiles: (() -> Unit)? = null, previews: PreviewMenu? = null, status: StatusMenu? = null, onShareImage: (() -> Unit)? = null, shareBusy: Boolean = false, onAddToToday: (() -> Unit)? = null) {
+internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, closedTabs: List<CatalogSession>, currentId: String, creating: Boolean, busy: String?, onBack: () -> Unit, onSelectTab: (String) -> Unit, onNewTab: () -> Unit, onChangeTab: (String, Boolean) -> Unit, machine: String = "", machineOnline: Boolean? = null, loadMachine: suspend () -> MachinePanelData = { MachinePanelData() }, onBrowseFiles: (() -> Unit)? = null, previews: PreviewMenu? = null, status: StatusMenu? = null, onShareImage: (() -> Unit)? = null, shareBusy: Boolean = false, onAddToToday: (() -> Unit)? = null, actions: MoreActions = MoreActions()) {
     var expanded by remember(currentId) { mutableStateOf(false) }
     var history by remember(currentId) { mutableStateOf(false) }
     var restoringId by remember(currentId) { mutableStateOf<String?>(null) }
@@ -2671,97 +2962,275 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                 }
             }
             var more by remember { mutableStateOf(false) }
-            var statusSubmenu by remember(currentId) { mutableStateOf(false) }
-            var previewSubmenu by remember(currentId) { mutableStateOf(false) }
+            var page by remember(currentId) { mutableStateOf(MorePage.Main) }
+            // The last submenu kept composed while it animates out after `page` returns to Main.
+            var submenuPage by remember(currentId) { mutableStateOf(MorePage.Main) }
+            // The nested panel starts level with the row that opened it, as a native UIMenu child
+            // does. Row offsets are layout positions inside the content, which excludes the panel's
+            // scroll; `openSubmenu` subtracts the scroll captured when the row is tapped.
+            val density = LocalDensity.current
+            val menuScroll = rememberScrollState()
+            LaunchedEffect(more) { if (more) menuScroll.scrollTo(0) }
+            val submenuOffsets = remember { mutableStateMapOf<MorePage, Int>() }
+            // The parent panel's placed top (screen pixels) and the top its provider chose; the
+            // difference is the inset the window manager added, which a nested popup's own window
+            // lacks. The nested panel uses both so it can stay level with its row and fit below it.
+            var parentMenuScreenTop by remember { mutableStateOf(0) }
+            var parentMenuProviderTop by remember { mutableStateOf(0) }
+            var submenuTopPx by remember(currentId) { mutableStateOf<Int?>(null) }
+            var submenuSlackPx by remember(currentId) { mutableStateOf(0) }
+            var submenuFallbackTop by remember(currentId) { mutableStateOf(0.dp) }
+            fun openSubmenu(target: MorePage) {
+                val row = submenuOffsets[target]
+                submenuFallbackTop = with(density) { ((row ?: 0) - menuScroll.value).toDp() }
+                if (row != null && parentMenuScreenTop > 0) {
+                    submenuTopPx = parentMenuScreenTop + row - menuScroll.value
+                    submenuSlackPx = (parentMenuScreenTop - parentMenuProviderTop).coerceAtLeast(0)
+                } else {
+                    submenuTopPx = null
+                    submenuSlackPx = 0
+                }
+                submenuPage = target
+                page = target
+            }
             Box {
-                IconButton(onClick = { statusSubmenu = false; previewSubmenu = false; more = !more }, modifier = Modifier.size(LodySize.controlLg)) {
+                IconButton(onClick = { page = MorePage.Main; more = !more }, modifier = Modifier.size(LodySize.controlLg)) {
                     Icon(LodyIcons.More, stringResource(R.string.bar_more), tint = colors.iconPrimary, modifier = Modifier.size(LodyIconSize.md))
                 }
-                DropdownMenu(expanded = more, onDismissRequest = { more = false; statusSubmenu = false; previewSubmenu = false }) {
-                    if (statusSubmenu && status != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.status_menu_title)) },
-                            leadingIcon = { Icon(LodyIcons.Back, stringResource(R.string.chat_back)) },
-                            onClick = { statusSubmenu = false },
-                        )
-                        HorizontalDivider(color = colors.borderSubtle)
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.status_later)) },
-                            leadingIcon = { Icon(LodyIcons.Clock, null) },
-                            onClick = { more = false; statusSubmenu = false; status.onLater() },
-                        )
-                        if (status.settle) DropdownMenuItem(
-                            text = { Text(stringResource(R.string.status_action_settle)) },
-                            leadingIcon = { Icon(LodyIcons.Check, null) },
-                            onClick = { more = false; statusSubmenu = false; status.onSettle() },
-                        )
-                        if (status.focus) DropdownMenuItem(
-                            text = { Text(stringResource(R.string.status_action_focus)) },
-                            leadingIcon = { Icon(LodyIcons.Undo, null) },
-                            onClick = { more = false; statusSubmenu = false; status.onFocus() },
-                        )
-                    } else if (previewSubmenu && previews != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.preview_menu_title)) },
-                            leadingIcon = { Icon(LodyIcons.Back, stringResource(R.string.chat_back)) },
-                            onClick = { previewSubmenu = false },
-                        )
-                        HorizontalDivider(color = colors.borderSubtle)
-                        DropdownMenuItem(
-                            text = {
-                                Column {
-                                    Text(stringResource(R.string.preview_browser))
-                                    previews.browserLabel?.let { label ->
-                                        Text(label, style = LodyTheme.typography.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            },
-                            enabled = !previews.browserBusy,
-                            leadingIcon = { Icon(LodyIcons.ExternalLink, null) },
-                            onClick = { more = false; previewSubmenu = false; previews.onBrowser() },
-                        )
-                        val iosColor = if (previews.iosDimmed) colors.textDisabled else colors.textPrimary
-                        val iosIconColor = if (previews.iosDimmed) colors.textDisabled else colors.iconPrimary
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.preview_ios), color = iosColor) },
-                            leadingIcon = { Icon(LodyIcons.Machine, null, tint = iosIconColor) },
-                            onClick = { more = false; previewSubmenu = false; previews.onIosSimulator() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.preview_android)) },
-                            leadingIcon = { Icon(LodyIcons.Desktop, null) },
-                            onClick = { more = false; previewSubmenu = false; previews.onAndroidEmulator() },
-                        )
-                    } else {
-                        if (onBrowseFiles != null) DropdownMenuItem(text = { Text(stringResource(R.string.files_title)) },
-                            leadingIcon = { Icon(LodyIcons.Folder, null) }, onClick = { more = false; onBrowseFiles() })
-                        if (previews != null) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.preview_menu_title)) },
-                                leadingIcon = { Icon(LodyIcons.Play, null) },
-                                trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
-                                onClick = { previewSubmenu = true },
-                            )
-                        }
-                        if (onShareImage != null) DropdownMenuItem(text = { Text(stringResource(R.string.share_image_action)) },
-                            enabled = !shareBusy,
-                            leadingIcon = { Icon(LodyIcons.Image, null) }, onClick = { more = false; onShareImage() })
-                        if (onAddToToday != null) DropdownMenuItem(text = { Text(stringResource(R.string.today_action_add_to_today)) },
-                            leadingIcon = { Icon(LodyIcons.CalendarPlus, null) }, onClick = { more = false; onAddToToday() })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_new_tab)) }, enabled = !creating && busy == null,
+                DropdownMenu(
+                    expanded = more,
+                    onDismissRequest = { more = false; page = MorePage.Main },
+                    modifier = Modifier.width(MenuWideWidth),
+                    scrollState = menuScroll,
+                    onPanelTop = { parentMenuScreenTop = it },
+                    onProviderTop = { parentMenuProviderTop = it },
+                ) {
+                    // iOS dims the parent menu while one of its submenus is presented.
+                    val parentAlpha by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (page == MorePage.Main) 1f else MenuParentDimAlpha,
+                        animationSpec = androidx.compose.animation.core.tween(LodyMotion.slowMillis),
+                        label = "more-parent-dim",
+                    )
+                    Column(Modifier.fillMaxWidth().alpha(parentAlpha)) {
+                    // iOS `moreMenuElements` order: workspace changes / files / (find) / new Tab /
+                    // closed Tabs / rename / owner / copy / remote preview / Today / share / status /
+                    // archive, with Delete alone in the last section as iOS's inline menu. A submenu
+                    // opens as a nested panel over the row that opened it, as a native `UIMenu` child does.
+                    if (actions.onWorkspaceChanges != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.workspace_changes_title)) },
+                        leadingIcon = { Icon(LodyIcons.WorkspaceChanges, null) },
+                        onClick = { more = false; actions.onWorkspaceChanges?.invoke() },
+                    )
+                    if (onBrowseFiles != null) DropdownMenuItem(text = { Text(stringResource(R.string.files_title)) },
+                        leadingIcon = { Icon(LodyIcons.Folder, null) }, onClick = { more = false; onBrowseFiles() })
+                    if (!creating && busy == null && !actions.archived) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_new_tab)) },
                             leadingIcon = { Icon(LodyIcons.Plus, null) }, onClick = { more = false; onNewTab() })
-                        if (closedTabs.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.chat_closed_tabs)) },
-                            onClick = { more = false; history = true; expanded = true })
-                        if (status != null) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.status_menu_title)) },
-                                leadingIcon = { Icon(LodyIcons.StateIdle, null) },
-                                trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
-                                onClick = { statusSubmenu = true },
-                            )
+                    }
+                    if (closedTabs.isNotEmpty()) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_closed_tabs)) },
+                        leadingIcon = { Icon(LodyIcons.History, null) },
+                        trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                        onClick = { more = false; history = true; expanded = true },
+                    )
+                    if (!actions.archived && actions.onRename != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.session_rename_title)) },
+                        leadingIcon = { Icon(LodyIcons.Edit, null) },
+                        onClick = { more = false; actions.onRename?.invoke() },
+                    )
+                    if (!actions.archived && actions.owners.size > 1 && actions.onChangeOwner != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.session_owner_change)) },
+                        leadingIcon = { Icon(LodyIcons.UserCheck, null) },
+                        trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                        modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Owner] = it.positionInParent().y.toInt() },
+                        onClick = { openSubmenu(MorePage.Owner) },
+                    )
+                    if (actions.copy != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.session_copy_title)) },
+                        leadingIcon = { Icon(LodyIcons.Docs, null) },
+                        trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                        modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Copy] = it.positionInParent().y.toInt() },
+                        onClick = { openSubmenu(MorePage.Copy) },
+                    )
+                    if (previews != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.preview_menu_title)) },
+                        leadingIcon = { Icon(LodyIcons.PlayRectangle, null) },
+                        trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                        modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Preview] = it.positionInParent().y.toInt() },
+                        onClick = { openSubmenu(MorePage.Preview) },
+                    )
+                    if (onAddToToday != null) DropdownMenuItem(text = { Text(stringResource(R.string.today_action_add_to_today)) },
+                        leadingIcon = { Icon(LodyIcons.CalendarPlus, null) }, onClick = { more = false; onAddToToday() })
+                    if (actions.onShareConversation != null || onShareImage != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.session_share_title)) },
+                        leadingIcon = { Icon(LodyIcons.Share, null) },
+                        trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                        modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Share] = it.positionInParent().y.toInt() },
+                        onClick = { openSubmenu(MorePage.Share) },
+                    )
+                    if (status != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.status_menu_title)) },
+                        leadingIcon = { Icon(LodyIcons.StateIdle, null) },
+                        trailingIcon = { Icon(LodyIcons.Forward, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                        modifier = Modifier.onGloballyPositioned { submenuOffsets[MorePage.Status] = it.positionInParent().y.toInt() },
+                        onClick = { openSubmenu(MorePage.Status) },
+                    )
+                    if (actions.onArchive != null) DropdownMenuItem(
+                        text = { Text(stringResource(if (actions.archived) R.string.home_unarchive else R.string.home_archive)) },
+                        leadingIcon = { Icon(if (actions.archived) LodyIcons.ArchiveRestore else LodyIcons.Archive, null) },
+                        onClick = { more = false; actions.onArchive?.invoke() },
+                    )
+                    if (actions.onDelete != null) {
+                        HorizontalDivider(color = colors.borderSubtle)
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.session_delete_action), color = colors.dangerDefault) },
+                            leadingIcon = { Icon(LodyIcons.Trash, null, tint = colors.dangerDefault) },
+                            onClick = { more = false; actions.onDelete?.invoke() },
+                        )
+                    }
+                    }
+                }
+                // The panel stays composed through its exit animation after the header collapses it.
+                val openPage = if (page != MorePage.Main) page else submenuPage
+                if (openPage != MorePage.Main) {
+                    // The nested panel starts level with the row that opened it; its own header row
+                    // collapses back to the parent menu, keeping the parent open behind it.
+                    DropdownMenu(
+                        expanded = more && page != MorePage.Main,
+                        onDismissRequest = { more = false; page = MorePage.Main },
+                        modifier = Modifier.width(MenuWideWidth + MenuSubmenuOverhang),
+                        offset = DpOffset(0.dp, if (submenuTopPx == null) submenuFallbackTop else 0.dp),
+                        panelTopPx = submenuTopPx,
+                        bottomSlackPx = submenuSlackPx,
+                        enterScale = MenuSubmenuEnterScale,
+                        scaleMillis = LodyMotion.slowMillis,
+                        alphaMillis = LodyMotion.slowMillis,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(openPage.menuTitle)) },
+                            leadingIcon = { Icon(openPage.menuIcon, null) },
+                            trailingIcon = { Icon(LodyIcons.ChevronDown, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                            onClick = { page = MorePage.Main },
+                        )
+                        HorizontalDivider(color = colors.borderSubtle)
+                        when (openPage) {
+                            MorePage.Status -> {
+                                if (status != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.status_later)) },
+                                        leadingIcon = { Icon(LodyIcons.Clock, null) },
+                                        onClick = { more = false; page = MorePage.Main; status.onLater() },
+                                    )
+                                    if (status.settle) DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.status_action_settle)) },
+                                        leadingIcon = { Icon(LodyIcons.Check, null) },
+                                        onClick = { more = false; page = MorePage.Main; status.onSettle() },
+                                    )
+                                    if (status.focus) DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.status_action_focus)) },
+                                        leadingIcon = { Icon(LodyIcons.Undo, null) },
+                                        onClick = { more = false; page = MorePage.Main; status.onFocus() },
+                                    )
+                                }
+                            }
+                            MorePage.Preview -> {
+                                if (previews != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(stringResource(R.string.preview_browser))
+                                                previews.browserLabel?.let { label ->
+                                                    Text(label, style = LodyTheme.typography.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
+                                        },
+                                        enabled = !previews.browserBusy,
+                                        leadingIcon = { Icon(LodyIcons.Compass, null) },
+                                        onClick = { more = false; page = MorePage.Main; previews.onBrowser() },
+                                    )
+                                    val iosColor = if (previews.iosDimmed) colors.textDisabled else colors.textPrimary
+                                    val iosIconColor = if (previews.iosDimmed) colors.textDisabled else colors.iconPrimary
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.preview_ios), color = iosColor) },
+                                        leadingIcon = { Icon(LodyIcons.Iphone, null, tint = iosIconColor) },
+                                        onClick = { more = false; page = MorePage.Main; previews.onIosSimulator() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.preview_android)) },
+                                        leadingIcon = { Icon(LodyIcons.AndroidPhone, null) },
+                                        onClick = { more = false; page = MorePage.Main; previews.onAndroidEmulator() },
+                                    )
+                                }
+                            }
+                            MorePage.Owner -> {
+                                actions.owners.forEach { owner ->
+                                    DropdownMenuItem(
+                                        text = { Text(owner.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                        leadingIcon = { app.lody.android.home.Avatar(owner.image, owner.name.ifBlank { "?" }, LodySize.avatarSm) },
+                                        trailingIcon = { if (owner.current) Icon(LodyIcons.Check, null, modifier = Modifier.size(LodyIconSize.sm)) },
+                                        enabled = !owner.current && actions.onChangeOwner != null,
+                                        onClick = { more = false; page = MorePage.Main; actions.onChangeOwner?.invoke(owner.id) },
+                                    )
+                                }
+                            }
+                            MorePage.Copy -> {
+                                val copy = actions.copy
+                                if (copy != null) {
+                                    copy.onBaseBranch?.let { onBaseBranch ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(stringResource(R.string.session_copy_base_branch))
+                                                    copy.baseBranch?.let { base ->
+                                                        Text(base, style = LodyTheme.typography.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    }
+                                                }
+                                            },
+                                            leadingIcon = { Icon(LodyIcons.Branch, null) },
+                                            onClick = { more = false; page = MorePage.Main; onBaseBranch() },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.session_copy_path)) },
+                                        leadingIcon = { Icon(LodyIcons.Folder, null) },
+                                        onClick = { more = false; page = MorePage.Main; copy.onPath() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.session_copy_markdown)) },
+                                        leadingIcon = { Icon(LodyIcons.FileText, null) },
+                                        onClick = { more = false; page = MorePage.Main; copy.onMarkdown() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.session_copy_url)) },
+                                        leadingIcon = { Icon(LodyIcons.Link, null) },
+                                        onClick = { more = false; page = MorePage.Main; copy.onUrl() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.session_copy_deeplink)) },
+                                        leadingIcon = { Icon(LodyIcons.Link, null) },
+                                        onClick = { more = false; page = MorePage.Main; copy.onDeeplink() },
+                                    )
+                                }
+                            }
+                            MorePage.Share -> {
+                                actions.onShareConversation?.let { share ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.session_share_conversation)) },
+                                        leadingIcon = { Icon(LodyIcons.Link, null) },
+                                        onClick = { more = false; page = MorePage.Main; share() },
+                                    )
+                                }
+                                if (onShareImage != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.share_image_action)) },
+                                        enabled = !shareBusy,
+                                        leadingIcon = { Icon(LodyIcons.Image, null) },
+                                        onClick = { more = false; page = MorePage.Main; onShareImage() },
+                                    )
+                                }
+                            }
+                            MorePage.Main -> {}
                         }
-                        DropdownMenuItem(text = { Text(stringResource(R.string.chat_close_current)) }, enabled = busy == null && tabs.any { it.id == currentId },
-                            onClick = { more = false; onChangeTab(currentId, true) })
                     }
                 }
             }
@@ -3480,7 +3949,7 @@ private fun ContextItem(
                             }
                         }
                     },
-                    leadingIcon = { Icon(LodyIcons.Diff, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md)) },
+                    leadingIcon = { Icon(LodyIcons.WorkspaceChanges, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md)) },
                     onClick = { open = false; onOpenWorkspaceChanges?.invoke(diffScope) },
                     enabled = onOpenWorkspaceChanges != null,
                 )
@@ -3673,7 +4142,7 @@ private fun GroupContextItem(
                     Modifier.fillMaxWidth().padding(horizontal = LodySpacing.lg, vertical = LodySpacing.sm),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
                 ) {
-                    Icon(LodyIcons.Diff, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md))
+                    Icon(LodyIcons.WorkspaceChanges, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md))
                     Text(stringResource(R.string.bar_group_all_changes), style = type.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
                     val style = type.body.copy(fontFeatureSettings = "tnum")
                     WorkspaceDiffSummary(bar.added, bar.removed, bar.files, style)
