@@ -204,6 +204,8 @@ fun rememberTranscriptListState(
  * - [TranscriptStreamDeferral] freezes offscreen streaming prose when the reader scrolls up.
  * - [HistoryPrependDetector] holds older-page prepends until scroll settles and restores the
  *   reader's exact [TranscriptScrollAnchor] offset.
+ * - A finished answer's blocks share one row and one selection surface, so its text selects
+ *   across paragraphs; a streaming reply keeps one row per block so only its tail re-renders.
  */
 @Composable
 fun ChatTranscript(
