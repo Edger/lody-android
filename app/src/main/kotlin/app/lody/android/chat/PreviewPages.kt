@@ -280,7 +280,7 @@ internal fun DevicePreviewChip(platform: DevicePlatform, preview: DevicePreviewS
         contentAlignment = Alignment.Center,
     ) {
         if (preview.connecting) CircularProgressIndicator(Modifier.size(LodyIconSize.sm), strokeWidth = 2.dp, color = colors.iconSecondary)
-        else Icon(if (platform == DevicePlatform.IOS) LodyIcons.Machine else LodyIcons.Desktop, null, tint = colors.accentFg, modifier = Modifier.size(LodyIconSize.sm))
+        else Icon(if (platform == DevicePlatform.IOS) LodyIcons.Iphone else LodyIcons.AndroidPhone, null, tint = colors.accentFg, modifier = Modifier.size(LodyIconSize.sm))
     }
 }
 

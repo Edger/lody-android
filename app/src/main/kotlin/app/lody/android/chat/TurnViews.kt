@@ -742,7 +742,7 @@ private fun FilesRow(files: List<app.lody.android.runtime.FileChange>, modifier:
     OutputRow(
         pluralStringResource(R.plurals.chat_files_count, files.size, files.size),
         modifier,
-        leading = { Icon(LodyIcons.Diff, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm)) },
+        leading = { Icon(LodyIcons.FileDiff, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm)) },
         trailing = {
             Text("+${files.sumOf { it.added }}", style = digits, color = colors.diffAddedText)
             Text("−${files.sumOf { it.removed }}", style = digits, color = colors.diffRemovedText)
@@ -1349,7 +1349,7 @@ private fun DiffPageHeader(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.chat_diff_copy_patch), style = type.body) },
-                    leadingIcon = { Icon(LodyIcons.Diff, contentDescription = null, modifier = Modifier.size(LodyIconSize.sm)) },
+                    leadingIcon = { Icon(LodyIcons.WorkspaceChanges, contentDescription = null, modifier = Modifier.size(LodyIconSize.sm)) },
                     enabled = canCopyPatch,
                     onClick = { onMenuOpenChange(false); onCopyPatch() },
                 )

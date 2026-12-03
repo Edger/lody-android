@@ -60,6 +60,30 @@ class ChatRepository(
         owner.use(scope) { it.execute(RuntimeCommand.ArchiveSession(id, archived)) }
     }
 
+    /** Renames a conversation; a write, never retried. */
+    suspend fun rename(scope: RuntimeScope, id: String, title: String) {
+        owner.use(scope) { it.execute(RuntimeCommand.RenameSession(id, title)) }
+    }
+
+    /** Changes the conversation owner; a write, never retried. */
+    suspend fun setOwner(scope: RuntimeScope, id: String, userId: String) {
+        owner.use(scope) { it.execute(RuntimeCommand.SetSessionOwner(id, userId)) }
+    }
+
+    /** Deletes a conversation and its contained Tabs; a write, never retried. */
+    suspend fun delete(scope: RuntimeScope, id: String, ids: List<String>): List<String> =
+        owner.use(scope) { (it.execute(RuntimeCommand.DeleteSession(id, ids)) as RuntimeResult.Deleted).ids }
+
+    /** The conversation's working directory on its computer; a read, safe to retry. */
+    suspend fun workspacePath(scope: RuntimeScope, id: String): String? =
+        owner.use(scope) { (it.execute(RuntimeCommand.SessionWorkspacePath(id)) as RuntimeResult.WorkspacePath).path }
+
+    /** The transcript as Markdown; a read, safe to retry. */
+    suspend fun conversationMarkdown(scope: RuntimeScope, id: String, participants: Map<String, String>, incompleteNotice: String): ConversationMarkdownResult =
+        owner.use(scope) {
+            (it.execute(RuntimeCommand.ConversationMarkdown(id, participants, incompleteNotice)) as RuntimeResult.ConversationMarkdown).value
+        }
+
     /** One Status view / pin-section change, planned and written by the runtime; never retried. */
     suspend fun statusView(scope: RuntimeScope, command: StatusViewCommand, list: StatusViewScope?): Int =
         owner.use(scope) { (it.execute(RuntimeCommand.StatusView(command, list)) as RuntimeResult.StatusViewWrites).writes }

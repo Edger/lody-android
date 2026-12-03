@@ -19,6 +19,7 @@ object CatalogJson {
     fun session(base: CatalogSession, json: JSONObject) = base.copy(
         isTabClosed = json.opt("isTabClosed") == true,
         branchName = json.optText("branchName"),
+        baseBranch = json.optText("baseBranch"),
         userId = json.optText("userId"),
         openedBySessionId = json.optText("openedBySessionId"),
         openedByRootSessionId = json.optText("openedByRootSessionId"),
@@ -137,6 +138,7 @@ object CatalogJson {
     fun putSession(json: JSONObject, session: CatalogSession): JSONObject = json.apply {
         put("isTabClosed", session.isTabClosed)
         session.branchName?.let { put("branchName", it) }
+        session.baseBranch?.let { put("baseBranch", it) }
         session.userId?.let { put("userId", it) }
         session.openedBySessionId?.let { put("openedBySessionId", it) }
         session.openedByRootSessionId?.let { put("openedByRootSessionId", it) }

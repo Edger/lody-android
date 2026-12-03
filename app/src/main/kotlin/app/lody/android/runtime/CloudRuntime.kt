@@ -44,6 +44,16 @@ sealed interface RuntimeCommand {
     data class UnlinkPullRequest(val id: String, val url: String) : RuntimeCommand
     /** Archives or unarchives a conversation (upstream `archiveSession`); a write, never replayed. */
     data class ArchiveSession(val id: String, val archived: Boolean) : RuntimeCommand
+    /** Renames a conversation (upstream `renameSession`, iOS `SessionWrite.rename`); a write, never replayed. */
+    data class RenameSession(val id: String, val title: String) : RuntimeCommand
+    /** Changes the conversation owner (upstream `setSessionOwner`, web Change owner); a write, never replayed. */
+    data class SetSessionOwner(val id: String, val userId: String) : RuntimeCommand
+    /** Deletes a conversation and its contained Tabs (upstream `deleteSession`); a write, never replayed. */
+    data class DeleteSession(val id: String, val ids: List<String>) : RuntimeCommand
+    /** The conversation's working directory on its computer (upstream `sessionWorkspacePath`). Read only. */
+    data class SessionWorkspacePath(val id: String) : RuntimeCommand
+    /** The transcript as Markdown (upstream `conversationMarkdown`). Read only. */
+    data class ConversationMarkdown(val sessionId: String, val participants: Map<String, String>, val incompleteNotice: String) : RuntimeCommand
     /**
      * One Status view or pin-section change (runtime `statusViewCommand`): the runtime plans it
      * against its replica with the shared planner and writes. [scope] is the list the gesture
@@ -215,6 +225,12 @@ sealed interface RuntimeResult {
     data class Directory(val value: DirectoryListing) : RuntimeResult
     data class File(val value: FileContent) : RuntimeResult
     data class ConversationShare(val value: ConversationShareData) : RuntimeResult
+    /** The session ids a `deleteSession` write removed. */
+    data class Deleted(val ids: List<String>) : RuntimeResult
+    /** A conversation's working directory; null when the runtime cannot resolve it. */
+    data class WorkspacePath(val path: String?) : RuntimeResult
+    /** The transcript's Markdown, or its omission summary. */
+    data class ConversationMarkdown(val value: ConversationMarkdownResult) : RuntimeResult
     data class TodayDates(val dates: List<String>) : RuntimeResult
     data class TodayPage(val value: app.lody.android.today.TodayPageModel) : RuntimeResult
     data class TodaySubtree(val value: app.lody.android.today.TodaySubtreeModel) : RuntimeResult
@@ -246,7 +262,7 @@ data class CatalogPullRequestLink(val url: String, val repository: String? = nul
 /** Required identity / state fields first; the rest are optional display fields (times in epoch ms). */
 data class CatalogSession(
     val id: String, val machineId: String, val projectId: String, val title: String, val status: String, val archived: Boolean, val pinned: Boolean, val createdAt: String,
-    val branchName: String? = null, val lastMessageAt: Long? = null, val lastReadAt: Long? = null, val awaitingUserSince: Long? = null,
+    val branchName: String? = null, val baseBranch: String? = null, val lastMessageAt: Long? = null, val lastReadAt: Long? = null, val awaitingUserSince: Long? = null,
     /** Status view metadata (display only; the runtime's layout decides tiers and order). */
     val orderKey: String? = null, val pinSectionId: String? = null, val snoozedUntil: Long? = null, val settledAt: Long? = null, val focusRestoredAt: Long? = null,
     val pullRequests: List<CatalogPullRequest> = emptyList(),
@@ -917,5 +933,23 @@ data class ConversationShareData(
     val agentType: String? = null,
     val agentName: String? = null,
 )
+
+/**
+ * The transcript as Markdown (upstream `conversationMarkdown`). An [Empty] transcript copies
+ * nothing; a [Ready] one carries the Markdown and every omission the runtime made, which the
+ * confirmation names (iOS `describeMarkdown`).
+ */
+sealed interface ConversationMarkdownResult {
+    data object Empty : ConversationMarkdownResult
+    data class Ready(
+        val markdown: String,
+        val estimatedTokens: Long = 0,
+        val overBudget: Boolean = false,
+        val toolCallsCollapsed: Boolean = false,
+        val thinkingTruncated: Boolean = false,
+        val terminalTrimmed: Boolean = false,
+        val toolResultsTruncated: Int = 0,
+    ) : ConversationMarkdownResult
+}
 
 

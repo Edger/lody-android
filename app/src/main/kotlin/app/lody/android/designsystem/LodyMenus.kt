@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +30,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -60,6 +63,21 @@ fun LodyDropdownMenu(
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = MenuDefaults.ShadowElevation,
     border: BorderStroke? = null,
+    /** Scale the glass panel grows from; nested menus use a subtler scale than a top-level menu. */
+    enterScale: Float = 0.8f,
+    /** The panel's scale and fade durations; a nested panel opens slower than a top-level menu. */
+    scaleMillis: Int = LodyMotion.baseMillis,
+    alphaMillis: Int = LodyMotion.fastMillis,
+    /** The panel content's scroll position; a nested panel reads it to stay level with its parent row. */
+    scrollState: ScrollState? = null,
+    /** A nested panel's top in screen pixels; when set it replaces [offset]'s vertical part. */
+    panelTopPx: Int? = null,
+    /** Room at the window's bottom a nested panel may use when its parent panel was inset. */
+    bottomSlackPx: Int = 0,
+    /** Reports the placed panel top in screen pixels, used to align a nested panel with its row. */
+    onPanelTop: ((Int) -> Unit)? = null,
+    /** Reports the top the position provider chose, before the window manager's inset shift. */
+    onProviderTop: ((Int) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!lodyGlassSupported) {
@@ -73,12 +91,32 @@ fun LodyDropdownMenu(
     val density = LocalDensity.current
     val room = MenuRoom
     var origin by remember { mutableStateOf(TransformOrigin(0.5f, 0f)) }
-    val position = remember(offset, density) { GlassMenuPosition(offset, room, density) { origin = it } }
+    val position = remember(offset, density, panelTopPx, bottomSlackPx) {
+        GlassMenuPosition(offset, room, density, panelTopPx, bottomSlackPx, onProviderTop) { origin = it }
+    }
     Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
         val transition = rememberTransition(visible, label = "lody-menu")
-        val scale by transition.animateFloat({ tween(LodyMotion.baseMillis, easing = LodyMotion.standard) }, label = "scale") { if (it) 1f else 0.8f }
-        val alpha by transition.animateFloat({ tween(LodyMotion.fastMillis) }, label = "alpha") { if (it) 1f else 0f }
-        Box(Modifier.pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } }.padding(room)) {
+        val scale by transition.animateFloat({ tween(scaleMillis, easing = LodyMotion.standard) }, label = "scale") { if (it) 1f else enterScale }
+        val alpha by transition.animateFloat({ tween(alphaMillis) }, label = "alpha") { if (it) 1f else 0f }
+        val panelScroll = scrollState ?: rememberScrollState()
+        val view = LocalView.current
+        val roomPx = with(density) { room.roundToPx() }
+        var reportedTop by remember { mutableStateOf(Int.MIN_VALUE) }
+        Box(
+            Modifier
+                .onGloballyPositioned {
+                    val callback = onPanelTop ?: return@onGloballyPositioned
+                    val location = IntArray(2)
+                    view.getLocationOnScreen(location)
+                    val top = location[1] + roomPx
+                    if (top != reportedTop) {
+                        reportedTop = top
+                        callback(top)
+                    }
+                }
+                .pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } }
+                .padding(room)
+        ) {
             // The caller's size first, as on Material's menu: an inner limit would centre a narrower panel in it.
             Column(
                 Modifier
@@ -92,11 +130,12 @@ fun LodyDropdownMenu(
                     .widthIn(min = MenuMinWidth)
                     .lodyFloatingSurface(shape)
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(panelScroll)
                     .padding(vertical = LodySpacing.sm)
                     .width(IntrinsicSize.Max),
-                content = content,
-            )
+            ) {
+                content()
+            }
         }
     }
 }
@@ -107,6 +146,18 @@ private val MenuMinWidth = 112.dp
 private val MenuGap = 8.dp
 private val MenuMargin = 8.dp
 
+/** The measured width of the conversation More menu, sized as iOS `UIMenu` sizes it by its widest row. */
+internal val MenuWideWidth = 240.dp
+
+/** A nested panel is this much wider than its parent and right-aligned, so it overhangs the start edge as iOS does. */
+internal val MenuSubmenuOverhang = 8.dp
+
+/** How far the parent menu dims while one of its submenus is presented, as a native `UIMenu` does. */
+internal const val MenuParentDimAlpha = 0.45f
+
+/** A nested panel grows in from a slightly smaller scale, softer than the top-level menu's 0.8. */
+internal const val MenuSubmenuEnterScale = 0.92f
+
 /**
  * Below the anchor at its start edge, [MenuGap] clear of it, moved to its end edge or above it when
  * the panel would leave the window; the popup's [room] round the panel is not counted.
@@ -115,6 +166,9 @@ private class GlassMenuPosition(
     private val offset: DpOffset,
     private val room: Dp,
     private val density: Density,
+    private val panelTopPx: Int?,
+    private val bottomSlackPx: Int,
+    private val onProviderTop: ((Int) -> Unit)?,
     private val onOrigin: (TransformOrigin) -> Unit,
 ) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
@@ -132,8 +186,17 @@ private class GlassMenuPosition(
                 ?: start.coerceIn(margin, (windowSize.width - margin - width).coerceAtLeast(margin))
             val below = anchorBounds.bottom + dy
             val above = anchorBounds.top - dy - height
-            val down = below + height <= windowSize.height - margin || above < margin
-            val y = if (down) below.coerceAtMost((windowSize.height - margin - height).coerceAtLeast(margin)) else above
+            val down = panelTopPx != null || below + height <= windowSize.height - margin || above < margin
+            // A panel taller than the room below the anchor stays below it but moves up to the window's edge.
+            // A nested panel sits at its parent row; [bottomSlackPx] returns room an inset parent window used.
+            val y = if (panelTopPx != null) {
+                panelTopPx.coerceIn(margin, (windowSize.height - margin - height + bottomSlackPx).coerceAtLeast(margin))
+            } else if (down) {
+                below.coerceAtMost((windowSize.height - margin - height).coerceAtLeast(margin))
+            } else {
+                above
+            }
+            onProviderTop?.invoke(y)
             val pivotX = ((anchorBounds.center.x - x).toFloat() / width.coerceAtLeast(1)).coerceIn(0f, 1f)
             onOrigin(TransformOrigin(pivotX, if (down) 0f else 1f))
             return IntOffset(x - pad, y - pad)
