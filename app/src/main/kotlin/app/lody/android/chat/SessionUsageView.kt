@@ -1,6 +1,7 @@
 package app.lody.android.chat
 
 import app.lody.android.designsystem.LodyDropdownMenu as DropdownMenu
+import android.icu.text.CompactDecimalFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -29,6 +31,7 @@ import app.lody.android.runtime.SessionUsage
 import java.text.DateFormat
 import java.text.NumberFormat
 import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -36,6 +39,7 @@ internal fun SessionUsageButton(usage: SessionUsage?) {
     if (usage == null || !usage.visible) return
     var open by remember { mutableStateOf(false) }
     val colors = LodyTheme.colors
+    val locale = LocalConfiguration.current.locales[0]
     val percent = (usage.triggerPercent ?: 0.0).takeIf { it.isFinite() } ?: 0.0
     val label = if (usage.compacting) stringResource(R.string.usage_compacting)
         else stringResource(R.string.usage_open, percent.roundToInt())
@@ -74,8 +78,10 @@ internal fun SessionUsageButton(usage: SessionUsage?) {
                 if (usage.compacting) Text(stringResource(R.string.usage_compacting), style = LodyTheme.typography.caption)
                 else usage.context?.let { context ->
                     UsageMeter(stringResource(R.string.usage_context), context.percent)
-                    val numbers = NumberFormat.getNumberInstance()
-                    Text(stringResource(R.string.usage_tokens, numbers.format(context.used), numbers.format(context.size)), style = LodyTheme.typography.caption)
+                    Text(
+                        stringResource(R.string.usage_tokens, formatUsageTokens(context.used, locale), formatUsageTokens(context.size, locale)),
+                        style = LodyTheme.typography.caption,
+                    )
                 }
                 usage.quota?.let { quota ->
                     if (usage.context != null || usage.compacting) HorizontalDivider()
@@ -85,6 +91,11 @@ internal fun SessionUsageButton(usage: SessionUsage?) {
         }
     }
 }
+
+/** The usage panel's token detail, compacted as iOS's `.number.notation(.compactName)`. */
+internal fun formatUsageTokens(tokens: Double, locale: Locale): String =
+    CompactDecimalFormat.getInstance(locale, CompactDecimalFormat.CompactStyle.SHORT)
+        .format(tokens.coerceAtLeast(0.0))
 
 /** iOS's ChatUsageRing: one continuous track with the round-capped arc drawn over it, so the ring has no break at the arc's ends. */
 @Composable

@@ -620,7 +620,7 @@
     <string name="usage_open">Ouvrir les détails d’utilisation, %1$d %% utilisé</string>
     <string name="usage_percent">%1$d %%</string>
     <string name="usage_context">Contexte</string>
-    <string name="usage_tokens">%1$s / %2$s tokens</string>
+    <string name="usage_tokens">%1$s / %2$s</string>
     <string name="usage_model">Utilisation du modèle</string>
     <string name="usage_unavailable">Le fournisseur n’a pas communiqué l’utilisation pour ce forfait</string>
     <string name="usage_weekly">Hebdomadaire</string>

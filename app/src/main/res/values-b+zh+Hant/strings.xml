@@ -574,7 +574,7 @@
     <string name="usage_open">開啟用量詳情，已使用 %1$d%%</string>
     <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">上下文</string>
-    <string name="usage_tokens">%1$s / %2$s tokens</string>
+    <string name="usage_tokens">%1$s / %2$s</string>
     <string name="usage_model">模型用量</string>
     <string name="usage_unavailable">供應商未回報此方案的用量</string>
     <string name="usage_weekly">每週</string>
