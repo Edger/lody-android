@@ -205,6 +205,9 @@
     <string name="chat_composer_quota_closed">메시지 한도 도달</string>
     <string name="create_search_branches">브랜치 검색</string>
     <string name="create_more_branches">브랜치 더 보기…</string>
+    <string name="create_branch_local">로컬</string>
+    <string name="create_branch_remote">원격</string>
+    <string name="create_no_branches">사용 가능한 브랜치가 없습니다</string>
     <string name="create_mode_auto">자동</string>
     <string name="chat_working">작업 중…</string>
     <string name="chat_finished_working">실행 세부 정보</string>

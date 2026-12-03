@@ -118,4 +118,20 @@ class CreateSessionModelTest {
         assertEquals(github, CreateSessionModel.withInitialAvailability(github, options.copy(agents = emptyList())))
         assertEquals(github, CreateSessionModel.withInitialAvailability(github, options, explicitlySelected = true))
     }
+    @Test fun localProjectIdsComeFromTheCatalogIdAndSelectorsBecomeLabels() {
+        assertEquals("p", CreateSessionModel.localProjectId("m1:local:p"))
+        assertEquals("folder:with:colons", CreateSessionModel.localProjectId("m1:local:folder:with:colons"))
+        assertEquals(null, CreateSessionModel.localProjectId("github:lody/web"))
+        assertEquals(null, CreateSessionModel.localProjectId("group:g"))
+        assertEquals(null, CreateSessionModel.localProjectId("m1:unassigned"))
+        assertEquals(null, CreateSessionModel.localProjectId(null))
+        assertEquals("feature/x (本地)", CreateSessionModel.branchLabel("lody:branch:local:feature%2Fx", "本地", "远程"))
+        assertEquals("origin/fix+a (remote)", CreateSessionModel.branchLabel("lody:branch:remote:origin:fix%2Ba", "local", "remote"))
+        assertEquals("main", CreateSessionModel.branchLabel("main", "本地", "远程"))
+    }
+    @Test fun localBranchListingIsSkippedOnlyWhenAKnownDaemonLacksIt() {
+        assertTrue(CreateSessionModel.supportsLocalBranchListing(null))
+        assertTrue(CreateSessionModel.supportsLocalBranchListing(mapOf("messageQuotes" to 1, "localProjectBranchListing" to 1)))
+        assertFalse(CreateSessionModel.supportsLocalBranchListing(mapOf("messageQuotes" to 1)))
+    }
 }

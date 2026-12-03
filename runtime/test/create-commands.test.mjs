@@ -78,15 +78,37 @@ test('the local project reference carries an explicit worktree choice',async()=>
   plugins:[{name:'stream-fixture',setup(b){b.onResolve({filter:/^@loro-dev\/streams-client$/},()=>({path:'mock',namespace:'fixture'}));b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:`export * from ${JSON.stringify(import.meta.resolve('@loro-dev/streams-client').replace(/^file:\/\//,''))}; export class StreamsClient { async create(){return {ok:true,result:{}}} }`,resolveDir:'/'}));}}]});
  const {createSession}=await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
  const flock=new Flock('android-create-fixture');const replica={flock,client:{append:async()=>({ok:true,result:{}})}};
+ const branch='lody:branch:local:bootstrap';
  for(const worktree of [false,true]) {
   const sessionId=crypto.randomUUID();
-  const result=await createSession({workspaceId:'w',sessionId,machineId:'m',agentConfigId:'a',userId:'u',title:'hello',projectId:'m:local:p',useWorktree:worktree},{agents:[{id:'a',machineId:'m',cliType:'builtin',agentType:'codex'}],project:{id:'m:local:p'}},replica,async()=>({token:'synthetic',gatewayBaseUrl:'https://example.invalid'}));
-  assert.equal(result.state,'created');assert.equal(flock.get(['m',`session-${sessionId}`]).project.useWorktree===true,worktree);
+  const result=await createSession({workspaceId:'w',sessionId,machineId:'m',agentConfigId:'a',userId:'u',title:'hello',projectId:'m:local:p',useWorktree:worktree,branch},{agents:[{id:'a',machineId:'m',cliType:'builtin',agentType:'codex'}],project:{id:'m:local:p'}},replica,async()=>({token:'synthetic',gatewayBaseUrl:'https://example.invalid'}));
+  assert.equal(result.state,'created');
+  const project=flock.get(['m',`session-${sessionId}`]).project;
+  assert.equal(project.useWorktree===true,worktree);
+  // Web sends the chosen local selector as project.branch; a shared checkout keeps its own.
+  assert.equal(project.branch,worktree?branch:undefined);
  }
 });
 test('models from another provider of the same type cannot be used',async()=>{
  const runtime={creationOptions:()=>({agents:[{id:'a',machineId:'m',cliType:'builtin',agentType:'codex'}],capabilities:[{machineId:'m',agentConfigId:'other',cliType:'builtin',agentType:'codex',models:[{id:'other-model'}]}]})};
  const c=createCommands(runtime,()=>{},()=>({workspaceId:'w',userId:'u'}));assert.equal((await c.createSession({...input,modelId:'other-model'})).state,'rejected');
+});
+test('the local branch page comes from the injected machine channel',async()=>{
+ const calls=[],grants=[];
+ const reply={result:{success:true,result:{git:true,branches:['lody:branch:local:main'],pinnedBranches:['lody:branch:local:main'],currentBranch:'lody:branch:local:main',defaultBranch:'lody:branch:local:main',truncated:false,totalCount:1}}};
+ const rpc=async (...args)=>{calls.push(args);grants.push(await args[4]());return reply;};
+ const c=createCommands({requestGrant:async()=>'grant'},async()=>{},()=>({workspaceId:'w',userId:'u'}),rpc);
+ const signal=AbortSignal.timeout(1000);
+ const page=await c.localProjectBranches('m','p',undefined,signal);
+ assert.equal(page.git,true);assert.deepEqual(page.names,['lody:branch:local:main']);assert.equal(page.defaultBranch,'lody:branch:local:main');
+ assert.deepEqual(grants,['grant']);
+ assert.equal(typeof calls[0][4],'function');
+ assert.ok(calls[0][5] instanceof AbortSignal);
+ assert.deepEqual(calls[0].slice(0,4),['w','m','local-project/list-branches',{localProjectId:'p',requestedByUserId:'u',limit:50}]);
+ await c.localProjectBranches('m','p','cursor-2',signal);
+ assert.deepEqual(calls[1][3],{localProjectId:'p',requestedByUserId:'u',limit:50,cursor:'cursor-2'});
+ const missing=createCommands({},async()=>{},()=>({workspaceId:'w',userId:'u'}));
+ await assert.rejects(missing.localProjectBranches('m','p'),/branches_unavailable/);
 });
 test('runtime projection preserves capabilities for providers of one agent type',async()=>{
  const {readFile}=await import('node:fs/promises'),{transform}=await import('esbuild'),vm=await import('node:vm');
