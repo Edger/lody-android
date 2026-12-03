@@ -314,6 +314,46 @@ class CatalogRepositoryTest {
   repo.disconnect()
  }
 
+ @Test fun coldStartUsesCachedGrantAndEndpointChangeClearsCacheAndFetchesFresh()=runTest {
+  val store=Store(AccountContext(user,"w"),mutableMapOf(key to SavedCatalog(snapshot,123)))
+  val encryptedGrant=object:CredentialStore {
+   var saved:Credential?=null
+   override suspend fun read()=saved
+   override suspend fun write(credential:Credential){saved=credential}
+   override suspend fun clear(){saved=null}
+  }
+  val nowNs=1_000_000_000L
+  val grantCache=StreamsGrantCache(encryptedGrant,site="https://backend.lody.ai",nowMillis={1_000_000L},nowNanos={nowNs})
+  // Pre-seed encrypted grant cache as if a previous app launch saved a valid grant.
+  grantCache.save(key,"fixture",ShortLivedGrant("cached-tok","https://old-gateway.example.org",600,receivedAtNanos=nowNs))
+
+  var grantRequests=0
+  val account=account(backgroundScope,store){
+   grantRequests++
+   ShortLivedGrant("fresh-tok-$grantRequests","https://new-gateway.example.org",600,receivedAtNanos=nowNs)
+  }.also{it.grantCache=grantCache}
+
+  val preparedGrants=mutableListOf<ShortLivedGrant>()
+  val runtimes=mutableListOf<Runtime>()
+  val owner=RuntimeOwner({Runtime(it).also(runtimes::add)},StandardTestDispatcher(testScheduler))
+  val repo=CatalogRepository(account,owner,backgroundScope,store){_,g->preparedGrants.add(g)}
+
+  // Cold start activates runtime immediately using the cached grant with zero /api/loro-streams/token RTT.
+  account.restore().join();runCurrent()
+  assertEquals(0,grantRequests)
+  assertEquals(1,runtimes.size)
+  assertEquals("cached-tok",preparedGrants.single().token)
+  assertEquals("https://old-gateway.example.org",preparedGrants.single().gatewayBaseUrl)
+
+  // When runtime reports grant_endpoint_changed, CatalogRepository clears the cached grant and fetches fresh.
+  runtimes.last().source.emit(RuntimeEvent.SyncFailed("grant_endpoint_changed"));runCurrent()
+  assertEquals(1,grantRequests)
+  assertEquals(2,runtimes.size)
+  assertEquals("fresh-tok-1",preparedGrants.last().token)
+  assertEquals("https://new-gateway.example.org",preparedGrants.last().gatewayBaseUrl)
+  repo.disconnect()
+ }
+
  private suspend fun MutableSharedFlow<RuntimeEmission>.emit(event: RuntimeEvent) { emit(RuntimeEmission(1, event)) }
 
 }

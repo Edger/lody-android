@@ -487,7 +487,7 @@ test('caught-up catalog updates arrive over the gated WebSocket without long-pol
  sockets[0].push({type:'data',alias:sockets[0].alias,nextOffset:2n,upToDate:true,streamClosed:false,checkpoint:true,messages:[update]});
  for(let i=0;i<200 && events.filter(e=>e.type==='published').at(-1)?.title!=='After';i++)await turn();
  assert.equal(events.filter(e=>e.type==='published').at(-1).title,'After');
- assert.deepEqual(requests.map(url=>url.pathname),['/ds/ws'],'only the credential-free probe used HTTP');
+ assert.deepEqual(requests.map(url=>url.pathname),[],'WS connects directly without a redundant /ds/ws HTTP probe');
  assert.equal(events.some(e=>e.stage==='sync_error:network_or_auth'),false);
 });
 

@@ -2,6 +2,8 @@ package app.lody.android.auth
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import app.lody.android.runtime.*
 
 data class AuthState(val account: Account? = null, val notice: String? = null, val busy: Boolean = false, val failure: String? = null, val verified: Boolean = false, val browserPending: Boolean = false)
@@ -14,7 +16,9 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
     private var epoch = 0L
     private var modeRefresh: Job? = null
     private var credential: Credential? = null
+    private val grantCacheMutex = Mutex()
     internal var browserStore: BrowserAuthStore? = null
+    internal var grantCache: StreamsGrantCache? = null
     internal var onClearLocal: suspend () -> Unit = {}
     internal var now: () -> Long = System::currentTimeMillis
     fun browser(provider: BrowserProvider, open: (String) -> Unit): Job = operation {
@@ -121,7 +125,7 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
         currentCoroutineContext().ensureActive()
         var persisted = false
         try {
-            withContext(NonCancellable) { store.write(token); persisted = true; cache { context?.saveAccount(account) } }
+            withContext(NonCancellable) { clearCachedGrant(); store.write(token); persisted = true; cache { context?.saveAccount(account) } }
             currentCoroutineContext().ensureActive()
             credential = token
             mutable.value = AuthState(account = account, verified = true)
@@ -133,9 +137,10 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
     fun cancel(): Job = operation { beforeAccountChange(); credential = null; clearLocal(); mutable.value = AuthState() }
     fun restore(): Job = operation {
         beforeAccountChange(); credential = null
-        val saved = try { store.read() } catch (cancelled: CancellationException) { throw cancelled } catch (error: Exception) { context?.clear(); throw error }
+        val saved = try { store.read() } catch (cancelled: CancellationException) { throw cancelled } catch (error: Exception) { context?.clear(); clearCachedGrant(); throw error }
         if (saved == null) {
             context?.clear()
+            clearCachedGrant()
             val flow = browserStore?.read()
             if (flow != null && flow.valid(now())) mutable.value = AuthState(browserPending = true)
             else browserStore?.clear()
@@ -163,12 +168,26 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
         if (old != null) try { api.signOut(old) } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { mutable.value = AuthState(failure = "local_logout_complete_server_unavailable") }
     }
-    suspend fun grant(scope: RuntimeScope): ShortLivedGrant {
+    suspend fun grant(scope: RuntimeScope, allowCached: Boolean = false): ShortLivedGrant {
         val identity = epoch
         val account = state.value.account
         val token = credential
         if (!state.value.verified || account?.id != scope.accountId || account.workspaces.none { it.id == scope.workspaceId } || token == null) throw AuthFailure("account_changed")
         requirePlaintext(scope)
+        if (allowCached) {
+            val cached = grantCacheMutex.withLock { cache { grantCache?.read(scope, token.token) } }
+            currentCoroutineContext().ensureActive()
+            if (epoch != identity || credential !== token) throw AuthFailure("account_changed")
+            requirePlaintext(scope)
+            if (cached != null) {
+                ConnectionTrace.mark("grant_cache_hit")
+                return cached
+            }
+        } else {
+            clearCachedGrant()
+            currentCoroutineContext().ensureActive()
+            if (epoch != identity || credential !== token) throw AuthFailure("account_changed")
+        }
         val result = try { api.grant(token, scope.workspaceId) }
         catch (error: AuthFailure) {
             if (error.code == "auth_expired" && epoch == identity && credential === token) {
@@ -183,8 +202,26 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
         }
         currentCoroutineContext().ensureActive()
         if (epoch != identity || credential !== token) throw AuthFailure("account_changed")
+        val currentAccount = state.value.account
+        if (!state.value.verified || currentAccount?.id != scope.accountId || currentAccount.workspaces.none { it.id == scope.workspaceId }) {
+            throw AuthFailure("account_changed")
+        }
         requirePlaintext(scope)
+        grantCacheMutex.withLock {
+            val activeAccount = state.value.account
+            if (epoch == identity && credential === token && state.value.verified &&
+                activeAccount?.id == scope.accountId &&
+                activeAccount.workspaces.any { it.id == scope.workspaceId }
+            ) {
+                cache { grantCache?.save(scope, token.token, result) }
+            }
+        }
         return result
+    }
+    suspend fun clearCachedGrant() {
+        grantCacheMutex.withLock {
+            cache { grantCache?.clear() }
+        }
     }
     suspend fun members(scope: RuntimeScope): List<WorkspaceMember> = withVerifiedAccount(scope) { api.members(it, scope.workspaceId) }
     internal suspend fun <T> withVerifiedIdentity(userId: String, block: suspend (Credential) -> T): T {
@@ -217,6 +254,7 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
         val updated = current.copy(workspaces = current.workspaces.filter { it.id != scope.workspaceId })
         before(updated.workspaces.firstOrNull())
         mutable.value = mutable.value.copy(account = updated)
+        clearCachedGrant()
         cache { context?.saveAccount(updated) }
     }
     fun requirePlaintext(scope: RuntimeScope) {
@@ -230,8 +268,10 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
     }
     private suspend fun clearLocal() {
         try { browserStore?.clear() } finally {
-            try { store.clear() } finally {
-                try { context?.clear() } finally { cache { onClearLocal() } }
+            try { clearCachedGrant() } finally {
+                try { store.clear() } finally {
+                    try { context?.clear() } finally { cache { onClearLocal() } }
+                }
             }
         }
     }

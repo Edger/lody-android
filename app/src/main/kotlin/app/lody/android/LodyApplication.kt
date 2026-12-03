@@ -76,7 +76,7 @@ open class LodyApplication : Application() {
         if (ready != null) {
             prepared = null
             return ReadOnlyCloudRuntime(this, scope, ready.second, GrantProvider { key ->
-                try { account.grant(key) }
+                try { account.grant(key, allowCached = false) }
                 catch (error: AuthFailure) { throw app.lody.android.runtime.RuntimeException(RuntimeFault(error.code, if (error.code == "network_unavailable") RuntimeErrorCategory.NETWORK else RuntimeErrorCategory.AUTH)) }
             }, app.lody.android.runtime.MachineTokenProvider { key, operation, intent ->
                 account.withVerifiedAccount(key) { credential -> machineRequestTokens.mint(credential, key, operation, intent) }
@@ -152,6 +152,7 @@ open class LodyApplication : Application() {
         }
         app.lody.android.chat.ChatShareImageExporter.pruneStaleCache(this)
         account.browserStore = BrowserAuthStore(KeystoreCredentialStore(this, "browser-auth"))
+        account.grantCache = StreamsGrantCache(KeystoreCredentialStore(this, "streams-grant"))
         members = WorkspaceMembers(cache, account::members)
         projectAdding = app.lody.android.home.LiveProjectAdding(runtimeOwner, account, app.lody.android.chat.GitHubHttpClient())
         schedules = app.lody.android.schedules.RuntimeScheduleService(runtimeOwner, scheduleCache)

@@ -110,9 +110,21 @@ export function registerLifecycle(ctx: RuntimeContext) {
   let scopeStartVersion = 0;
   channel.handle(
     'start',
-    async ({ workspaceId, userId, active, knownRepos, workspaceReadOnly }) => {
+    async ({
+      workspaceId,
+      userId,
+      active,
+      knownRepos,
+      workspaceReadOnly,
+      nativeRepoStorage,
+    }) => {
       const version = ++scopeStartVersion;
-      if (workspaceId !== state.workspace || userId !== state.userId) {
+      const nextNativeRepoStorage = nativeRepoStorage === true;
+      if (
+        workspaceId !== state.workspace ||
+        userId !== state.userId ||
+        nextNativeRepoStorage !== state.nativeRepoStorage
+      ) {
         forgetSettings();
         forgetShortcuts();
         await suspendAllMobileRoostReplicas();
@@ -130,6 +142,7 @@ export function registerLifecycle(ctx: RuntimeContext) {
       }
       state.workspace = workspaceId;
       state.userId = userId;
+      state.nativeRepoStorage = nextNativeRepoStorage;
       if (scopeChanged && streamsWebSocketEnabled)
         setWorkspaceSocketGrant(
           workspaceId,

@@ -43,7 +43,7 @@ class CatalogRepository(private val account: AccountController, private val owne
    }
   }
  }
- fun select(workspace: Workspace): Job {
+ fun select(workspace: Workspace, allowCachedGrant: Boolean = true): Job {
   val previous = selection
   previous?.cancel()
   val identity = ++epoch
@@ -71,10 +71,11 @@ class CatalogRepository(private val account: AccountController, private val owne
     return@launch
    }
    try {
-    val grant = account.grant(scope)
+    if (!allowCachedGrant) account.clearCachedGrant()
+    val grant = account.grant(scope, allowCached = allowCachedGrant)
     ensureActive()
     if (identity != epoch) return@launch
-    app.lody.android.cloud.StreamAccess(scope.workspaceId, grant.gatewayBaseUrl)
+    app.lody.android.cloud.StreamAccess(scope.workspaceId, grant.gatewayBaseUrl, grant.shardHostSuffix)
     prepare(scope, grant)
     observe(scope, identity)
     owner.activate(scope)
@@ -138,7 +139,7 @@ class CatalogRepository(private val account: AccountController, private val owne
        if (!unchanged || mutable.value.cacheFailure) writes.trySend(saved)
       }
       is RuntimeEvent.SyncFailed -> {
-       if (event.reason == "grant_endpoint_changed") mutable.value.workspace?.let { select(it) }
+       if (event.reason == "grant_endpoint_changed") mutable.value.workspace?.let { select(it, allowCachedGrant = false) }
        else {
         syncPhase = ConnectionPhase.UNAVAILABLE
         mutable.value = mutable.value.copy(phase = projectedPhase(owner.state.value.status.phase),

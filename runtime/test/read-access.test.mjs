@@ -365,7 +365,7 @@ test('machine presence joins through the gated socket read-only and releases it 
  assert.deepEqual(published.at(-1),{state:'live',onlineMachineIds:['m1']});
  assert.equal(natives[0].closed,false,'the gate permitted every presence frame');
  assert.deepEqual(sent.filter(frame=>frame.type.startsWith('eph')).map(frame=>[frame.type,frame.stream,frame.channel]),[['eph_join','lody/workspace:meta','presence']]);
- assert.deepEqual(requests.map(url=>url.pathname),['/ds/ws']);
+ assert.deepEqual(requests.map(url=>url.pathname),[]);
  stop();
  for(let i=0;i<2000 && !natives[0].closed;i++)await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(natives[0].closed,true);

@@ -728,7 +728,7 @@ class ShortLivedGrant(
     private val receivedAtNanos: Long = System.nanoTime(),
     val shardHostSuffix: String? = null,
 ) {
-    init { require(token.isNotBlank()); require(expiresIn in 1..3600) }
+    init { require(token.isNotBlank()); require(expiresIn in 1..86_400) }
     fun remainingSeconds(nowNanos: Long = System.nanoTime()): Int =
         (expiresIn - ((nowNanos - receivedAtNanos).coerceAtLeast(0) / 1_000_000_000L)).coerceAtLeast(0).toInt()
     override fun toString() = "ShortLivedGrant(token=<redacted>, expiresIn=$expiresIn)"

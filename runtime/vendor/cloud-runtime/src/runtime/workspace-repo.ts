@@ -16,6 +16,7 @@ import { decompress } from 'fzstd';
 import {
   LoroRepo,
   type RepoRoomSubscription,
+  type StorageAdapter,
   type TransportSyncResult,
 } from 'loro-repo';
 import { IndexedDBStorageAdaptor } from 'loro-repo/storage/indexeddb';
@@ -30,6 +31,23 @@ import {
   streamsWebSocketEnabled,
   workspaceSocketPoolKey,
 } from './live-read.ts';
+import {
+  NativeSqliteRepoStore,
+  type NativeRepoStorageCall,
+} from './native-sqlite-repo-store.ts';
+import {
+  isWorkspaceRepoStorageError,
+  workspaceRepoErrorCode,
+  WorkspaceRepoStorageError,
+  type WorkspaceRepoRoomFailure,
+} from './workspace-repo-errors.ts';
+
+export {
+  isWorkspaceRepoStorageError,
+  workspaceRepoErrorCode,
+  WorkspaceRepoStorageError,
+  type WorkspaceRepoRoomFailure,
+};
 
 declare const LODY_MOBILE_STORAGE_SUFFIX: string;
 
@@ -54,9 +72,9 @@ export type GrantSource = (() => Promise<Grant>) & {
   invalidate?: (failedToken?: string) => void;
 };
 
-/** Whether the runtime host provides IndexedDB for LoroRepo persistence. */
-export function isWorkspaceRepoAvailable(): boolean {
-  return typeof indexedDB !== 'undefined';
+/** Whether the runtime host provides persistent storage (native SQLite or IndexedDB) for LoroRepo. */
+export function isWorkspaceRepoAvailable(nativeStorage = false): boolean {
+  return nativeStorage || typeof indexedDB !== 'undefined';
 }
 
 function storageSuffix(): string {
@@ -590,7 +608,10 @@ function wrapAdapterPersistence(
   options: {
     persistence: StreamsReplicaPersistence;
     auth: StreamsAuthProvider | undefined;
+    probeSnapshotBeforeLoad?: boolean;
     recoverFlockCheckpointsOnTimeout?: boolean;
+    onPersistenceFailure?: (roomKey: string, error: unknown) => void;
+    onPersistenceSuccess?: (roomKey: string) => void;
   },
 ): StreamsTransportAdapter {
   const { persistence } = options;
@@ -598,6 +619,20 @@ function wrapAdapterPersistence(
   const recovered = new WeakSet<object>();
   const probedUrls = new Set<string>();
   const inFlightProbes = new Map<string, Promise<boolean>>();
+
+  const trackPersistence = async <T>(
+    roomKey: string,
+    work: () => Promise<T>,
+  ): Promise<T> => {
+    try {
+      const value = await work();
+      options.onPersistenceSuccess?.(roomKey);
+      return value;
+    } catch (error) {
+      options.onPersistenceFailure?.(roomKey, error);
+      throw error;
+    }
+  };
 
   const probeSnapshotOnce = async (
     url: string,
@@ -621,29 +656,58 @@ function wrapAdapterPersistence(
 
   const adapter = createAdapter({
     ...persistence,
+    ...(persistence.persistMeta
+      ? {
+          persistMeta: (flock) =>
+            trackPersistence('meta', () => persistence.persistMeta!(flock)),
+        }
+      : {}),
+    ...(persistence.persistDoc
+      ? {
+          persistDoc: (docId, doc) =>
+            trackPersistence(`doc:${docId}`, () =>
+              persistence.persistDoc!(docId, doc),
+            ),
+        }
+      : {}),
+    ...(persistence.persistFlockDoc
+      ? {
+          persistFlockDoc: (flockDocId, flock) =>
+            trackPersistence(`flock:${flockDocId}`, () =>
+              persistence.persistFlockDoc!(flockDocId, flock),
+            ),
+        }
+      : {}),
     cursorStoreFor: (target) => {
       const store = persistence.cursorStoreFor(target);
+      const roomKey =
+        target.kind === 'meta' ? 'meta' : `flock:${target.flockDocId}`;
       return {
         async load(url) {
-          const cursor = await store.load(url);
+          const cursor = await trackPersistence(roomKey, () => store.load(url));
           if (!cursor) {
             forced.delete(target.flock);
             return null;
           }
           if (
             forced.has(target.flock) ||
-            (covers(target.flock.version(), cursor.serverLowerBoundVersion) &&
+            (options.probeSnapshotBeforeLoad !== false &&
+              covers(target.flock.version(), cursor.serverLowerBoundVersion) &&
               (await probeSnapshotOnce(url, cursor)) &&
               covers(target.flock.version(), cursor.serverLowerBoundVersion))
           ) {
-            await store.delete?.(url);
+            await trackPersistence(roomKey, async () => {
+              await store.delete?.(url);
+            });
             forced.delete(target.flock);
             return null;
           }
           return cursor;
         },
-        save: (cursor) => store.save(cursor),
-        delete: store.delete ? (url) => store.delete!(url) : undefined,
+        save: (cursor) => trackPersistence(roomKey, () => store.save(cursor)),
+        delete: store.delete
+          ? (url) => trackPersistence(roomKey, () => store.delete!(url))
+          : undefined,
       };
     },
   });
@@ -681,36 +745,17 @@ function wrapAdapterPersistence(
   return adapter;
 }
 
-export class WorkspaceRepoStorageError extends Error {
-  constructor(message: string, cause?: unknown) {
-    super(message, cause !== undefined ? { cause } : undefined);
-    this.name = 'WorkspaceRepoStorageError';
-  }
-}
-
-export function isWorkspaceRepoStorageError(error: unknown): boolean {
-  if (error instanceof WorkspaceRepoStorageError) return true;
-  if (!error || typeof error !== 'object') return false;
-  const record = error as { name?: unknown; cause?: unknown };
-  if (
-    record.name === 'WorkspaceRepoStorageError' ||
-    record.name === 'QuotaExceededError' ||
-    record.name === 'InvalidStateError' ||
-    record.name === 'UnknownError'
-  ) {
-    return true;
-  }
-  return record.cause ? isWorkspaceRepoStorageError(record.cause) : false;
-}
-
 export type WorkspaceRepoSession = {
   readonly accountId: string;
   readonly workspaceId: string;
   readonly gatewayBaseUrl: string;
+  readonly storageBackend: 'native_sqlite' | 'indexeddb';
   readonly repo: LoroRepo;
   readonly transport: StreamsTransportAdapter;
-  readonly remoteCursorStore: ResilientRemoteCursorStore;
+  readonly remoteCursorStore: RemoteCursorStore<JsonObject>;
   readonly destroyed: () => boolean;
+  getRoomFailure: (roomKey: string) => WorkspaceRepoRoomFailure | undefined;
+  clearRoomFailure: (roomKey: string) => void;
   joinMeta: () => Promise<{ flock: Flock; subscription: RepoRoomSubscription }>;
   syncMetaOnce: (
     signal?: AbortSignal,
@@ -735,16 +780,17 @@ export type WorkspaceRepoSession = {
 
 /**
  * Creates a workspace-scoped LoroRepo + StreamsTransportAdapter modeled on LodyAI/Lody:
- * - Meta and named Flock docs (`:meta`, `:wf:workspace`, `:mf:*`, `:sr`, `:shortcut-index`)
- *   persist in IndexedDBStorageAdaptor with atomic replica-bound checkpoints.
- * - LoroDoc sessions (`:s:<id>`) persist in IndexedDBStorageAdaptor with
- *   ResilientRemoteCursorStore checkpoints.
+ * - On iOS native hosts, Meta, named Flock docs (`:meta`, `:wf:workspace`, `:mf:*`, `:sr`,
+ *   `:shortcut-index`), LoroDoc sessions (`:s:<id>`), cursors and recovery metadata persist
+ *   in native Swift SQLite via `NativeSqliteRepoStore`.
+ * - On non-native hosts, falls back to IndexedDBStorageAdaptor + ResilientRemoteCursorStore.
  * - All live rooms and explicit-ACK clients share one pooled loro-ds-v1 WebSocket per workspace.
  */
 export async function openWorkspaceRepo(options: {
   accountId: string;
   workspaceId: string;
   getGrant: GrantSource;
+  nativeStorage?: NativeRepoStorageCall;
   webSocketEnabled?: boolean;
   storageSuffix?: string;
   authPoolKey?: string;
@@ -753,27 +799,61 @@ export async function openWorkspaceRepo(options: {
 }): Promise<WorkspaceRepoSession> {
   const { accountId, workspaceId, getGrant, signal } = options;
   signal?.throwIfAborted();
-  const initialGrant = await getGrant();
-  signal?.throwIfAborted();
+  // Overlap initial grant acquisition with local LoroRepo storage hydration so
+  // SQLite/WASM startup never waits behind the Streams token network RTT.
+  const grantPromise = Promise.resolve().then(() => getGrant());
+  grantPromise.catch(() => {});
 
-  const gatewayBaseUrl = initialGrant.gatewayBaseUrl.replace(/\/+$/g, '');
   const names = workspaceRepoDbNames(
     accountId,
     workspaceId,
     options.storageSuffix,
   );
   const openTimeoutMs = options.openTimeoutMs ?? WORKSPACE_REPO_OPEN_TIMEOUT_MS;
+  const storageBackend: 'native_sqlite' | 'indexeddb' = options.nativeStorage
+    ? 'native_sqlite'
+    : 'indexeddb';
   let repo: LoroRepo;
-  let remoteCursorStore: ResilientRemoteCursorStore;
+  let remoteCursorStore: RemoteCursorStore<JsonObject>;
   let incompleteRecoveryStore: IncompleteRecoveryStore;
-  try {
-    const repoStorage = createWorkspaceRepoStorage(names.repoDbName);
-    remoteCursorStore = createResilientRemoteCursorStore({
-      dbName: names.remoteCursorDbName,
+  const roomFailures = new Map<string, WorkspaceRepoRoomFailure>();
+
+  const recordRoomFailure = (
+    roomKey: string,
+    kind: 'storage' | 'transport',
+    error: unknown,
+  ) => {
+    roomFailures.set(roomKey, {
+      kind,
+      code: workspaceRepoErrorCode(error),
+      error,
+      at: Date.now(),
     });
-    incompleteRecoveryStore = createWorkspaceIncompleteRecoveryStore(
-      names.repoDbName,
-    );
+  };
+  const clearRoomFailure = (roomKey: string) => {
+    roomFailures.delete(roomKey);
+  };
+
+  try {
+    let repoStorage: StorageAdapter;
+    if (options.nativeStorage) {
+      const nativeStore = new NativeSqliteRepoStore({
+        accountId,
+        workspaceId,
+        callHost: options.nativeStorage,
+      });
+      repoStorage = nativeStore.storage;
+      remoteCursorStore = nativeStore.cursorStore;
+      incompleteRecoveryStore = nativeStore.incompleteRecoveryStore;
+    } else {
+      repoStorage = createWorkspaceRepoStorage(names.repoDbName);
+      remoteCursorStore = createResilientRemoteCursorStore({
+        dbName: names.remoteCursorDbName,
+      });
+      incompleteRecoveryStore = createWorkspaceIncompleteRecoveryStore(
+        names.repoDbName,
+      );
+    }
     const createPromise = LoroRepo.create({
       storageAdapter: repoStorage,
       metaDebounceCommitMs: 0,
@@ -786,10 +866,12 @@ export async function openWorkspaceRepo(options: {
         () =>
           new WorkspaceRepoStorageError(
             `Timed out opening LoroRepo storage (${names.repoDbName}, ${openTimeoutMs}ms)`,
+            undefined,
+            'storage_open_timeout',
           ),
       );
     } catch (openError) {
-      // Ensure a late-resolving LoroRepo.create never leaks an open IDB handle.
+      // Ensure a late-resolving LoroRepo.create never leaks an open handle.
       void createPromise.then(
         (lateRepo) => lateRepo.destroy().catch(() => {}),
         () => {},
@@ -799,18 +881,33 @@ export async function openWorkspaceRepo(options: {
   } catch (error) {
     if (error instanceof WorkspaceRepoStorageError) throw error;
     throw new WorkspaceRepoStorageError(
-      'Failed to open LoroRepo IndexedDB storage',
+      `Failed to open LoroRepo ${storageBackend} storage`,
       error,
     );
   }
-  if (signal?.aborted) {
+  const destroyOpenedRepo = async () => {
     await withTimeout(
       repo.destroy().catch(() => {}),
       WORKSPACE_REPO_DESTROY_TIMEOUT_MS,
       () => new Error('destroy_timeout'),
     ).catch(() => {});
+  };
+  if (signal?.aborted) {
+    await destroyOpenedRepo();
     signal.throwIfAborted();
   }
+  let initialGrant: Grant;
+  try {
+    initialGrant = await grantPromise;
+  } catch (error) {
+    await destroyOpenedRepo();
+    throw error;
+  }
+  if (signal?.aborted) {
+    await destroyOpenedRepo();
+    signal.throwIfAborted();
+  }
+  const gatewayBaseUrl = initialGrant.gatewayBaseUrl.replace(/\/+$/g, '');
 
   let lastToken: string | undefined = initialGrant.token;
   const auth: StreamsAuthProvider = async (context) => {
@@ -849,10 +946,36 @@ export async function openWorkspaceRepo(options: {
         createStreamIfMissing: false,
         incompleteRecoveryScope,
         incompleteRecoveryStore,
+        diagnostics: (event) => {
+          if (!event.error) return;
+          let roomKey = 'meta';
+          if (event.roomKind === 'doc' && event.roomId) {
+            roomKey = `doc:${event.roomId}`;
+          } else if (event.roomKind === 'flock-doc' && event.roomId) {
+            roomKey = `flock:${event.roomId}`;
+          }
+          const err = event.error as {
+            failureKind?: unknown;
+            context?: { source?: unknown };
+            streamsContext?: { source?: unknown };
+          };
+          const source = err.streamsContext?.source ?? err.context?.source;
+          const isStorage =
+            err.failureKind === 'local-storage' ||
+            source === 'cursor_store' ||
+            source === 'durability_hook' ||
+            isWorkspaceRepoStorageError(event.error);
+          recordRoomFailure(
+            roomKey,
+            isStorage ? 'storage' : 'transport',
+            event.error,
+          );
+        },
         ...(wsEnabled
           ? {
               webSocket: {
                 enabled: true,
+                probe: false,
                 url: gatewayBaseUrl,
                 authPoolKey: poolKey,
                 auth: async ({ reason }) => {
@@ -884,7 +1007,19 @@ export async function openWorkspaceRepo(options: {
       persistence: createRepoStreamsPersistence(repo, {
         documentRemoteCursorStore: remoteCursorStore,
       }),
+      // When WebSocket is enabled, WS v1.1 `open` already reports tail/snapshot
+      // offsets & snapshot size so streams-crdt decides bootstrap vs catchup
+      // without paying an extra serial HTTP HEAD RTT before cursor load.
+      probeSnapshotBeforeLoad: !wsEnabled,
       recoverFlockCheckpointsOnTimeout: true,
+      onPersistenceFailure: (roomKey, error) => {
+        recordRoomFailure(roomKey, 'storage', error);
+      },
+      onPersistenceSuccess: (roomKey) => {
+        if (roomFailures.get(roomKey)?.kind === 'storage') {
+          roomFailures.delete(roomKey);
+        }
+      },
     },
   );
 
@@ -904,10 +1039,13 @@ export async function openWorkspaceRepo(options: {
     accountId,
     workspaceId,
     gatewayBaseUrl,
+    storageBackend,
     repo,
     transport,
     remoteCursorStore,
     destroyed: () => isDestroyed || repo.destroyed,
+    getRoomFailure: (roomKey) => roomFailures.get(roomKey),
+    clearRoomFailure,
     async joinMeta() {
       const flock = repo.getMeta() as unknown as Flock;
       const subscription = await repo.joinMetaRoom();

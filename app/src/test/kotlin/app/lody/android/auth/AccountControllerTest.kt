@@ -258,5 +258,85 @@ class AccountControllerTest {
   assertEquals(1,revokedWiped)
  }
 
+ @Test fun cachedGrantReusedOnColdStartClearedOnRefreshLogoutAndCredentialRotation()=runTest {
+  val credStore=Store(Credential("auth-v1"))
+  val encryptedGrant=Store()
+  var nowMs=1_000_000L
+  val nowNs=1_000_000_000L
+  val grantCache=StreamsGrantCache(encryptedGrant,site="https://backend.lody.ai",nowMillis={nowMs},nowNanos={nowNs})
+  var grantCalls=0
+  var authTokenToReturn="auth-v2"
+  val api=object:Api(){
+   override suspend fun email(email:String,password:String)=Credential(authTokenToReturn)
+   override suspend fun grant(credential:Credential,workspaceId:String):ShortLivedGrant {
+    grantCalls++
+    return ShortLivedGrant("grant-$grantCalls","https://streams.lody.ai",600,receivedAtNanos=nowNs)
+   }
+  }
+  val controller=AccountController(api,credStore,backgroundScope).also{it.grantCache=grantCache}
+  controller.restore().join()
+
+  val scope=RuntimeScope("user","workspace")
+  // First cold start misses cache, fetches grant-1, and persists it.
+  val first=controller.grant(scope,allowCached=true)
+  assertEquals("grant-1",first.token)
+  assertEquals(1,grantCalls)
+  assertNotNull(encryptedGrant.saved)
+
+  // Second cold start (simulating process restart) hits persistent cache with zero network RTT.
+  val restarted=AccountController(api,credStore,backgroundScope).also{it.grantCache=grantCache}
+  restarted.restore().join()
+  val cached=restarted.grant(scope,allowCached=true)
+  assertEquals("grant-1",cached.token)
+  assertEquals(1,grantCalls)
+
+  // Explicit refresh (allowCached=false, e.g. RuntimeEvent.GrantRequested) clears cache and fetches fresh.
+  val refreshed=restarted.grant(scope,allowCached=false)
+  assertEquals("grant-2",refreshed.token)
+  assertEquals(2,grantCalls)
+  assertEquals("grant-2",restarted.grant(scope,allowCached=true).token)
+  assertEquals(2,grantCalls)
+
+  // Failed explicit refresh still clears the previously cached grant so rejected tokens never loop.
+  val failingApi=object:Api(){
+   override suspend fun grant(credential:Credential,workspaceId:String):ShortLivedGrant=throw AuthFailure("network_unavailable")
+  }
+  val failing=AccountController(failingApi,credStore,backgroundScope).also{it.grantCache=grantCache}
+  failing.restore().join()
+  try { failing.grant(scope,allowCached=false); fail() } catch(e:AuthFailure) { assertEquals("network_unavailable",e.code) }
+  assertNull(encryptedGrant.saved)
+
+  // Re-populate cache, then rotate credential via login -> old grant cache is cleared.
+  assertEquals("grant-3",restarted.grant(scope,allowCached=true).token)
+  assertNotNull(encryptedGrant.saved)
+  val login=restarted.login("a@example.com","password");advanceTimeBy(1001);runCurrent();login.join()
+  assertNull(encryptedGrant.saved)
+
+  // Re-populate cache, then logout -> grant cache is cleared.
+  assertEquals("grant-4",restarted.grant(scope,allowCached=true).token)
+  assertNotNull(encryptedGrant.saved)
+  restarted.logout().join()
+  assertNull(encryptedGrant.saved)
+ }
+
+ @Test fun lateGrantResponseAfterLogoutNeverPersistsToCache()=runTest {
+  val credStore=Store(Credential("auth-v1"))
+  val encryptedGrant=Store()
+  val grantCache=StreamsGrantCache(encryptedGrant,site="https://backend.lody.ai")
+  val pending=CompletableDeferred<ShortLivedGrant>()
+  val api=object:Api(){
+   override suspend fun grant(credential:Credential,workspaceId:String)=pending.await()
+  }
+  val controller=AccountController(api,credStore,backgroundScope).also{it.grantCache=grantCache}
+  controller.restore().join()
+
+  val inflight=async { try { controller.grant(RuntimeScope("user","workspace"),allowCached=true); "leaked" } catch(e:AuthFailure) { e.code } }
+  runCurrent()
+  controller.logout().join()
+  pending.complete(ShortLivedGrant("stale-grant","https://streams.lody.ai",600))
+  assertEquals("account_changed",inflight.await())
+  assertNull(encryptedGrant.saved)
+ }
+
 
 }

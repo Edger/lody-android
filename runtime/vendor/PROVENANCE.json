@@ -847,5 +847,12 @@
       "commit": "0450059f8484f3202a1487a6a388c9963420a143"
     },
     "note": "Complete verbatim snapshot of packages/cloud-runtime from LodyAI/lody-ios@9e529752 (excluding Roost authoring source/generator), upgrading bundled @loro-dev/roost to 0.4.0 (with refreshed upstream-roost.js and runtime licenses) and migrating mobile Roost session history to bidirectional Loro Streams sync on {workspaceId}:sh:{sessionId} in bucket lody over the shared workspace Streams grant and WebSocket pool, with tail-join, cursor paging, historyAnchorId restoration, direct writes (user messages, permission replies, proposal notices), writeBlocked reporting on 403 space_read_only, and removal of legacy lody-rh, historyToken broker, owner RPC history reads, and pendingRoostInputs while retaining native Outbox RetryPendingInput reconciliation."
+  },
+  "runtimeReliabilityAndStartupPerf": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "88cd399d2ecabced7e70bb3c953655e051a1765f",
+    "pullRequest": "https://github.com/LodyAI/lody-ios/pull/272",
+    "export": "git -C apps/mobile/ios archive 88cd399d2ecabced7e70bb3c953655e051a1765f packages/cloud-runtime",
+    "note": "Complete verbatim snapshot of packages/cloud-runtime from LodyAI/lody-ios@88cd399d (168 files, excluding Roost authoring source/generator). Tracks per-room storage vs transport failures in WorkspaceRepoSession (workspace-repo-errors.ts, workspace-repo.ts, index.ts, session.ts) so local persistence failures degrade cleanly to StreamsClient without emitting false-offline network_or_auth loops or invalidating grants; fixes auth/local-storage error classification; races initial waitFor(caught-up) against terminal room disconnect/error and tears down subscriptions before retry backoff; eliminates redundant startup RTTs (probe: false in live-read.ts and workspace-repo.ts, probeSnapshotBeforeLoad: !wsEnabled); overlaps getGrant() with local LoroRepo hydration in openWorkspaceRepo; and adds optional DiagnosticEvent.code with structured repo_* diagnostics. Android leaves StartParams.nativeRepoStorage unset/false so WebView continues using Chromium LevelDB IndexedDB. Dependencies and licenses are unchanged."
   }
 }

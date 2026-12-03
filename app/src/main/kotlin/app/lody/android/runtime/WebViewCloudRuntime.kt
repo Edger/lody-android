@@ -170,7 +170,13 @@ class WebViewCloudRuntime internal constructor(
     }
     private fun denied() = WebResourceResponse("text/plain", "UTF-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(byteArrayOf()))
     private fun receive(message: JSONObject) {
-        if (message.optString("type") == "diagnostic") ConnectionTrace.mark(message.optString("stage"))
+        if (message.optString("type") == "diagnostic") {
+            ConnectionTrace.diagnostic(
+                stage = message.optString("stage"),
+                stream = (message.opt("stream") as? String)?.ifBlank { null },
+                code = (message.opt("code") as? String)?.ifBlank { null },
+            )
+        }
         if (message.optString("type") == "synced") ConnectionTrace.mark("synced")
         when (message.optString("type")) {
             "hostReady" -> {

@@ -164,7 +164,7 @@ internal class CloudAuthHttp(private val pins: WorkspaceModePins, private val tr
         return decode {
             val data = JSONObject(body)
             val shardHostSuffix = data.optString("shardHostSuffix", "").trim().takeIf { it.isNotEmpty() }
-            ShortLivedGrant(data.text("token"), data.text("gatewayBaseUrl").trimEnd('/'), data.seconds("expiresIn", 3600), shardHostSuffix = shardHostSuffix)
+            ShortLivedGrant(data.text("token"), data.text("gatewayBaseUrl").trimEnd('/'), data.seconds("expiresIn", 86_400), shardHostSuffix = shardHostSuffix)
         }
     }
     override suspend fun members(credential: Credential, workspaceId: String): List<WorkspaceMember> {
