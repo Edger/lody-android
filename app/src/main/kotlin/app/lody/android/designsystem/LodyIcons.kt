@@ -32,6 +32,18 @@ object LodyIcons {
         )
     }
 
+    /** Lucide `archive-restore`: Unarchive. */
+    val ArchiveRestore: ImageVector by lazy {
+        lodyIcon(
+            "ArchiveRestore",
+            "M12 13v8",
+            "M20 8v11a2 2 0 0 1 -2 2h-2",
+            "M4 8v11a2 2 0 0 0 2 2h2",
+            "m9 16 3-3 3 3",
+            "M2 4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1H3a1 1 0 0 1 -1-1Z",
+        )
+    }
+
     val Session: ImageVector by lazy {
         lodyIcon(
             "Session",
@@ -87,6 +99,18 @@ object LodyIcons {
             "M14 2v4a2 2 0 0 0 2 2h4",
             "m5 12-3 3 3 3",
             "m9 18 3-3-3-3",
+        )
+    }
+
+    /** Lucide `file-text`: Copy as Markdown. */
+    val FileText: ImageVector by lazy {
+        lodyIcon(
+            "FileText",
+            "M6 22a2 2 0 0 1 -2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1 -2 2z",
+            "M14 2v5a1 1 0 0 0 1 1h5",
+            "M10 9H8",
+            "M16 13H8",
+            "M16 17H8",
         )
     }
 
@@ -158,10 +182,46 @@ object LodyIcons {
         )
     }
 
+    /** Lucide `history`: closed conversations and anything that reopens a past state. */
+    val History: ImageVector by lazy {
+        lodyIcon(
+            "History",
+            "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0 -6.74 2.74L3 8",
+            "M3 3v5h5",
+            "M12 7v5l4 2",
+        )
+    }
+
     val Play: ImageVector by lazy {
         lodyIcon(
             "Play",
             "M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z",
+        )
+    }
+
+    /** iOS `safari`: the preview submenu's browser row. */
+    val Compass: ImageVector by lazy {
+        lodyIcon(
+            "Compass",
+            "M12 22a10 10 0 1 0 0-20a10 10 0 1 0 0 20Z",
+            "m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36z",
+        )
+    }
+
+    /** iOS `chevron.down`: collapses a nested submenu back to its parent menu. */
+    val ChevronDown: ImageVector by lazy {
+        lodyIcon(
+            "ChevronDown",
+            "m6 9 6 6 6-6",
+        )
+    }
+
+    /** iOS `play.rectangle`: a landscape screen with a play triangle, the remote preview row. */
+    val PlayRectangle: ImageVector by lazy {
+        lodyIcon(
+            "PlayRectangle",
+            "M3 6.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2-2Z",
+            "M10 9.4v5.2l4.4-2.6Z",
         )
     }
 
@@ -483,6 +543,16 @@ object LodyIcons {
         )
     }
 
+    /** Lucide `user-check`: Change owner. */
+    val UserCheck: ImageVector by lazy {
+        lodyIcon(
+            "UserCheck",
+            "m16 11 2 2 4-4",
+            "M16 21v-2a4 4 0 0 0 -4-4H6a4 4 0 0 0 -4 4v2",
+            "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z",
+        )
+    }
+
     val Agent: ImageVector by lazy {
         lodyIcon(
             "Agent",
@@ -528,6 +598,25 @@ object LodyIcons {
             "M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2Z",
             "M8 21L16 21",
             "M12 17L12 21",
+        )
+    }
+
+    /** An iPhone with its top notch and home indicator, matching SF Symbols `iphone` on the preview rows. */
+    val Iphone: ImageVector by lazy {
+        lodyIcon(
+            "Iphone",
+            "M17 2H7a2 2 0 0 0 -2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V4a2 2 0 0 0 -2 -2Z",
+            "M10 4.5h4",
+            "M10 19.5h4",
+        )
+    }
+
+    /** An Android phone with its punch-hole camera, matching SF Symbols `smartphone`. */
+    val AndroidPhone: ImageVector by lazy {
+        lodyIcon(
+            "AndroidPhone",
+            "M17 2H7a2 2 0 0 0 -2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2V4a2 2 0 0 0 -2 -2Z",
+            "M12 5h.01",
         )
     }
 
@@ -650,13 +739,36 @@ object LodyIcons {
         )
     }
 
-    val Diff: ImageVector by lazy {
+    /** Lucide `file-diff`: a changed file and the turn / workspace diff rows. */
+    val FileDiff: ImageVector by lazy {
         lodyIcon(
-            "Diff",
+            "FileDiff",
             "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z",
             "M9 10h6",
             "M12 13V7",
             "M9 17h6",
+        )
+    }
+
+    /** iOS `plus.forwardslash.minus`: the More menu's Workspace Changes row. */
+    val WorkspaceChanges: ImageVector by lazy {
+        lodyIcon(
+            "WorkspaceChanges",
+            "M2.5 6h6",
+            "M5.5 3v6",
+            "M3 21L21 3",
+            "M15.5 18h6",
+        )
+    }
+
+    /** iOS `doc.on.doc`: two folded documents, the More menu's Copy submenu. */
+    val Docs: ImageVector by lazy {
+        lodyIcon(
+            "Docs",
+            "M9 2h5l5 5v9a1.5 1.5 0 0 1-1.5 1.5H14",
+            "M14 2v3a1 1 0 0 0 1 1h4",
+            "M10 7H5.5A1.5 1.5 0 0 0 4 8.5v12A1.5 1.5 0 0 0 5.5 22h7a1.5 1.5 0 0 0 1.5-1.5V11Z",
+            "M10 7v3a1 1 0 0 0 1 1h4",
         )
     }
 
@@ -1005,7 +1117,9 @@ object LodyIcons {
             "github" to Github,
             "hand" to Hand,
             "merge" to Merge,
-            "diff" to Diff,
+            "workspaceChanges" to WorkspaceChanges,
+            "docs" to Docs,
+            "playRectangle" to PlayRectangle,
             "textWrap" to TextWrap,
             "moveHorizontal" to MoveHorizontal,
             "stateIdle" to StateIdle,

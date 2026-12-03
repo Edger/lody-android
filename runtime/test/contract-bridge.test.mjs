@@ -297,6 +297,25 @@ test('status view commands, presets, read receipts and the read-only start satis
  delete globalThis.androidRuntimeMessage;
 });
 
+test('conversation session actions cross the bridge with their payloads',async()=>{
+ const sent=[];
+ const runtime={receive(text){const e=JSON.parse(text);sent.push(e);if(e.kind==='request')globalThis.androidRuntimeMessage({type:'envelope',envelope:JSON.stringify({...e,kind:'result',payload:{method:e.method}})});}};
+ const bridge=contractBridge(runtime,()=>{});
+ const cases=[
+  ['renameSession',{workspaceId:'workspace',sessionId:'s',title:'New title'}],
+  ['setSessionOwner',{workspaceId:'workspace',sessionId:'s',userId:'u'}],
+  ['deleteSession',{workspaceId:'workspace',sessionId:'s',sessionIds:['s','child']}],
+  ['sessionWorkspacePath',{workspaceId:'workspace',sessionId:'s'}],
+  ['conversationMarkdown',{workspaceId:'workspace',sessionId:'s',participants:{u:'U'},incompleteNotice:'…'}],
+ ];
+ try {
+  for(const [method,args] of cases){
+   assert.deepEqual(await bridge[method](args),{method});
+   assert.deepEqual(sent.filter(e=>e.method===method).at(-1).payload,args);
+  }
+ } finally {delete globalThis.androidRuntimeMessage;}
+});
+
 test('requestGrant reuses a fresh workspace grant and refetches after invalidate or workspace switch',async()=>{
  const events=[];
  const runtime={receive(text){const e=JSON.parse(text);if(e.kind!=='request')return;
