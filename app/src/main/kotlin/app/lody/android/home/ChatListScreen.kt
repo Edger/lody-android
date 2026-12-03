@@ -90,6 +90,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.platform.LocalDensity
+import app.lody.android.designsystem.LodyMenuIcon
+import app.lody.android.designsystem.LodyMenuIcons
+import app.lody.android.designsystem.LodyMenuItemHeight
 import app.lody.android.designsystem.LodyMotion
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -1541,6 +1544,7 @@ private fun SectionMenu(section: HomeSection, order: List<String>, controls: Sta
     val colors = LodyTheme.colors
     @Composable fun entry(text: Int, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
         text = { Text(stringResource(text), style = LodyTheme.typography.body, color = if (enabled) colors.textPrimary else colors.textTertiary) },
+        modifier = Modifier.height(LodyMenuItemHeight),
         enabled = enabled, onClick = { close(); onClick() },
     )
     entry(R.string.status_section_new) { controls.onNewSection(null) }
@@ -1725,23 +1729,26 @@ private fun RowMenu(
     val colors = LodyTheme.colors
     @Composable fun entry(text: String, icon: ImageVector?, onClick: () -> Unit) = DropdownMenuItem(
         text = { Text(text, style = LodyTheme.typography.body, color = colors.textPrimary) },
-        leadingIcon = icon?.let { { Glyph(it, colors.iconSecondary, LodyIconSize.sm) } },
+        leadingIcon = icon?.let { { LodyMenuIcon(it) } },
+        modifier = Modifier.height(LodyMenuItemHeight),
         onClick = { close(); onClick() },
     )
     var sectionsOpen by remember { mutableStateOf(false) }
     val actions = status?.actions
     if (row.status && actions != null) {
         // Later stays on Later rows too: it re-sets the wake-up time.
-        entry(stringResource(R.string.status_later), LodyIcons.Clock) { actions.later(row.target) }
-        if (row.focus) entry(stringResource(R.string.status_action_focus), LodyIcons.Undo) { actions.focus(row.target) }
-        if (row.settle) entry(stringResource(R.string.status_action_settle), LodyIcons.Check) { actions.settle(row.target) }
+        entry(stringResource(R.string.status_later), LodyMenuIcons.Clock) { actions.later(row.target) }
+        if (row.focus) entry(stringResource(R.string.status_action_focus), LodyMenuIcons.UndoCircle) { actions.focus(row.target) }
+        if (row.settle) entry(stringResource(R.string.status_action_settle), LodyMenuIcons.CheckCircle) { actions.settle(row.target) }
     }
-    row.pin?.let { entry(stringResource(if (chat.pinned) R.string.status_action_unpin else R.string.status_action_pin), LodyIcons.Pin, it) }
+    row.pin?.let { entry(stringResource(if (chat.pinned) R.string.status_action_unpin else R.string.status_action_pin), if (chat.pinned) LodyMenuIcons.PinSlash else LodyMenuIcons.Pin, it) }
     // Move to section lists every pin section (the default "Pinned" included) and New section…
     if (status != null && chat.canPrefer) {
         DropdownMenuItem(
             text = { Text(stringResource(R.string.status_action_move_section), style = LodyTheme.typography.body, color = colors.textPrimary) },
-            trailingIcon = { Glyph(LodyIcons.Forward, colors.iconTertiary, LodyIconSize.sm) },
+            leadingIcon = { LodyMenuIcon(LodyMenuIcons.Folder) },
+            trailingIcon = { Glyph(LodyMenuIcons.ChevronRight, colors.iconTertiary, LodyIconSize.sm) },
+            modifier = Modifier.height(LodyMenuItemHeight),
             onClick = { sectionsOpen = !sectionsOpen },
         )
         if (sectionsOpen) {
@@ -1751,11 +1758,11 @@ private fun RowMenu(
                     StatusMoves.toSection(sections, chat, sectionId)?.let { status.run(it) {} }
                 }
             }
-            if (status.manageSections) entry("  " + stringResource(R.string.status_section_new), LodyIcons.Plus) { status.onNewSection(chat.id) }
+            if (status.manageSections) entry("  " + stringResource(R.string.status_section_new), LodyMenuIcons.Plus) { status.onNewSection(chat.id) }
         }
     }
-    StatusMoves.toTop(section, chat)?.takeIf { status != null && chat.nestedUnder == null }?.let { command -> entry(stringResource(R.string.status_action_move_top), null) { status!!.run(command) {} } }
-    row.addToToday?.let { add -> entry(stringResource(R.string.today_action_add_to_today), LodyIcons.CalendarPlus, add) }
+    StatusMoves.toTop(section, chat)?.takeIf { status != null && chat.nestedUnder == null }?.let { command -> entry(stringResource(R.string.status_action_move_top), LodyMenuIcons.MoveToTop) { status!!.run(command) {} } }
+    row.addToToday?.let { add -> entry(stringResource(R.string.today_action_add_to_today), LodyMenuIcons.CalendarPlus, add) }
     row.archive?.let { archive -> ArchiveItem(archivedList) { close(); archive() } }
 }
 
@@ -1764,7 +1771,8 @@ private fun ArchiveItem(archived: Boolean, onClick: () -> Unit) {
     val colors = LodyTheme.colors
     DropdownMenuItem(
         text = { Text(stringResource(if (archived) R.string.home_unarchive else R.string.home_archive), style = LodyTheme.typography.body, color = colors.textPrimary) },
-        leadingIcon = { Glyph(LodyIcons.Inbox, colors.iconSecondary, LodyIconSize.sm) },
+        leadingIcon = { LodyMenuIcon(if (archived) LodyMenuIcons.Unarchive else LodyMenuIcons.Archive) },
+        modifier = Modifier.height(LodyMenuItemHeight),
         onClick = onClick,
     )
 }
