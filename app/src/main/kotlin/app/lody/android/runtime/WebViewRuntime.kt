@@ -66,6 +66,40 @@ open class WebViewRuntime internal constructor(
             call("archiveSession", JSONArray().put(command.id).put(command.archived), CommandDeadline.WRITE)
             RuntimeResult.Accepted
         }
+        is RuntimeCommand.RenameSession -> {
+            call("renameSession", JSONArray().put(command.id).put(command.title), CommandDeadline.WRITE)
+            RuntimeResult.Accepted
+        }
+        is RuntimeCommand.SetSessionOwner -> {
+            call("setSessionOwner", JSONArray().put(command.id).put(command.userId), CommandDeadline.WRITE)
+            RuntimeResult.Accepted
+        }
+        is RuntimeCommand.DeleteSession -> {
+            val value = call("deleteSession", JSONArray().put(command.id).put(JSONArray(command.ids)), CommandDeadline.WRITE) as? JSONObject
+            val ids = value?.optJSONArray("sessionIds") ?: JSONArray()
+            RuntimeResult.Deleted((0 until ids.length()).map { ids.optString(it) })
+        }
+        is RuntimeCommand.SessionWorkspacePath -> {
+            val value = call("sessionWorkspacePath", JSONArray().put(command.id), CommandDeadline.QUERY) as? JSONObject
+            RuntimeResult.WorkspacePath(value?.optString("path")?.takeIf { it.isNotBlank() && !value.isNull("path") })
+        }
+        is RuntimeCommand.ConversationMarkdown -> {
+            val value = call(
+                "conversationMarkdown",
+                JSONArray().put(command.sessionId).put(JSONObject(command.participants)).put(command.incompleteNotice),
+                CommandDeadline.QUERY,
+            ) as? JSONObject ?: JSONObject()
+            val result = if (value.optString("state") == "ready") ConversationMarkdownResult.Ready(
+                markdown = value.optString("markdown"),
+                estimatedTokens = value.optLong("estimatedTokens"),
+                overBudget = value.optBoolean("overBudget"),
+                toolCallsCollapsed = value.optBoolean("toolCallsCollapsed"),
+                thinkingTruncated = value.optBoolean("thinkingTruncated"),
+                terminalTrimmed = value.optBoolean("terminalTrimmed"),
+                toolResultsTruncated = value.optInt("toolResultsTruncated"),
+            ) else ConversationMarkdownResult.Empty
+            RuntimeResult.ConversationMarkdown(result)
+        }
         is RuntimeCommand.StatusView -> {
             val value = call("statusViewCommand", JSONArray().put(StatusViewJson.command(command.command)).put(command.scope?.key ?: JSONObject.NULL), CommandDeadline.WRITE) as JSONObject
             RuntimeResult.StatusViewWrites((value.opt("writes") as? Number)?.toInt()?.coerceAtLeast(0) ?: 0)

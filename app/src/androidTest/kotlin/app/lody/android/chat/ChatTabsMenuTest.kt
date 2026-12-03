@@ -154,7 +154,7 @@ class ChatTabsMenuTest {
         val laterLabel = context.getString(app.lody.android.R.string.status_later)
         val settleLabel = context.getString(app.lody.android.R.string.status_action_settle)
         val focusLabel = context.getString(app.lody.android.R.string.status_action_focus)
-        val closeLabel = context.getString(app.lody.android.R.string.chat_close_current)
+        val createLabel = context.getString(app.lody.android.R.string.chat_new_tab)
         ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
             change(more) {
                 scenario.onActivity { activity ->
@@ -190,8 +190,8 @@ class ChatTabsMenuTest {
             assertNull("Settle must not appear directly in top-level More menu", find(settleLabel))
             assertNull("Move to Focus must not appear directly in top-level More menu", find(focusLabel))
             val statusBounds = Rect(); requireNotNull(find(statusMenuLabel)).getBoundsInScreen(statusBounds)
-            val closeBounds = Rect(); requireNotNull(find(closeLabel)).getBoundsInScreen(closeBounds)
-            assertTrue("Conversation status must appear above Close current conversation", statusBounds.bottom <= closeBounds.top + 4)
+            val createBounds = Rect(); requireNotNull(find(createLabel)).getBoundsInScreen(createBounds)
+            assertTrue("New session must appear above Conversation status", createBounds.bottom <= statusBounds.top + 4)
 
             tap(statusMenuLabel, laterLabel)
             assertNotNull(find(settleLabel))

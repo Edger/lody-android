@@ -19,6 +19,10 @@ object SessionRelations {
         return null
     }
 
+    /** Where deleting [session] lands: its containing conversation for a Tab, or null for Home. */
+    fun afterDelete(session: CatalogSession?, sessions: List<CatalogSession>): CatalogSession? =
+        session?.parentSessionId?.let { target(it, sessions) }
+
     fun rows(current: String, sessions: List<CatalogSession>): List<Row> {
         val live = sessions.filter { !it.archived && it.childSessionPlacement != "side-panel" }
         val byId = live.associateBy { it.id }
