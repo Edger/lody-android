@@ -293,6 +293,15 @@ object LodyIcons {
         )
     }
 
+    /** Filled rounded square: the composer send button's Stop glyph (web's send → stop button). */
+    val StopFilled: ImageVector by lazy {
+        lodyIcon(
+            "StopFilled",
+            "M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-8a4 4 0 0 1 -4 -4v-8a4 4 0 0 1 4 -4Z",
+            filled = true,
+        )
+    }
+
     val Attach: ImageVector by lazy {
         lodyIcon(
             "Attach",
@@ -1167,6 +1176,7 @@ private fun lodyIcon(
     name: String,
     vararg paths: String,
     strokeWidth: Float = 1.75f,
+    filled: Boolean = false,
 ): ImageVector =
     ImageVector.Builder(
         name = "Lody.$name",
@@ -1178,8 +1188,9 @@ private fun lodyIcon(
         for (d in paths) {
             addPath(
                 pathData = addPathNodes(d),
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = strokeWidth,
+                fill = if (filled) SolidColor(Color.Black) else null,
+                stroke = if (filled) null else SolidColor(Color.Black),
+                strokeLineWidth = if (filled) 0f else strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )

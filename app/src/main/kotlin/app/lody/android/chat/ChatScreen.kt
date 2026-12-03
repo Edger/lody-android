@@ -3488,7 +3488,7 @@ internal fun ChatComposer(
                     modifier = Modifier.size(LodyIconSize.sm),
                 )
                 else -> androidx.compose.animation.Crossfade(showStop, label = "send-stop") { stop ->
-                    if (stop) Icon(LodyIcons.Stop, contentDescription = null, tint = colors.bgBase, modifier = Modifier.size(LodyIconSize.sm))
+                    if (stop) Icon(LodyIcons.StopFilled, contentDescription = null, tint = colors.bgBase, modifier = Modifier.size(LodyIconSize.sm))
                     else Icon(LodyIcons.Send, contentDescription = null, tint = if (ready) colors.textOnAccent else colors.iconTertiary, modifier = Modifier.size(LodyIconSize.sm))
                 }
             }
