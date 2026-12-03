@@ -205,6 +205,9 @@
     <string name="chat_composer_quota_closed">メッセージ上限に達しました</string>
     <string name="create_search_branches">ブランチを検索</string>
     <string name="create_more_branches">他のブランチ…</string>
+    <string name="create_branch_local">ローカル</string>
+    <string name="create_branch_remote">リモート</string>
+    <string name="create_no_branches">利用できるブランチがありません</string>
     <string name="create_mode_auto">自動</string>
     <string name="chat_working">作業中…</string>
     <string name="chat_finished_working">実行の詳細</string>

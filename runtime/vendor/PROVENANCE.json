@@ -878,5 +878,13 @@
       "src/runtime/session.ts"
     ],
     "note": "Tracks bounded per-session transient rpcDeliveredTurns on machine RPC acceptance (session/dispatch-turn, session/steer, session/edit-and-resend) with immediate foreground re-emit, and projects a display-only delivered overlay on pending / pending_apply user entries when RPC-acked, steer-accepted, or already replied to by an assistant turn without mutating durable CRDT status. Mirrored verbatim from iOS cloud-runtime; dependencies and licenses are unchanged."
+  },
+  "localProjectCreateBranch": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "ef3878d1e2e06af1bce2b8fc2f5282d6fc539a10",
+    "files": [
+      "src/runtime/create-session.ts"
+    ],
+    "note": "Writes the worktree's chosen base branch into a local project ref (web `project.branch`): CreateSession already accepted `branch` and `useWorktree`, but the local ref kept only `useWorktree`, so the worktree started from the checkout's current branch. Selectively mirrored from the iOS runtime commit; dependencies and licenses are unchanged. Proposed upstream as LodyAI/lody-ios#279."
   }
 }

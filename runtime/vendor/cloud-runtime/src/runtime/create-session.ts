@@ -594,6 +594,11 @@ export async function createSession(
       localProjectId: options.project!.id.slice(
         `${agent.machineId}:local:`.length,
       ),
+      // The worktree's base branch (web `project.branch`): a local selector chosen on the
+      // new-chat page. Only worktree sessions carry it; a shared checkout keeps its branch.
+      ...(args.useWorktree === true && args.branch
+        ? { branch: args.branch.trim() }
+        : {}),
       ...(args.useWorktree === true ? { useWorktree: true } : {}),
     };
   }

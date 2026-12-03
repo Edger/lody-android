@@ -128,6 +128,12 @@ sealed interface RuntimeCommand {
      * (a write, never retried) or `cancel`, for one folder browser ([browserId]).
      */
     data class LocalProjects(val action: String, val browserId: String, val machineId: String? = null, val path: String? = null, val cursor: String? = null) : RuntimeCommand
+    /**
+     * One page of a local project's Git branches for the new-chat worktree picker
+     * (`local-project/list-branches` on [machineId]); old selectors and the next cursor are opaque.
+     * Read only.
+     */
+    data class LocalProjectBranches(val machineId: String, val localProjectId: String, val cursor: String? = null) : RuntimeCommand
     /** The workspace's multi-repository projects (upstream `projectGroups`). Read only. */
     data object ListProjectGroups : RuntimeCommand
     /** A prompt shortcut's body ({prompt, mentions}) by id, for the composer. Read only. */
@@ -197,6 +203,8 @@ sealed interface RuntimeResult {
     data class Mentions(val value: MentionCatalogPage) : RuntimeResult
     /** The `localProjects` outcome as the runtime sent it (`machines`, `directory`, `project`, …). */
     data class LocalProjects(val value: org.json.JSONObject) : RuntimeResult
+    /** One page of a local project's branch selectors (`git`, `names`, `pinned`, `current`, `defaultBranch`, `nextCursor`). */
+    data class LocalProjectBranches(val value: org.json.JSONObject) : RuntimeResult
     data class Shortcut(val value: org.json.JSONObject) : RuntimeResult
     data class ProjectGroups(val value: List<ProjectGroup>) : RuntimeResult
     data class Schedules(val value: ScheduleList) : RuntimeResult

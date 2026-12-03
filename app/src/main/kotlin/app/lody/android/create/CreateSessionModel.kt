@@ -36,6 +36,47 @@ object CreateSessionModel {
     const val GROUP_PREFIX = "group:"
     fun isChat(projectId: String) = projectId.endsWith(":unassigned")
 
+    /** A local project's catalog id (`machineId:local:localProjectId`): the daemon's project id, else null. */
+    fun localProjectId(projectId: String?): String? {
+        val id = projectId ?: return null
+        if (isGithub(id) || isGroup(id) || isChat(id)) return null
+        val marker = ":local:"
+        val at = id.lastIndexOf(marker)
+        if (at <= 0) return null
+        return id.substring(at + marker.length).takeIf { it.isNotEmpty() }
+    }
+
+    private const val LOCAL_BRANCH = "lody:branch:local:"
+    private const val REMOTE_BRANCH = "lody:branch:remote:"
+
+    /**
+     * A branch selector's display text: `name (本地)` or `remote/name (远程)` for a local project's
+     * opaque selectors, the plain name for GitHub. [local] / [remote] are the already-localized words.
+     */
+    fun branchLabel(selector: String, local: String, remote: String): String {
+        if (selector.startsWith(LOCAL_BRANCH)) return percentDecoded(selector.removePrefix(LOCAL_BRANCH)) + " (" + local + ")"
+        if (selector.startsWith(REMOTE_BRANCH)) {
+            val rest = selector.removePrefix(REMOTE_BRANCH)
+            val separator = rest.indexOf(':')
+            if (separator < 0) return selector
+            return percentDecoded(rest.substring(0, separator)) + "/" + percentDecoded(rest.substring(separator + 1)) + " (" + remote + ")"
+        }
+        return selector
+    }
+
+    /** `encodeURIComponent` leaves `+` as is; `URLDecoder` would make it a space, so escape it first. */
+    private fun percentDecoded(value: String): String = try {
+        java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
+    } catch (_: Exception) { value }
+
+    /**
+     * Whether a local project's machine can list branches (`local-project/list-branches`).
+     * Unknown capabilities are attempted; a daemon that reported its capabilities without this
+     * one keeps the old behaviour (a worktree from the checkout's HEAD, no branch line).
+     */
+    fun supportsLocalBranchListing(capabilities: Map<String, Int>?): Boolean =
+        capabilities == null || (capabilities["localProjectBranchListing"] ?: 0) >= 1
+
     /** Computers by id with their display name (the id when the catalog has none). */
     fun machines(snapshot: CatalogSnapshot, onlineMachineIds: Set<String>? = null): List<Pair<String, String>> =
         snapshot.machineIds.distinct().sortedBy { onlineMachineIds != null && it !in onlineMachineIds }.map { it to (snapshot.machineNames[it] ?: it) }
