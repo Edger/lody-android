@@ -181,7 +181,7 @@ private fun ProposalCardView(card: ProposalCard, meId: String?, decide: Proposal
                             }),
                             Modifier.alpha(if (pending) 0f else 1f),
                         )
-                        if (pending) LodyLoadingIndicator(Modifier.size(LodyIconSize.sm), color = colors.textInverse)
+                        if (pending) LodyLoadingIndicator(Modifier.size(LodyIconSize.lg), color = colors.textInverse)
                     }
                 }
             }

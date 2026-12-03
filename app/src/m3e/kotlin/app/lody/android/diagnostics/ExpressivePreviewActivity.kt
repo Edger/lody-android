@@ -168,6 +168,17 @@ private fun ExpressivePreview(initial: String, night: Boolean) {
 @Composable private fun PreviewConversation(modifier: Modifier, running: Boolean, info: () -> Unit) {
     val c = MaterialTheme.colorScheme
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // The production transcript's sending header: the live mark beside the time and name.
+        Column(Modifier.align(Alignment.End), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                app.lody.android.chat.DeliveryMark(app.lody.android.chat.Delivery.Sending)
+                Text("12:27", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+                Text("Edger", style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+            }
+            Surface(shape = RoundedCornerShape(24.dp), color = c.surfaceContainerHigh) {
+                Text("这条消息正在发送。", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
         Surface(Modifier.align(Alignment.End).widthIn(max = 300.dp), shape = RoundedCornerShape(24.dp), color = c.surfaceContainerHigh) {
             Text("保留现在的基础布局，让 Android 的按钮和交互更贴近 Material。", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
         }
