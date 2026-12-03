@@ -248,6 +248,8 @@ object LodyIcons {
         )
     }
 
+    /** iOS `checkmark.circle`: Settle. */
+
     val Back: ImageVector by lazy {
         lodyIcon(
             "Back",
@@ -371,6 +373,8 @@ object LodyIcons {
         )
     }
 
+    /** iOS `trash`: the More menu's Delete icon, a plain can without Lucide's inner lines. */
+
     val Share: ImageVector by lazy {
         lodyIcon(
             "Share",
@@ -379,6 +383,8 @@ object LodyIcons {
             "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8",
         )
     }
+
+    /** iOS `square.and.arrow.up`: Share, a taller open box than Lucide's tray. */
 
     val Download: ImageVector by lazy {
         lodyIcon(
@@ -434,6 +440,8 @@ object LodyIcons {
             "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",
         )
     }
+
+    /** iOS `arrow.uturn.backward.circle`: Move to Focus. */
 
     val Star: ImageVector by lazy {
         lodyIcon(
@@ -552,6 +560,8 @@ object LodyIcons {
             "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z",
         )
     }
+
+    /** iOS `person.crop.circle.badge.checkmark`: Change owner, as the More menu presents it. */
 
     val Agent: ImageVector by lazy {
         lodyIcon(
@@ -955,6 +965,8 @@ object LodyIcons {
         )
     }
 
+    /** iOS `calendar.badge.plus`: Add to Today, with the badge the native menu draws. */
+
     val Redo: ImageVector by lazy {
         lodyIcon(
             "Redo",
@@ -1151,7 +1163,11 @@ object LodyIcons {
     }
 }
 
-private fun lodyIcon(name: String, vararg paths: String, strokeWidth: Float = 1.75f): ImageVector =
+private fun lodyIcon(
+    name: String,
+    vararg paths: String,
+    strokeWidth: Float = 1.75f,
+): ImageVector =
     ImageVector.Builder(
         name = "Lody.$name",
         defaultWidth = 24.dp,
