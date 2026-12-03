@@ -107,6 +107,8 @@ internal fun ProjectIndexList(
     bottom: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
     settledExpanded: Boolean = false,
+    /** Called immediately before the index scrolls the list to a section. */
+    onJump: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val backdrop = LocalLodyBackdrop.current
@@ -178,7 +180,10 @@ internal fun ProjectIndexList(
             selected = index
             interaction++
             jumpJob?.cancel()
-            jumpJob = scope.launch { state.scrollToItem(targets[index]) }
+            jumpJob = scope.launch {
+                onJump?.invoke()
+                state.scrollToItem(targets[index])
+            }
         }
         val latestSelect by rememberUpdatedState<(Int) -> Unit> { select(it) }
         Box(Modifier.fillMaxSize().clipToBounds()) {

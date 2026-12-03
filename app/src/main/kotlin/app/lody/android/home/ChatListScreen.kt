@@ -246,6 +246,15 @@ private const val NEW_SCHEDULE = "+"
 
 private val BarHeight = LodySize.controlLg + LodySpacing.sm
 
+/** One Chats scroll sample, read in a single snapshot so direction and position agree. */
+private data class HomeBarScrollSample(
+    val index: Int,
+    val offset: Int,
+    val scrolling: Boolean,
+    val direction: Int,
+    val firstItemSize: Int,
+)
+
 @Composable
 fun ChatListScreen(
     state: ChatListUiState,
@@ -294,11 +303,27 @@ fun ChatListScreen(
     var barCollapsed by remember { mutableStateOf(false) }
     val threshold = with(LocalDensity.current) { LodySpacing.xxl.toPx() }
     LaunchedEffect(chatsListState, threshold) {
-        snapshotFlow { Triple(chatsListState.firstVisibleItemIndex, chatsListState.firstVisibleItemScrollOffset, chatsListState.isScrollInProgress) }
-            .collect { (index, offset, scrolling) ->
-                barScroll.update(if (index > 0) threshold + offset + 1 else offset.toFloat(), scrolling, threshold)
-                barCollapsed = barScroll.collapsed
-            }
+        snapshotFlow {
+            val index = chatsListState.firstVisibleItemIndex
+            HomeBarScrollSample(
+                index = index,
+                offset = chatsListState.firstVisibleItemScrollOffset,
+                scrolling = chatsListState.isScrollInProgress,
+                direction = when {
+                    chatsListState.lastScrolledForward -> 1
+                    chatsListState.lastScrolledBackward -> -1
+                    else -> 0
+                },
+                firstItemSize = chatsListState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.index == index }?.size ?: 0,
+            )
+        }.collect { sample ->
+            barScroll.update(
+                sample.index, sample.offset, sample.scrolling,
+                sample.direction, sample.firstItemSize, threshold,
+            )
+            barCollapsed = barScroll.collapsed
+        }
     }
     var tab by rememberSaveable { mutableStateOf(HomeTab.Chats) }
     var hideBottomBarForToday by remember { mutableStateOf(false) }
@@ -481,6 +506,13 @@ fun ChatListScreen(
     // The Schedules view menu's Show finished switch: in memory, so ended schedules start hidden.
     var showFinished by remember { mutableStateOf(false) }
     val sections = remember(state.snapshot, grouping, owner, archived) { state.snapshot?.let { ChatListModel.home(it, grouping, owner, archived = archived) }.orEmpty() }
+    // An empty Chats page has no LazyColumn to emit scroll samples, so expand the bar here.
+    LaunchedEffect(tab, searching, sections.isEmpty()) {
+        if (tab == HomeTab.Chats && !searching && sections.isEmpty()) {
+            barScroll.expand()
+            barCollapsed = false
+        }
+    }
     val archivedTimeline = remember(state.snapshot, archived) { if (archived) state.snapshot?.let { ChatListModel.timeline(it, archived = true) }.orEmpty() else emptyList() }
 
     BackHandler(enabled = searching) { closeSearch() }
@@ -706,6 +738,7 @@ fun ChatListScreen(
                 empty = if (archived && state.snapshot != null) stringResource(R.string.home_archived_empty) else state.placeholder,
                 listState = chatsListState,
                 projectIndex = !archived && grouping == HomeGrouping.Project,
+                onProjectIndexJump = { barScroll.ignoreJump() },
                 owners = state.members.takeIf { it.isNotEmpty() },
                 settledExpanded = settledExpanded,
                 onToggleSettled = { settledExpanded = !settledExpanded },
@@ -1342,6 +1375,8 @@ internal fun HomeList(
     owners: Map<String, WorkspaceMember>? = null,
     pinsLabels: Boolean = true,
     projectIndex: Boolean = false,
+    /** Called before the project index scrolls the list programmatically. */
+    onProjectIndexJump: (() -> Unit)? = null,
     /** A long press offers Archive, or in an [archivedList] Unarchive only (iOS row actions). */
     onSetArchived: ((ChatItem, Boolean) -> Unit)? = null,
     /** Opens the rename dialog for an open conversation from its row action menu. */
@@ -1434,7 +1469,8 @@ internal fun HomeList(
     val sectionOrder = shown.mapNotNull { (it.header as? HomeSection.Header.Pinned)?.sectionId }
     // Keep the sticky slot below the app bar; content padding alone scrolls away.
     ProjectIndexList(shown, titles, listState, projectIndex, padding.calculateBottomPadding(),
-        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), settledExpanded = settledExpanded) {
+        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()), settledExpanded = settledExpanded,
+        onJump = onProjectIndexJump) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
