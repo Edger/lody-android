@@ -3,6 +3,7 @@
 package app.lody.android.designsystem
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -41,6 +42,25 @@ object LodyIcons {
             "M4 8v11a2 2 0 0 0 2 2h2",
             "m9 16 3-3 3 3",
             "M2 4a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1H3a1 1 0 0 1 -1-1Z",
+        )
+    }
+
+    /** iOS `archivebox`: Archive, without Lucide's handle line inside the box. */
+    val MenuArchive: ImageVector by lazy {
+        lodyIcon(
+            "MenuArchive",
+            "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1Z",
+            "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8",
+        )
+    }
+
+    /** iOS `tray.and.arrow.up`: Unarchive, an arrow lifting out of a tray. */
+    val MenuUnarchive: ImageVector by lazy {
+        lodyIcon(
+            "MenuUnarchive",
+            "M21 15v4a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2v-4",
+            "m17 8-5-5-5 5",
+            "M12 3v12",
         )
     }
 
@@ -225,6 +245,15 @@ object LodyIcons {
         )
     }
 
+    /** iOS `play.rectangle` as the More menu shows it: the play triangle is filled. */
+    val MenuPlayRectangle: ImageVector by lazy {
+        lodyIcon(
+            "MenuPlayRectangle",
+            "M3 6.5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v11a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2Z",
+            filled = listOf("M10.2 9.2 14.8 12 10.2 14.8Z"),
+        )
+    }
+
     val Pause: ImageVector by lazy {
         lodyIcon(
             "Pause",
@@ -245,6 +274,15 @@ object LodyIcons {
         lodyIcon(
             "Check",
             "M20 6 9 17l-5-5",
+        )
+    }
+
+    /** iOS `checkmark.circle`: Settle. */
+    val MenuCheckCircle: ImageVector by lazy {
+        lodyIcon(
+            "MenuCheckCircle",
+            "M21 12a9 9 0 1 1 -18 0a9 9 0 1 1 18 0Z",
+            "m8 12 2.7 2.8L16.3 9.4",
         )
     }
 
@@ -371,12 +409,32 @@ object LodyIcons {
         )
     }
 
+    /** iOS `trash`: the More menu's Delete icon, a plain can without Lucide's inner lines. */
+    val MenuTrash: ImageVector by lazy {
+        lodyIcon(
+            "MenuTrash",
+            "M3.5 6h17",
+            "M9 6V4.8A1.8 1.8 0 0 1 10.8 3h2.4A1.8 1.8 0 0 1 15 4.8V6",
+            "M5.5 6l.9 13.2A2 2 0 0 0 8.4 21h7.2a2 2 0 0 0 2 -1.8L18.5 6",
+        )
+    }
+
     val Share: ImageVector by lazy {
         lodyIcon(
             "Share",
             "M12 2v13",
             "m16 6-4-4-4 4",
             "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8",
+        )
+    }
+
+    /** iOS `square.and.arrow.up`: Share, a taller open box than Lucide's tray. */
+    val MenuShare: ImageVector by lazy {
+        lodyIcon(
+            "MenuShare",
+            "M8 8H6a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-9a2 2 0 0 0 -2 -2h-2",
+            "M12 15V3",
+            "m8 7 4-4 4 4",
         )
     }
 
@@ -432,6 +490,16 @@ object LodyIcons {
             "Undo",
             "M9 14 4 9l5-5",
             "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",
+        )
+    }
+
+    /** iOS `arrow.uturn.backward.circle`: Move to Focus. */
+    val MenuUndoCircle: ImageVector by lazy {
+        lodyIcon(
+            "MenuUndoCircle",
+            "M21 12a9 9 0 1 1 -18 0a9 9 0 1 1 18 0Z",
+            "M9 10h7a3.5 3.5 0 0 1 0 7",
+            "m12.5 6.5 -3.5 3.5 3.5 3.5",
         )
     }
 
@@ -550,6 +618,20 @@ object LodyIcons {
             "m16 11 2 2 4-4",
             "M16 21v-2a4 4 0 0 0 -4-4H6a4 4 0 0 0 -4 4v2",
             "M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z",
+        )
+    }
+
+    /** iOS `person.crop.circle.badge.checkmark`: Change owner, as the More menu presents it. */
+    val MenuOwner: ImageVector by lazy {
+        lodyIcon(
+            "MenuOwner",
+            "M19.25 10.5a8.75 8.75 0 1 1 -17.5 0a8.75 8.75 0 1 1 17.5 0Z",
+            "M7.4 8.8a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0Z",
+            "M5.3 16.6a4.7 4.7 0 0 1 9.4 0",
+            filled = listOf(
+                "M22.4 18a4.4 4.4 0 1 1 -8.8 0a4.4 4.4 0 1 1 8.8 0Z" +
+                    "M15.6 18.2 17.7 20 20.1 17.2 19.5 16.6 17.6 18.6 16.2 17.3Z",
+            ),
         )
     }
 
@@ -955,6 +1037,21 @@ object LodyIcons {
         )
     }
 
+    /** iOS `calendar.badge.plus`: Add to Today, with the badge the native menu draws. */
+    val MenuCalendarPlus: ImageVector by lazy {
+        lodyIcon(
+            "MenuCalendarPlus",
+            "M21 13V7a2 2 0 0 0 -2 -2H5a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7",
+            "M3 10h18",
+            "M8 2v4",
+            "M16 2v4",
+            filled = listOf(
+                "M22.4 18a4.4 4.4 0 1 1 -8.8 0a4.4 4.4 0 1 1 8.8 0Z" +
+                    "M15.9 17.2h1.5v-1.5h1.6v1.5h1.5v1.6h-1.5v1.5h-1.6v-1.5h-1.5Z",
+            ),
+        )
+    }
+
     val Redo: ImageVector by lazy {
         lodyIcon(
             "Redo",
@@ -1151,7 +1248,13 @@ object LodyIcons {
     }
 }
 
-private fun lodyIcon(name: String, vararg paths: String, strokeWidth: Float = 1.75f): ImageVector =
+private fun lodyIcon(
+    name: String,
+    vararg paths: String,
+    strokeWidth: Float = 1.75f,
+    /** Filled paths, drawn after the strokes; even-odd is what knocks badges' glyphs out. */
+    filled: List<String> = emptyList(),
+): ImageVector =
     ImageVector.Builder(
         name = "Lody.$name",
         defaultWidth = 24.dp,
@@ -1166,6 +1269,13 @@ private fun lodyIcon(name: String, vararg paths: String, strokeWidth: Float = 1.
                 strokeLineWidth = strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
+            )
+        }
+        for (d in filled) {
+            addPath(
+                pathData = addPathNodes(d),
+                fill = SolidColor(Color.Black),
+                pathFillType = PathFillType.EvenOdd,
             )
         }
     }.build()

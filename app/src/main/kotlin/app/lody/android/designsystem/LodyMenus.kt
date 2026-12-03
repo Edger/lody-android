@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -145,6 +148,22 @@ private val MenuMinWidth = 112.dp
 /** Between the anchor and the panel, above or below it. */
 private val MenuGap = 8.dp
 private val MenuMargin = 8.dp
+
+/** A menu row's glyph, sized for a native `UIMenu` image rather than a toolbar icon. */
+private val MenuIconSize = 20.dp
+
+/**
+ * A menu row's icon as iOS draws it in a `UIMenu`: a 20dp glyph in the row's label colour, where
+ * Material's default would be a larger glyph in the muted `onSurfaceVariant` grey.
+ */
+@Composable
+fun LodyMenuIcon(
+    image: ImageVector,
+    contentDescription: String? = null,
+    tint: Color = LodyTheme.colors.textPrimary,
+) {
+    Icon(image, contentDescription, Modifier.size(MenuIconSize), tint = tint)
+}
 
 /** The measured width of the conversation More menu, sized as iOS `UIMenu` sizes it by its widest row. */
 internal val MenuWideWidth = 240.dp
