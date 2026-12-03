@@ -341,6 +341,38 @@ test('requestGrant reuses a fresh workspace grant and refetches after invalidate
  delete globalThis.androidRuntimeMessage;
 });
 
+test('pre-connect grant satisfies the first runtime grant request once and clears on workspace switch',async()=>{
+ const sent=[], events=[];
+ const runtime={receive(text){
+  const e=JSON.parse(text); sent.push(e);
+  if(e.kind==='request' && e.method==='start') {
+   // Simulate vendor/cloud-runtime `start` synchronously requesting a grant before returning.
+   globalThis.androidRuntimeMessage({type:'envelope',envelope:JSON.stringify({v:1,gen:1,kind:'request',id:'g-start',method:'grant',payload:{}})});
+   globalThis.androidRuntimeMessage({type:'envelope',envelope:JSON.stringify({...e,kind:'result',payload:{}})});
+  } else if(e.kind==='request') {
+   globalThis.androidRuntimeMessage({type:'envelope',envelope:JSON.stringify({...e,kind:'result',payload:{}})});
+  }
+ }};
+ const bridge=contractBridge(runtime,event=>events.push(event));
+ try {
+  bridge.grant({token:'initial-tok',gatewayBaseUrl:'https://streams.example.org',expiresIn:300});
+  await bridge.start('w1','u1',true);
+  assert.equal(events.filter(e=>e.type==='grant').length,0,'initial grant must answer start without a second native fetch');
+  const firstReply=sent.find(e=>e.id==='g-start' && e.kind==='result');
+  assert.equal(firstReply?.payload?.token,'initial-tok');
+  // A subsequent runtime grant request (e.g. after 401/expiry) must ask native for a fresh grant.
+  globalThis.androidRuntimeMessage({type:'envelope',envelope:JSON.stringify({v:1,gen:1,kind:'request',id:'g-second',method:'grant',payload:{}})});
+  assert.equal(events.filter(e=>e.type==='grant').length,1);
+  bridge.grant({token:'fresh-tok',gatewayBaseUrl:'https://streams.example.org',expiresIn:300});
+  assert.equal(sent.find(e=>e.id==='g-second' && e.kind==='result')?.payload?.token,'fresh-tok');
+  // Switching workspaces discards any unconsumed prefetched grant from the old workspace.
+  bridge.grant({token:'stale-w1',gatewayBaseUrl:'https://streams.example.org',expiresIn:300});
+  const beforeSwitch=events.filter(e=>e.type==='grant').length;
+  await bridge.start('w2','u1',true);
+  assert.equal(events.filter(e=>e.type==='grant').length,beforeSwitch+1);
+ } finally {delete globalThis.androidRuntimeMessage;}
+});
+
 import {createDispatcher} from '../src/dispatch.mjs';
 test('contract errors preserve their bounded code across dispatch to native',async()=>{
  const replies=[];

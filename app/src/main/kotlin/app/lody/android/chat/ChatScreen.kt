@@ -227,7 +227,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var manualReconnect by remember(id, scope) { mutableStateOf(false) }
     var connectingShown by remember(id, scope) { mutableStateOf(false) }
     LaunchedEffect(scope, id, status) {
-        if (status == "live" || status == "offline") {
+        if (status == "live" || status in ChatPausedStatuses) {
             connectingShown = false
             manualReconnect = false
         } else if (manualReconnect) {
@@ -240,7 +240,6 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     }
     var historyHasMore by remember(id, scope) { mutableStateOf(false) }
     var historyLoading by remember(id, scope) { mutableStateOf(false) }
-    var historySync by remember(id, scope) { mutableStateOf<RoostHistorySync?>(null) }
     // User turns plus queued inputs, as the free-plan quota counts them (runtime `billableTurnCount`).
     var billableTurns by remember(id, scope) { mutableStateOf<Int?>(null) }
     var messages by remember(id, scope) { mutableStateOf(emptyList<SessionMessage>()) }
@@ -390,7 +389,6 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 liveStatus = snapshot.liveStatus
                 sendReady = snapshot.sendReady
                 controlReady = snapshot.controlReady
-                historySync = snapshot.historySync
                 val streamingTail = snapshot.messages.lastOrNull { it.streaming }
                 if (streamingTail != null) {
                     val tailLength = streamingTail.items.lastOrNull { it is TurnItem.Text || it is TurnItem.Thought }?.let {
@@ -2226,14 +2224,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 }
                 }
             }
-            val historyLabel = if (closedOrDraft) null else historySync?.let { historySyncLabel(it) }
-            val connectionSlot = when {
-                closedOrDraft -> null
-                status == "offline" -> "paused"
-                status != "live" && connectingShown -> "connecting"
-                historyLabel != null -> "history"
-                else -> null
-            }
+            val connectionSlot = chatConnectionOverlaySlot(closedOrDraft, status, connectingShown)
             val showScrollToLatest = context.session?.isTabClosed != true && !atLatest && all.isNotEmpty()
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
                 if (connectionSlot != null || showScrollToLatest) {
@@ -2241,20 +2232,17 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                         Box(Modifier.zIndex(1f).fillMaxWidth().padding(bottom = LodySpacing.sm)) {
                             if (connectionSlot != null) {
                                 val paused = connectionSlot == "paused"
-                                val connectionLabel = when (connectionSlot) {
+                                val statusLabel = when (connectionSlot) {
                                     "paused" -> stringResource(R.string.chat_connection_paused)
                                     "connecting" -> liveStatusLabel ?: stringResource(R.string.chat_connection_connecting)
-                                    else -> null
+                                    else -> ""
                                 }
-                                val statusLabel = listOfNotNull(historyLabel, connectionLabel).joinToString("\n")
-                                val inset = if (historyLabel != null) TranscriptMargin + LodySize.controlMd else TranscriptMargin
                                 Box(
                                     Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(horizontal = inset)
+                                        .padding(horizontal = TranscriptMargin)
                                         .lodyFloatingCapsule(surfaceAlpha = LodyOpacity.floatingSurface)
                                         .then(if (paused) Modifier.clickable(role = Role.Button) {
-                                            historySync = null
                                             manualReconnect = true
                                             connectingShown = true
                                             retry++
@@ -2263,7 +2251,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                         .semantics { contentDescription = statusLabel },
                                 ) {
                                     Text(statusLabel, style = LodyTheme.typography.subhead, color = colors.textPrimary,
-                                        maxLines = if (historyLabel == null) 1 else 4, overflow = TextOverflow.Ellipsis)
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             // Web's round "scroll to latest" button, shown once the reader has scrolled up.
@@ -2878,44 +2866,23 @@ private const val UncommittedCacheTtlMs = 5_000L
 /** The conversation page's Status view actions; [tier] decides which apply. */
 internal class StatusMenu(val settle: Boolean, val focus: Boolean, val onLater: () -> Unit, val onSettle: () -> Unit, val onFocus: () -> Unit)
 
-internal data class HistorySyncNotice(
-    val detailRes: Int? = null,
-    val detailArg: Int? = null,
-    val writeBlockedRes: Int? = null,
-)
+private val ChatPausedStatuses = setOf("offline", "failed", "stopped")
 
-/** Web `RoostHistorySyncIndicator`: omit source labels and surface only non-healthy or write-blocked states. */
-internal fun historySyncNotice(sync: RoostHistorySync): HistorySyncNotice? {
-    if (!sync.hasNotice) return null
-    val httpStatus = sync.httpStatus
-    val (detailRes, detailArg) = when (sync.phase) {
-        RoostHistorySync.Phase.Idle, RoostHistorySync.Phase.Ready -> null to null
-        RoostHistorySync.Phase.Checking -> R.string.chat_history_sync_checking to null
-        RoostHistorySync.Phase.Syncing -> R.string.chat_history_sync_syncing to null
-        RoostHistorySync.Phase.Retrying -> when (httpStatus) {
-            403 -> R.string.chat_history_sync_unconfirmed to null
-            null -> R.string.chat_history_sync_retrying to null
-            else -> R.string.chat_history_sync_retrying_http to httpStatus
-        }
-        RoostHistorySync.Phase.Refused -> when (httpStatus) {
-            401, 403 -> R.string.chat_history_sync_denied to null
-            null -> R.string.chat_history_sync_unavailable to null
-            else -> R.string.chat_history_sync_refused to httpStatus
-        }
-    }
-    val writeBlockedRes = if (sync.writeBlocked) R.string.chat_history_sync_write_blocked else null
-    if (detailRes == null && writeBlockedRes == null) return null
-    return HistorySyncNotice(detailRes, detailArg, writeBlockedRes)
-}
-
-@Composable
-private fun historySyncLabel(sync: RoostHistorySync): String? {
-    val notice = historySyncNotice(sync) ?: return null
-    val detail = notice.detailRes?.let { res ->
-        if (notice.detailArg != null) stringResource(res, notice.detailArg) else stringResource(res)
-    }
-    val blocked = notice.writeBlockedRes?.let { stringResource(it) }
-    return listOfNotNull(detail, blocked).takeIf { it.isNotEmpty() }?.joinToString("\n")
+/**
+ * Matches iOS `SessionController+Send.connection(_:)` and `ChatOverlay.slot(connection:liveStatus:)`:
+ * hidden while live or inside the 4 s grace window, `"paused"` on terminal/offline feed status, and
+ * `"connecting"` once the grace window elapses (or after manual reconnect).
+ */
+internal fun chatConnectionOverlaySlot(
+    closedOrDraft: Boolean,
+    status: String,
+    connectingShown: Boolean,
+): String? = when {
+    closedOrDraft -> null
+    status == "live" -> null
+    status in ChatPausedStatuses -> "paused"
+    connectingShown -> "connecting"
+    else -> null
 }
 
 /** Isolates `bottomDockHeightPx` reads to the transcript/empty-state slot during bottom animations. */

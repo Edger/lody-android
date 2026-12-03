@@ -57,10 +57,32 @@ internal class CloudAuthHttp(private val pins: WorkspaceModePins, private val tr
         if (app.lody.android.BackendEnvironment.site != "https://backend.lody.ai") throw AuthFailure("unsupported_local_reset")
         nativeRequest("/api/auth/request-password-reset", JSONObject().put("email", email).put("redirectTo", "https://lody.ai/reset-password"))
     }
-    override suspend fun account(credential: Credential): Account {
-        val session = request("/api/auth/get-session", credential)
-        if (session == "null") throw AuthFailure("auth_expired")
-        val workspaces = request("/api/auth/organization/list", credential)
+    override suspend fun account(credential: Credential): Account = coroutineScope {
+        val sessionCall = async { request("/api/auth/get-session", credential) }
+        val workspacesCall = async { request("/api/auth/organization/list", credential) }
+        val jwtCall = async {
+            try { request("/api/auth/convex/token", credential) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
+        val session = try {
+            sessionCall.await()
+        } catch (error: Throwable) {
+            workspacesCall.cancel()
+            jwtCall.cancel()
+            throw error
+        }
+        if (session == "null") {
+            workspacesCall.cancel()
+            jwtCall.cancel()
+            throw AuthFailure("auth_expired")
+        }
+        val workspaces = try {
+            workspacesCall.await()
+        } catch (error: Throwable) {
+            jwtCall.cancel()
+            throw error
+        }
         val account = decode {
             val user = JSONObject(session).getJSONObject("user")
             val list = JSONArray(workspaces)
@@ -75,18 +97,28 @@ internal class CloudAuthHttp(private val pins: WorkspaceModePins, private val tr
                 user.optString("email").takeUnless { it == "null" }.orEmpty(),
             )
         }
-        return account.copy(workspaces = workspaceModes(credential, account.workspaces))
+        account.copy(workspaces = resolveWorkspaceModes(credential, account.workspaces, jwtCall))
     }
-    override suspend fun workspaceModes(credential: Credential, workspaces: List<Workspace>): List<Workspace> {
+    override suspend fun workspaceModes(credential: Credential, workspaces: List<Workspace>): List<Workspace> =
+        resolveWorkspaceModes(credential, workspaces, prefetchedJwt = null)
+    private suspend fun resolveWorkspaceModes(
+        credential: Credential,
+        workspaces: List<Workspace>,
+        prefetchedJwt: Deferred<String?>?,
+    ): List<Workspace> {
         val rows = workspaces.map { row ->
             val mode = try { pins.observe(row.id, if (row.contentMode == WorkspaceContentMode.E2EE || row.genesisHash != null) WorkspaceContentMode.E2EE else WorkspaceContentMode.UNKNOWN, row.genesisHash) }
                 catch (_: Exception) { pins.mode(row.id) }
             row.copy(contentMode = mode)
         }
-        if (rows.all { it.contentMode == WorkspaceContentMode.E2EE }) return rows
+        if (rows.all { it.contentMode == WorkspaceContentMode.E2EE }) {
+            prefetchedJwt?.cancel()
+            return rows
+        }
         // One budget includes JWT acquisition, semaphore wait and each workspace query.
         return try { withTimeout(6000) {
-            val auth = JSONObject(request("/api/auth/convex/token", credential))
+            val rawJwt = prefetchedJwt?.await() ?: request("/api/auth/convex/token", credential)
+            val auth = JSONObject(rawJwt)
             val bearer = Credential(auth.text("token"))
             val permits = Semaphore(4)
             coroutineScope {

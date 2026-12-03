@@ -312,13 +312,26 @@ class ChatRepository(
                     return@collectLatest
                 }
                 // READY precedes the grant/connect handshake. Retry the read, never a write.
+                var startupRetries = 0
                 while (currentCoroutineContext().isActive) {
                     try {
                         status("syncing")
                         owner.use(scope) { it.execute(RuntimeCommand.WatchSession(id, historyStart(), historyAnchorId())) }
                         break
                     } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (_: Exception) { status("offline"); delay(2_000) }
+                    catch (error: Exception) {
+                        val transientStartup = (error as? RuntimeException)?.fault?.code in setOf(
+                            "runtime_not_ready",
+                            "runtime_command_failed:not_connected",
+                        )
+                        if (transientStartup && startupRetries < 10) {
+                            startupRetries++
+                            delay(200)
+                        } else {
+                            status("offline")
+                            delay(2_000)
+                        }
+                    }
                 }
                 awaitCancellation()
             }

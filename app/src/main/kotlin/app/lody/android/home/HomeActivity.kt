@@ -339,17 +339,30 @@ class HomeActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Reduces account verification and catalog sync state to Home's top-bar status pill, matching iOS
+ * `InboxController.syncState`: syncing while restoring or catching up, connecting when offline or
+ * paused, and live only once verified and synchronized (or when no sync runs for the workspace).
+ */
+internal fun homeSyncState(auth: AuthState, catalog: CatalogState): HomeSyncState {
+    val workspace = catalog.workspace
+    if (workspace != null && workspace.contentMode != WorkspaceContentMode.PLAINTEXT) return HomeSyncState.Live
+    if (!auth.verified) return if (auth.busy) HomeSyncState.Syncing else HomeSyncState.Connecting
+    return when (catalog.phase) {
+        ConnectionPhase.CONNECTING, ConnectionPhase.SYNCING -> HomeSyncState.Syncing
+        ConnectionPhase.UNAVAILABLE, ConnectionPhase.PAUSED -> HomeSyncState.Connecting
+        ConnectionPhase.DISCONNECTED -> if (workspace != null) HomeSyncState.Syncing else HomeSyncState.Live
+        ConnectionPhase.LIVE -> HomeSyncState.Live
+    }
+}
+
 @Composable
 private fun uiState(auth: AuthState, catalog: CatalogState): ChatListUiState {
     val user = auth.account
     val workspace = catalog.workspace
     val snapshot = catalog.snapshot
     // Only actionable connection state reaches the sync pill; a live list shows none.
-    val sync = when (catalog.phase) {
-        ConnectionPhase.CONNECTING, ConnectionPhase.SYNCING -> HomeSyncState.Syncing
-        ConnectionPhase.UNAVAILABLE, ConnectionPhase.PAUSED -> HomeSyncState.Connecting
-        else -> HomeSyncState.Live
-    }
+    val sync = homeSyncState(auth, catalog)
     val placeholder = when {
         workspace?.contentMode == app.lody.android.auth.WorkspaceContentMode.E2EE -> stringResource(R.string.workspace_e2ee_unsupported)
         workspace?.contentMode == app.lody.android.auth.WorkspaceContentMode.UNKNOWN -> stringResource(R.string.workspace_mode_unconfirmed)

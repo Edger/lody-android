@@ -27,8 +27,11 @@ grant and pooled workspace WebSocket connection (`workspaceSocketPoolKey`) with
 no `historyToken` broker or `lody-rh` bucket. The session envelope carries
 `historySync` (`source: 'streams'`, `phase`, optional `httpStatus`, and
 `writeBlocked`) and `historyAnchorId` for reopening paged transcripts. The
-chat connection status shows checking/syncing/retrying/refused states and
-read-only `writeBlocked` status without interrupting reads.
+conversation connection overlay matches iOS `ChatOverlay` (hidden while live or
+within the 4 s grace window, `Connecting` / live status thereafter, and
+`Connection paused, tap to resync` on offline/failed/stopped), while
+`historySync` remains parsed on `SessionSnapshot` and write-blocked refusals
+surface on send without interrupting reads.
 
 The Status view runtime (lody-ios `status-view-runtime`, see PROVENANCE `statusView`)
 vendors the shared Lody layout, planner and golden vectors under

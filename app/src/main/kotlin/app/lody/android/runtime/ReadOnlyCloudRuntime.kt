@@ -24,7 +24,10 @@ internal class ReadOnlyCloudRuntime(
     private val mutableEvents = MutableSharedFlow<RuntimeEmission>()
     override val events: Flow<RuntimeEmission> = mutableEvents.asSharedFlow()
     private var lifetime: CoroutineScope? = null
+    private var connectJob: Job? = null
     private var grantJob: Job? = null
+    private var grantPending = false
+    private var grantRequested = false
     private var connectedGeneration = -1L
     private var firstGrant: ShortLivedGrant? = initialGrant
     private var foreground = true
@@ -36,26 +39,77 @@ internal class ReadOnlyCloudRuntime(
             runtime.events.collect { event ->
                 if (event.generation != state.value.generation) return@collect
                 val requested = event.event
-                if (requested == RuntimeEvent.GrantRequested) refresh()
+                if (requested == RuntimeEvent.GrantRequested) requestGrant()
                 else if (requested is RuntimeEvent.MachineTokenRequested) mint(requested, event.generation)
                 else mutableEvents.emit(event)
             }
         }
         tasks.launch {
-            state.map { it.phase to it.generation }.distinctUntilChanged().collect { (phase, _) ->
+            state.map { it.phase to it.generation }.distinctUntilChanged().collect { (phase, generation) ->
                 grantJob?.cancel(); grantJob = null
-                if (phase == RuntimePhase.READY) refresh()
+                grantPending = false
+                grantRequested = false
+                if (connectedGeneration != generation) {
+                    connectJob?.cancel(); connectJob = null
+                }
+                if (phase == RuntimePhase.READY) {
+                    // Start grant delivery and workspace connect independently so a JS `grant`
+                    // request emitted inside `connect` is never dropped behind `connectJob`.
+                    refresh(fromRequest = false)
+                    if (connectedGeneration != generation) connect(generation)
+                }
             }
         }
         runtime.start()
     }
-    private fun refresh() {
+    private fun requestGrant() {
+        grantPending = true
+        grantRequested = true
+        refresh(fromRequest = true)
+    }
+    private fun connect(generation: Long) {
+        if (!foreground || state.value.phase != RuntimePhase.READY || state.value.generation != generation || connectedGeneration == generation || connectJob?.isActive == true) return
+        connectJob = lifetime?.launch {
+            var failures = 0
+            while (isActive && foreground && state.value.generation == generation && connectedGeneration != generation) {
+                val began = System.nanoTime()
+                try {
+                    val readOnly = try { workspaceReadOnly(scope) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+                    ensureActive()
+                    if (state.value.generation != generation || !foreground) return@launch
+                    val connectArgs = JSONArray().put(scope.workspaceId).put(access.origin).put(scope.accountId).put(readOnly)
+                    access.shardHostSuffix?.let { connectArgs.put(it) }
+                    runtime.call("connect", connectArgs)
+                    connectedGeneration = generation
+                    ConnectionTrace.mark("connect_ok", (System.nanoTime() - began) / 1_000_000)
+                    warmEntitlement()
+                    return@launch
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) {
+                    ConnectionTrace.mark("connect_failed", (System.nanoTime() - began) / 1_000_000)
+                    if (state.value.generation != generation || !foreground) return@launch
+                    if ((error as? RuntimeException)?.fault?.code == "runtime_command_failed:already_connected") {
+                        connectedGeneration = generation
+                        warmEntitlement()
+                        return@launch
+                    }
+                    delay(minOf(15_000L, 1_000L shl minOf(failures++, 4)))
+                }
+            }
+        }
+    }
+    private fun refresh(fromRequest: Boolean) {
+        if (fromRequest) {
+            grantPending = true
+            grantRequested = true
+        }
         if (!foreground || state.value.phase != RuntimePhase.READY || grantJob?.isActive == true) return
         val generation = state.value.generation
         grantJob = lifetime?.launch {
             var failures = 0
             while (isActive && foreground && state.value.generation == generation) {
                 val began = System.nanoTime()
+                val servingRequest = grantRequested
                 try {
                     val grant = firstGrant?.also { firstGrant = null }?.takeIf { it.remainingSeconds() > 30 } ?: provider.request(scope)
                     ConnectionTrace.mark("grant_ok", (System.nanoTime() - began) / 1_000_000)
@@ -64,24 +118,23 @@ internal class ReadOnlyCloudRuntime(
                     if (grantChangesTopology(access, grant)) throw RuntimeException(RuntimeFault("grant_endpoint_changed", RuntimeErrorCategory.AUTH))
                     val payload = JSONObject().put("token", grant.token).put("gatewayBaseUrl", access.origin).put("expiresIn", grant.remainingSeconds().also { if (it <= 0) throw RuntimeException(RuntimeFault("grant_expired", RuntimeErrorCategory.AUTH)) })
                     access.shardHostSuffix?.let { payload.put("shardHostSuffix", it) }
+                    grantPending = false
+                    grantRequested = false
                     runtime.call("grant", JSONArray().put(payload))
-                    if (connectedGeneration != generation) {
-                        val readOnly = try { workspaceReadOnly(scope) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
-                        val connectArgs = JSONArray().put(scope.workspaceId).put(access.origin).put(scope.accountId).put(readOnly)
-                        access.shardHostSuffix?.let { connectArgs.put(it) }
-                        runtime.call("connect", connectArgs)
-                        connectedGeneration = generation
-                        warmEntitlement()
-                    }
-                    return@launch
+                    failures = 0
+                    if (!grantPending) return@launch
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
                     ConnectionTrace.mark("grant_failed", (System.nanoTime() - began) / 1_000_000)
                     if (state.value.generation != generation || !foreground) return@launch
                     val reason = (error as? RuntimeException)?.fault?.code ?: "grant_unavailable"
-                    if (connectedGeneration == generation) runCatching { runtime.call("grant", JSONArray().put(JSONObject.NULL)) }
-                    mutableEvents.emit(RuntimeEmission(generation, RuntimeEvent.SyncFailed(reason)))
-                    if (reason in setOf("auth_expired", "account_changed", "grant_endpoint_changed")) return@launch
+                    val terminal = reason in setOf("auth_expired", "account_changed", "grant_endpoint_changed")
+                    val reportFailure = terminal || servingRequest || grantRequested || connectedGeneration != generation
+                    if (reportFailure) {
+                        if (connectedGeneration == generation) runCatching { runtime.call("grant", JSONArray().put(JSONObject.NULL)) }
+                        mutableEvents.emit(RuntimeEmission(generation, RuntimeEvent.SyncFailed(reason)))
+                    }
+                    if (terminal) return@launch
                     // Retry belongs to native even before JS has a watch loop. Scope/lifecycle cancels it.
                     delay(minOf(30_000L, 2_000L shl minOf(failures++, 4)))
                 }
@@ -113,23 +166,32 @@ internal class ReadOnlyCloudRuntime(
     }
     override suspend fun setActive(active: Boolean) = withContext(Dispatchers.Main.immediate) {
         foreground = active
-        if (!active) { grantJob?.cancel(); grantJob = null }
+        if (!active) {
+            grantJob?.cancel(); grantJob = null
+            connectJob?.cancel(); connectJob = null
+            grantPending = false; grantRequested = false
+        }
         runtime.setActive(active)
     }
-    override suspend fun execute(command: RuntimeCommand): RuntimeResult = when (command) {
-        // Writes the free-plan quotas gate carry the plan, read per write as on iOS.
-        is RuntimeCommand.CreateAndSend -> runtime.execute(command.copy(billing = entitlement()))
-        is RuntimeCommand.SendText -> runtime.execute(command.copy(billing = entitlement()))
-        is RuntimeCommand.MessageAction ->
-            runtime.execute(if (command.kind == "edit" && command.payload.optString("action") == "send") command.copy(billing = entitlement()) else command)
-        is RuntimeCommand.CreateTab -> runtime.execute(command.copy(billing = entitlement()))
-        is RuntimeCommand.TurnQuota -> runtime.execute(command.copy(billing = entitlement()))
-        is RuntimeCommand.GetCreationOptions -> {
-            warmEntitlement()
-            runtime.execute(command)
+    override suspend fun execute(command: RuntimeCommand): RuntimeResult {
+        if (command !is RuntimeCommand.Ping && command !is RuntimeCommand.InspectSchema && command !is RuntimeCommand.WorkspacePlan) {
+            connectJob?.takeIf { it.isActive }?.join()
         }
-        RuntimeCommand.WorkspacePlan -> RuntimeResult.Plan(entitlement()?.optString("effectivePlanTier")?.ifBlank { null })
-        else -> runtime.execute(command)
+        return when (command) {
+            // Writes the free-plan quotas gate carry the plan, read per write as on iOS.
+            is RuntimeCommand.CreateAndSend -> runtime.execute(command.copy(billing = entitlement()))
+            is RuntimeCommand.SendText -> runtime.execute(command.copy(billing = entitlement()))
+            is RuntimeCommand.MessageAction ->
+                runtime.execute(if (command.kind == "edit" && command.payload.optString("action") == "send") command.copy(billing = entitlement()) else command)
+            is RuntimeCommand.CreateTab -> runtime.execute(command.copy(billing = entitlement()))
+            is RuntimeCommand.TurnQuota -> runtime.execute(command.copy(billing = entitlement()))
+            is RuntimeCommand.GetCreationOptions -> {
+                warmEntitlement()
+                runtime.execute(command)
+            }
+            RuntimeCommand.WorkspacePlan -> RuntimeResult.Plan(entitlement()?.optString("effectivePlanTier")?.ifBlank { null })
+            else -> runtime.execute(command)
+        }
     }
     private val entitlementCache = billing?.let { provider ->
         EntitlementCache(fetch = { fetchEntitlement(provider) })
@@ -153,7 +215,8 @@ internal class ReadOnlyCloudRuntime(
         }
 
     override suspend fun stop() = withContext(Dispatchers.Main.immediate) {
-        lifetime?.cancel(); lifetime = null; grantJob = null; firstGrant = null
+        lifetime?.cancel(); lifetime = null; connectJob = null; grantJob = null; firstGrant = null
+        grantPending = false; grantRequested = false
         entitlementCache?.clear()
         runtime.stop()
     }

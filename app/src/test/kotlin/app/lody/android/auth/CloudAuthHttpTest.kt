@@ -153,6 +153,42 @@ class CloudAuthHttpTest {
   val expired=CloudAuthHttp(WorkspaceModePins()) {_,_,_->HttpReply(401,"private server details")}
   try{expired.account(Credential("fixture"));fail()}catch(e:AuthFailure){assertEquals("auth_expired",e.code)}
  }
+ @Test fun accountPrefetchesWorkspacesAndConvexJwtInParallelAndCancelsOnExpiredSession()=runTest {
+  val requested=mutableListOf<String>()
+  val sessionGate=CompletableDeferred<HttpReply>()
+  val workspacesEntered=CompletableDeferred<Unit>()
+  val jwtEntered=CompletableDeferred<Unit>()
+  val api=CloudAuthHttp(WorkspaceModePins()) { path,_,_->
+   requested += path
+   when(path) {
+    "/api/auth/get-session" -> sessionGate.await()
+    "/api/auth/organization/list" -> { workspacesEntered.complete(Unit); HttpReply(200, """[{"id":"w","name":"Work"}]""") }
+    "/api/auth/convex/token" -> { jwtEntered.complete(Unit); HttpReply(200, """{"token":"jwt"}""") }
+    "/api/query" -> HttpReply(200, """{"status":"success","value":{"workspaceId":"w","admission":"legacy-unclassified"}}""")
+    else -> error("Unexpected path: $path")
+   }
+  }
+  val loaded=async { api.account(Credential("fixture")) }
+  workspacesEntered.await()
+  jwtEntered.await()
+  sessionGate.complete(HttpReply(200, """{"user":{"id":"u","name":"User"}}"""))
+  val account=loaded.await()
+  assertEquals(WorkspaceContentMode.PLAINTEXT, account.workspaces.single().contentMode)
+  assertEquals(1, requested.count { it == "/api/auth/convex/token" })
+
+  val cancelledWorkspaces=CompletableDeferred<Unit>()
+  val expiredApi=CloudAuthHttp(WorkspaceModePins()) { path,_,_->
+   when(path) {
+    "/api/auth/get-session" -> HttpReply(200, "null")
+    "/api/auth/organization/list" -> try { awaitCancellation() } finally { cancelledWorkspaces.complete(Unit) }
+    else -> HttpReply(200, """{"token":"jwt"}""")
+   }
+  }
+  try { expiredApi.account(Credential("fixture")); fail("Null session must throw auth_expired") }
+  catch (error: AuthFailure) { assertEquals("auth_expired", error.code) }
+  cancelledWorkspaces.await()
+ }
+
  @Test fun parsesHttpsAvatarsOnly()=runTest {
   val api=CloudAuthHttp(WorkspaceModePins()) {path,_,_-> when(path) {
    "/api/auth/get-session"->HttpReply(200,"""{"user":{"id":"u","name":"Fixture","image":"https://avatars.example/u.png"}}""")

@@ -47,4 +47,41 @@ class ReadOnlyRuntimeTest {
   finally {runtime.stop()}
  }
 
+ @Test fun initialGrantReachesRuntimeWithoutThirtySecondTimeoutOrDuplicateFetch()=runBlocking {
+  val providerCalls=AtomicInteger()
+  val firstSyncFailedAt=CompletableDeferred<Long>()
+  val startedAt=android.os.SystemClock.elapsedRealtime()
+  val provider=GrantProvider {
+   providerCalls.incrementAndGet()
+   ShortLivedGrant("refetched","https://streams.example.org",300)
+  }
+  val runtime=withContext(Dispatchers.Main){
+   ReadOnlyCloudRuntime(
+    InstrumentationRegistry.getInstrumentation().targetContext,
+    RuntimeScope("fixture","workspace"),
+    ShortLivedGrant("initial","https://streams.example.org",300),
+    provider,
+   )
+  }
+  val collector=launch(Dispatchers.Main.immediate) {
+   runtime.events.collect { emission ->
+    if (emission.event is RuntimeEvent.SyncFailed) {
+     firstSyncFailedAt.complete(android.os.SystemClock.elapsedRealtime()-startedAt)
+    }
+   }
+  }
+  try {
+   runtime.start()
+   withTimeout(15000){runtime.state.first{it.phase==RuntimePhase.READY}}
+   val readyMs=android.os.SystemClock.elapsedRealtime()-startedAt
+   val failedMs=withTimeout(45000){firstSyncFailedAt.await()}
+   val deltaMs=failedMs-readyMs
+   assertTrue("Expected fast stream attempt (<10s after READY), got delta=${deltaMs}ms (ready=${readyMs}ms, failed=${failedMs}ms, providerCalls=${providerCalls.get()})", deltaMs < 10_000)
+   assertEquals("Initial valid grant must be delivered without an extra provider fetch", 0, providerCalls.get())
+  } finally {
+   collector.cancel()
+   runtime.stop()
+  }
+ }
+
 }

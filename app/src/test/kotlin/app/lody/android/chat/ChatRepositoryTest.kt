@@ -30,6 +30,37 @@ class ChatRepositoryTest {
         val retryOutcomes = ArrayDeque<String>()
     }
 
+    @Test fun transientNotConnectedRetriesQuicklyWithoutFlashingOffline() = runTest {
+        val scope = RuntimeScope("account", "workspace")
+        var attempts = 0
+        val fake = object : CloudRuntime {
+            override val scope = scope
+            val mutable = MutableStateFlow(RuntimeStatus(phase = RuntimePhase.READY, generation = 1))
+            override val state = mutable.asStateFlow()
+            val emitted = MutableSharedFlow<RuntimeEmission>(extraBufferCapacity = 8)
+            override val events = emitted.asSharedFlow()
+            override suspend fun start() {}
+            override suspend fun stop() {}
+            override suspend fun setActive(active: Boolean) {}
+            override suspend fun execute(command: RuntimeCommand): RuntimeResult {
+                if (command is RuntimeCommand.WatchSession && ++attempts <= 2) {
+                    throw RuntimeException(RuntimeFault("runtime_command_failed:not_connected", RuntimeErrorCategory.RUNTIME))
+                }
+                return RuntimeResult.Accepted
+            }
+        }
+        val owner = RuntimeOwner({ fake }, StandardTestDispatcher(testScheduler))
+        owner.activate(scope); runCurrent()
+        val statuses = mutableListOf<String>()
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            ChatRepository(owner).observe(scope, "s").collect { statuses += it.status }
+        }
+        advanceTimeBy(500); runCurrent()
+        assertEquals(3, attempts)
+        assertFalse("Transient startup race must not flash offline: $statuses", "offline" in statuses)
+        job.cancelAndJoin(); owner.clear()
+    }
+
     @Test fun retryPendingInputReturnsAuthoritativeReconciliationStates() = runTest {
         val scope = RuntimeScope("account", "workspace")
         val fake = Fake(scope)

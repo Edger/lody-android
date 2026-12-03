@@ -1,6 +1,6 @@
 // Translate Android's native command surface to the shared runtime envelope contract.
 export function contractBridge(runtime, emit) {
- const pending=new Map(), grants=new Map(), tokens=new Map(), localGrants=new Set(), reserves=new Map(); let serial=0, workspace='', user='', cachedGrant=null;
+ const pending=new Map(), grants=new Map(), tokens=new Map(), localGrants=new Set(), reserves=new Map(); let serial=0, workspace='', user='', cachedGrant=null, prefetchedGrant=null;
  const tokenOperations=new Set(['previewToken']);
  const receive=envelope=>runtime.receive(JSON.stringify(envelope));
  function contractError(code){
@@ -25,7 +25,15 @@ export function contractBridge(runtime, emit) {
    if(e.kind==='error')p.reject(contractError(e.error?.code));else p.resolve(e.payload);
   } else if(e.kind==='event')emit({type:e.method,...e.payload,...(e.method==='machinePresence'?{presence:JSON.stringify(e.payload)}:{})});
   else if(e.kind==='request') {
-   if(e.method==='grant'){grants.set(e.id,e);emit({type:'grant'});}
+   if(e.method==='grant'){
+    if(prefetchedGrant && prefetchedGrant.expiresAt-Date.now()>30000) {
+     const value=prefetchedGrant.value; prefetchedGrant=null;
+     receive({...e,kind:'result',payload:value});
+    } else {
+     prefetchedGrant=null;
+     grants.set(e.id,e);emit({type:'grant'});
+    }
+   }
    else if(e.method==='shareRequest' && tokenOperations.has(e.payload?.operation) && workspace && e.payload.workspaceId===workspace && e.payload.args?.intent?.workspaceId===workspace && tokens.size<4) {
     // Native returns only the short-lived proof for the verified account and workspace.
     tokens.set(e.id,{e,timer:setTimeout(()=>machineToken(e.id,null),60000)});
@@ -50,7 +58,14 @@ export function contractBridge(runtime, emit) {
  return {
   ping:async()=>{await invoke('ping');return true;},
   setActive:async active=>{await invoke('setActive',{active});return true;},
-  start:async(workspaceId,userId='',active=false,workspaceReadOnly=false)=>{if(workspaceId!==workspace||userId!==user){reserves.clear();cachedGrant=null;}workspace=workspaceId;user=userId;await invoke('start',{workspaceId,userId,active,...(workspaceReadOnly?{workspaceReadOnly:true}:{})});return true;},
+  start:async(workspaceId,userId='',active=false,workspaceReadOnly=false)=>{
+   const switched=(workspace && workspaceId!==workspace) || (user && userId!==user);
+   if(switched){reserves.clear();cachedGrant=null;prefetchedGrant=null;}
+   workspace=workspaceId;user=userId;
+   if(cachedGrant && !cachedGrant.workspace)cachedGrant={...cachedGrant,workspace:workspaceId};
+   await invoke('start',{workspaceId,userId,active,...(workspaceReadOnly?{workspaceReadOnly:true}:{})});
+   return true;
+  },
   probeSchema:()=>workspace?invoke('probeSchema',{workspaceId:workspace}):ready.then(()=>({creationOptionsTrial:{},machines:{}})),
   session:(id,historyStart,historyAnchorId)=>invoke('openSession',{sessionId:id,...(historyStart===undefined?{}:{historyStart}),...(historyAnchorId===undefined?{}:{historyAnchorId})}),
   closeSession:async()=>{await invoke('closeSession',{});return true;},
@@ -148,9 +163,12 @@ export function contractBridge(runtime, emit) {
   grant(value){
    if(value && typeof value==='object' && typeof value.token==='string' && typeof value.gatewayBaseUrl==='string') {
     const expiresIn=typeof value.expiresIn==='number' && Number.isFinite(value.expiresIn) ? value.expiresIn : 300;
-    cachedGrant={workspace,value,expiresAt:Date.now()+expiresIn*1000};
+    const expiresAt=Date.now()+expiresIn*1000;
+    cachedGrant={workspace,value,expiresAt};
+    prefetchedGrant=grants.size===0 ? {value,expiresAt} : null;
    } else {
     cachedGrant=null;
+    prefetchedGrant=null;
    }
    for(const e of grants.values())receive(value?{...e,kind:'result',payload:value}:{...e,kind:'error',payload:undefined,error:{code:'grant_unavailable',retryable:true}});grants.clear();
    for(const waiter of localGrants)waiter(value);localGrants.clear();
@@ -158,6 +176,7 @@ export function contractBridge(runtime, emit) {
   },
   invalidateGrant(failedToken){
    if(!failedToken || cachedGrant?.value?.token===failedToken)cachedGrant=null;
+   if(!failedToken || prefetchedGrant?.value?.token===failedToken)prefetchedGrant=null;
   },
   // A workspace Streams grant for an Android adapter read (the turn's MCP defaults), reusing the
   // latest valid grant delivered for this workspace before asking the native host for a fresh one.
