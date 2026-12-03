@@ -574,7 +574,7 @@
     <string name="usage_open">使用量の詳細を開く（%1$d%% 使用済み）</string>
     <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">コンテキスト</string>
-    <string name="usage_tokens">%1$s / %2$s トークン</string>
+    <string name="usage_tokens">%1$s / %2$s</string>
     <string name="usage_model">モデル使用量</string>
     <string name="usage_unavailable">プロバイダーからこのプランの使用量が報告されていません</string>
     <string name="usage_weekly">週間</string>

@@ -614,7 +614,7 @@
     <string name="usage_open">Open usage details, %1$d%% used</string>
     <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">Context</string>
-    <string name="usage_tokens">%1$s / %2$s tokens</string>
+    <string name="usage_tokens">%1$s / %2$s</string>
     <string name="usage_model">Model usage</string>
     <string name="usage_unavailable">The provider did not report usage for this plan</string>
     <string name="usage_weekly">Weekly</string>

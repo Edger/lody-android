@@ -643,7 +643,7 @@
     <string name="usage_open">Открыть сведения об использовании, использовано %1$d%%</string>
     <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">Контекст</string>
-    <string name="usage_tokens">%1$s / %2$s токенов</string>
+    <string name="usage_tokens">%1$s / %2$s</string>
     <string name="usage_model">Использование модели</string>
     <string name="usage_unavailable">Провайдер не передал данные об использовании для этого тарифа</string>
     <string name="usage_weekly">За неделю</string>

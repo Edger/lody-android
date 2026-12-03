@@ -574,7 +574,7 @@
     <string name="usage_open">사용량 상세 열기, %1$d%% 사용됨</string>
     <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">컨텍스트</string>
-    <string name="usage_tokens">%1$s / %2$s 토큰</string>
+    <string name="usage_tokens">%1$s / %2$s</string>
     <string name="usage_model">모델 사용량</string>
     <string name="usage_unavailable">공급자가 이 요금제의 사용량을 보고하지 않았습니다</string>
     <string name="usage_weekly">주간</string>

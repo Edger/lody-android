@@ -620,7 +620,7 @@
     <string name="usage_open">Abrir detalles de uso, %1$d%% usado</string>
     <string name="usage_percent">%1$d%%</string>
     <string name="usage_context">Contexto</string>
-    <string name="usage_tokens">%1$s / %2$s tokens</string>
+    <string name="usage_tokens">%1$s / %2$s</string>
     <string name="usage_model">Uso del modelo</string>
     <string name="usage_unavailable">El proveedor no informó el uso para este plan</string>
     <string name="usage_weekly">Semanal</string>
