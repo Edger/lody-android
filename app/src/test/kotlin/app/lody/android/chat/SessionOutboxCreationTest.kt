@@ -95,9 +95,42 @@ class SessionOutboxCreationTest {
 
         val record = outbox.creationRecord()!!
         assertEquals("sent", record.phase)
-        assertTrue(record.creation!!.created)
+        // The runtime answered `created`: the creation is dropped and the session stays projected.
+        assertNull(record.creation)
+        assertEquals("s1", record.session?.id)
         // Home keeps the optimistic row until the catalog lists the real session.
         assertEquals("hello", record.optimisticSession!!.title)
+    }
+
+    @Test fun aCreatedSessionAdoptsTheServersSnapshotAndDropsItsCreation() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val storage = MemoryStorage()
+        val server = CatalogSession("s1", "m1", "m1:project", "server title", "idle", false, false, "now", cliType = "builtin", agentType = "claude")
+        fun outbox() = SessionOutbox(
+            storage = storage,
+            tasks = CoroutineScope(dispatcher),
+            catalog = catalog(),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("accepted", null) },
+            create = { _, request -> CreationReceipt(request.sessionId, "created", session = server) },
+            sleep = { },
+        )
+        outbox().submitCreation(testScope, createRequest())
+
+        // The server's session replaces the draft for Home; the create write is forgotten.
+        val record = outbox().creationRecord()!!
+        assertNull(record.creation)
+        assertEquals(server, record.session)
+        assertEquals("server title", record.optimisticSession!!.title)
+
+        // It survives a restart until the catalog lists the session.
+        val restored = outbox().creationRecord()!!
+        assertNull(restored.creation)
+        assertEquals("s1", restored.session?.id)
+        assertEquals("server title", restored.session?.title)
+        assertEquals("m1:project", restored.projectMcpKey)
+        dispatcher.scheduler.advanceUntilIdle()
     }
 
     @Test fun anUncertainCreationWaitsForTheCatalogAndNeverReplaysItself() = runTest {
@@ -133,7 +166,12 @@ class SessionOutboxCreationTest {
         assertEquals("The creation itself is never replayed automatically", 1, creates.size)
         assertEquals(1, sends.size)
         assertEquals("turn-1", sends.single().turnId)
-        assertEquals("sent", outbox.creationRecord()!!.phase)
+        val promoted = outbox.creationRecord()!!
+        assertEquals("sent", promoted.phase)
+        // The catalog's own session replaces the draft snapshot; the creation is gone.
+        assertNull(promoted.creation)
+        assertEquals("s1", promoted.session?.id)
+        assertTrue(promoted.cataloged)
     }
 
     @Test fun aCreationStartsWhileItsDraftTabIsNotObserved() = runTest {
@@ -201,6 +239,7 @@ class SessionOutboxCreationTest {
         outbox.retryCreation(testScope, "s1", "turn-1")
         assertEquals(2, creates)
         assertEquals("sent", outbox.creationRecord()!!.phase)
+        assertNull(outbox.creationRecord()!!.creation)
     }
 
     @Test fun aCreatedFirstTurnSettlesOnceTheTranscriptLoadsEvenWhenItExcludesIt() = runTest {
@@ -288,8 +327,9 @@ class SessionOutboxCreationTest {
 
         val record = outbox.creationRecord()!!
         assertEquals("failed", record.phase)
-        assertTrue(record.creation!!.created)
         // The session exists: its refused first turn must not lock the composer or menus.
+        assertNull(record.creation)
+        assertNotNull(record.session)
         assertFalse(creationPending(record))
         assertFalse(record.blocksInput)
         dispatcher.scheduler.advanceUntilIdle()
@@ -311,7 +351,7 @@ class SessionOutboxCreationTest {
 
         val record = outbox.creationRecord()!!
         assertEquals("failed", record.phase)
-        assertFalse(record.creation!!.created)
+        assertNotNull(record.creation)
         // Nothing exists yet, so the page stays in its creation state.
         assertTrue(creationPending(record))
     }

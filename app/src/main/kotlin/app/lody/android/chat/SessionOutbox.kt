@@ -87,16 +87,14 @@ class SessionOutbox internal constructor(
         val queuedBehavior: String = AppPreferences.QUEUE,
     )
 
-    /** The session a record opens, kept while Home projects it (iOS `record.creation`). */
+    /** The create write a record opens, kept until the runtime answers `created` (iOS `send.creation`). */
     data class Creation(
         val projectId: String?,
         val branch: String?,
         val worktree: Boolean,
         val parentSessionId: String?,
-        /** The title Home shows until the catalog lists the real session. */
+        /** The title Home shows until the server's session replaces the draft. */
         val title: String,
-        /** The runtime answered `created`; the record is now an ordinary first turn. */
-        val created: Boolean = false,
     )
 
     data class Record(
@@ -130,8 +128,12 @@ class SessionOutbox internal constructor(
         val reason: String? = null,
         val reasoningEffortConfigId: String? = null,
         val rpcAccepted: Boolean? = null,
-        /** Present until the runtime answers `created`; the record then becomes a normal send. */
+        /** The create write this record opens; null once the runtime answered `created` (iOS `send.creation`). */
         val creation: Creation? = null,
+        /** The session Home projects: the draft's snapshot, replaced by the server's on `created` (iOS `session`). */
+        val session: CatalogSession? = null,
+        /** The created session's first-turn project MCP key, resolved from the draft (iOS `projectMcpKey`). */
+        val projectMcpKey: String? = null,
         /** The catalog listed the session: Home must not project the optimistic row again. */
         val cataloged: Boolean = false,
     ) {
@@ -140,13 +142,7 @@ class SessionOutbox internal constructor(
 
         /** The optimistic Home row for a record that opens a session. */
         val optimisticSession: CatalogSession?
-            get() = creation?.let {
-                CatalogSession(
-                    sessionId, machineId, it.projectId ?: "${machineId}:unassigned",
-                    it.title.take(200), "idle", false, false, at,
-                    parentSessionId = it.parentSessionId,
-                )
-            }
+            get() = session
 
         fun delivery(sessionLive: Boolean): Delivery = when (phase) {
             "creating" -> Delivery.Sending
@@ -237,6 +233,7 @@ class SessionOutbox internal constructor(
         if (k in inflight) return
         val existing = mutable.value[k]
         if (existing != null && existing.blocksInput) return
+        val at = Instant.now().toString()
         val record = Record(
             scope = scope,
             sessionId = request.sessionId,
@@ -251,7 +248,7 @@ class SessionOutbox internal constructor(
                 name.takeIf { it.isNotBlank() }?.let { MessageAttachment(it, block.optString("type") == "image") }
             },
             attachmentBlocks = request.attachments,
-            at = Instant.now().toString(),
+            at = at,
             machineId = request.machineId,
             cliType = request.cliType.orEmpty(),
             agentType = request.agentType.orEmpty(),
@@ -274,6 +271,23 @@ class SessionOutbox internal constructor(
                 parentSessionId = request.parentSessionId,
                 title = request.optimisticTitle,
             ),
+            // iOS `CreateDraftRecord`: the draft's own session snapshot, replaced by the server's
+            // when the create write answers, so Home can show it before the catalog lists it.
+            session = CatalogSession(
+                request.sessionId,
+                request.machineId,
+                request.projectId?.takeIf { it.isNotBlank() } ?: "${request.machineId}:unassigned",
+                request.optimisticTitle.take(200),
+                "idle",
+                false,
+                false,
+                at,
+                parentSessionId = request.parentSessionId,
+                cliType = request.cliType,
+                agentType = request.agentType,
+                agentConfigId = request.agentConfigId,
+            ),
+            projectMcpKey = firstTurnProjectMcpKey(request.projectId, request.parentSessionId),
         )
         clearReconcileState(k)
         put(k, record)
@@ -288,8 +302,8 @@ class SessionOutbox internal constructor(
         if (existing.turnId != turnId || existing.creation == null || k in inflight) return
         clearReconcileState(k)
         // The catalog already shows the session: it was created, so only its first turn is left.
-        val created = existing.creation.created || catalog.value.snapshot?.sessions?.any { it.id == sessionId } == true
-        put(k, if (created) existing.copy(phase = "waiting", creation = existing.creation.copy(created = true), reason = null)
+        val listed = catalog.value.snapshot?.sessions?.firstOrNull { it.id == sessionId }
+        put(k, if (listed != null) existing.copy(phase = "waiting", creation = null, session = listed, cataloged = true, reason = null)
             else existing.copy(phase = "waiting", reason = null))
         schedule()
     }
@@ -298,7 +312,7 @@ class SessionOutbox internal constructor(
     fun cataloged(scope: RuntimeScope, sessionIds: Set<String>) {
         if (sessionIds.isEmpty()) return
         val updates = mutable.value.filter { (k, record) ->
-            record.scope == scope && record.sessionId in sessionIds && record.creation != null && !record.cataloged
+            record.scope == scope && record.sessionId in sessionIds && record.session != null && !record.cataloged
         }
         if (updates.isEmpty()) return
         for ((k, record) in updates) put(k, record.copy(cataloged = true))
@@ -369,8 +383,9 @@ class SessionOutbox internal constructor(
         val existing = mutable.value[k] ?: return
         // A created session's accepted or queued first turn is settled by the conversation's own
         // transcript having loaded, even when its bounded window already excludes the first turn.
+        val created = existing.creation == null && existing.session != null
         val written = shouldAcknowledgeOutbox(existing, landedTurnIds, settledTurnIds) ||
-            (existing.creation?.created == true && transcriptLoaded && existing.phase in setOf("sent", "queued"))
+            (created && transcriptLoaded && existing.phase in setOf("sent", "queued"))
         if ((k !in inflight || k in reconcilingKeys) && written) {
             if (k in reconcilingKeys) {
                 reconcilingKeys.remove(k)
@@ -431,13 +446,15 @@ class SessionOutbox internal constructor(
         val catalogState = catalog.value
         val activeWorkspace = catalogState.workspace?.id
         val catalogLive = catalogState.phase == ConnectionPhase.LIVE
-        val catalogSessions = catalogState.snapshot?.sessions?.mapTo(mutableSetOf()) { it.id }.orEmpty()
+        val catalogSessions = catalogState.snapshot?.sessions?.associateBy { it.id }.orEmpty()
         // An uncertain creation whose session the catalog now lists was written after all: it
-        // becomes an ordinary first turn, which upstream deduplicates by the same turn id.
+        // adopts the catalog's session and becomes an ordinary first turn, which upstream
+        // deduplicates by the same turn id.
         for ((k, record) in mutable.value) {
-            if (record.creation != null && !record.creation.created && record.phase == "unknown" &&
-                record.scope.workspaceId == activeWorkspace && record.sessionId in catalogSessions) {
-                put(k, record.copy(phase = "waiting", creation = record.creation.copy(created = true)))
+            val listed = catalogSessions[record.sessionId]
+            if (record.creation != null && record.phase == "unknown" &&
+                record.scope.workspaceId == activeWorkspace && listed != null) {
+                put(k, record.copy(phase = "waiting", creation = null, session = listed, cataloged = true))
             }
         }
         val records = mutable.value
@@ -451,7 +468,7 @@ class SessionOutbox internal constructor(
         for ((k, record) in records) {
             if (k in inflight) continue
             val fg = foregrounds[k]
-            if (retryPending != null && record.phase in setOf("unknown", "uploaded") && record.creation?.created != false) {
+            if (retryPending != null && record.phase in setOf("unknown", "uploaded") && record.creation == null) {
                 val ready = if (fg != null) fg.live else (catalogLive && record.scope.workspaceId == activeWorkspace && backgroundActive < MAX_BACKGROUND_SENDS)
                 if (ready && canReconcileNow(k, record.turnId)) {
                     if (fg == null) backgroundActive++
@@ -525,7 +542,7 @@ class SessionOutbox internal constructor(
 
     private fun start(k: String, record: Record, fg: Foreground?) {
         // A record whose session does not exist yet is `creating`, not `sending` (iOS `marked`).
-        val sending = record.copy(phase = if (record.creation?.created == false) "creating" else "sending", reason = null)
+        val sending = record.copy(phase = if (record.creation != null) "creating" else "sending", reason = null)
         put(k, sending)
         val job = tasks.launch {
             try {
@@ -542,7 +559,7 @@ class SessionOutbox internal constructor(
         val scope = record.scope
         val sessionId = record.sessionId
         val creation = record.creation
-        if (creation != null && !creation.created) {
+        if (creation != null) {
             val creator = create
             if (creator == null) {
                 val failed = record.copy(phase = "failed", reason = "creation_unavailable")
@@ -561,10 +578,12 @@ class SessionOutbox internal constructor(
             if (mutable.value[k]?.turnId != record.turnId) return
             when (receipt.state) {
                 "created" -> {
-                    // The session exists; this record is now an ordinary first turn.
+                    // The session exists (iOS `dropCreation`): the runtime's session replaces the
+                    // draft snapshot and this record is now an ordinary first turn.
                     val sending = record.copy(
                         phase = "sending", reason = null,
-                        creation = creation.copy(created = true),
+                        creation = null,
+                        session = receipt.session ?: record.session,
                     )
                     put(k, sending)
                     dispatch(k, sending, fg)
@@ -628,7 +647,7 @@ class SessionOutbox internal constructor(
             quotes = record.quotes,
             mcpServerIds = record.mcpServerIds,
             // The created session's first turn resolves the project's default MCP servers.
-            projectMcpKey = record.creation?.takeIf { it.created }?.let(::projectMcpKey),
+            projectMcpKey = record.projectMcpKey,
         )
         var reason: String? = null
         var rpcAccepted: Boolean? = null
@@ -692,11 +711,11 @@ class SessionOutbox internal constructor(
     )
 
     /** The first turn's project MCP default key (iOS `projectMcpKey`); a Tab or group has none. */
-    private fun projectMcpKey(creation: Creation): String? {
-        if (creation.parentSessionId != null) return null
-        val projectId = creation.projectId?.takeIf { it.isNotBlank() } ?: return null
-        if (projectId.startsWith("group:")) return null
-        return if (projectId.startsWith("github:")) "github:" + projectId.removePrefix("github:").trim().lowercase() else projectId
+    private fun firstTurnProjectMcpKey(projectId: String?, parentSessionId: String?): String? {
+        if (parentSessionId != null) return null
+        val project = projectId?.takeIf { it.isNotBlank() } ?: return null
+        if (project.startsWith("group:")) return null
+        return if (project.startsWith("github:")) "github:" + project.removePrefix("github:").trim().lowercase() else project
     }
 
     private fun loadInitial(): Map<String, Record> {
@@ -737,9 +756,22 @@ class SessionOutbox internal constructor(
                 put("worktree", creation.worktree)
                 creation.parentSessionId?.let { put("parentSessionId", it) }
                 put("title", creation.title)
-                if (creation.created) put("created", true)
             })
         }
+        record.session?.let { session ->
+            put("session", JSONObject().apply {
+                put("id", session.id)
+                put("machineId", session.machineId)
+                put("projectId", session.projectId)
+                put("title", session.title)
+                put("status", session.status)
+                put("archived", session.archived)
+                put("pinned", session.pinned)
+                put("createdAt", session.createdAt)
+                CatalogJson.putSession(this, session)
+            })
+        }
+        record.projectMcpKey?.let { put("projectMcpKey", it) }
         if (record.cataloged) put("cataloged", true)
         put("at", record.at)
         put("machineId", record.machineId)
@@ -803,7 +835,22 @@ class SessionOutbox internal constructor(
                 worktree = saved.optBoolean("worktree", false),
                 parentSessionId = saved.opt("parentSessionId") as? String,
                 title = saved.optString("title"),
-                created = saved.optBoolean("created", false),
+            )
+        }
+        val session = json.optJSONObject("session")?.let { saved ->
+            val id = saved.optString("id").takeIf { it.isNotBlank() } ?: return@let null
+            CatalogJson.session(
+                CatalogSession(
+                    id,
+                    saved.optString("machineId"),
+                    saved.optString("projectId"),
+                    saved.optString("title"),
+                    saved.optString("status", "idle"),
+                    saved.optBoolean("archived"),
+                    saved.optBoolean("pinned"),
+                    saved.optString("createdAt"),
+                ),
+                saved,
             )
         }
         val role = when (json.optString("roleKind", "inherit")) {
@@ -855,6 +902,8 @@ class SessionOutbox internal constructor(
             reasoningEffortConfigId = (json.opt("reasoningEffortConfigId") as? String)?.takeIf { it.isNotBlank() },
             rpcAccepted = if (json.has("rpcAccepted") && !json.isNull("rpcAccepted")) json.optBoolean("rpcAccepted") else null,
             creation = creation,
+            session = session,
+            projectMcpKey = (json.opt("projectMcpKey") as? String)?.takeIf { it.isNotBlank() },
             cataloged = json.optBoolean("cataloged", false),
         )
     }

@@ -268,7 +268,12 @@ open class WebViewRuntime internal constructor(
             val request = CreationJson.request(command.request).put("preferRoost", backend.preferRoost)
             command.billing?.let { request.put("billingEntitlement", it) }
             val value = call("createSession", JSONArray().put(request), CommandDeadline.WRITE) as JSONObject
-            RuntimeResult.Created(CreationReceipt(command.request.sessionId, value.getString("state"), value.optString("reason").ifBlank { null }))
+            RuntimeResult.Created(CreationReceipt(
+                command.request.sessionId,
+                value.getString("state"),
+                value.optString("reason").ifBlank { null },
+                session = value.optJSONObject("session")?.let(CatalogJson::createdSession),
+            ))
         }
         is RuntimeCommand.SendText -> {
             val request = command.request

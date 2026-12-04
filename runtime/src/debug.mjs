@@ -56,7 +56,7 @@ async function compatibility() {
 }
 const creationFixture=createCommands({
  creationOptions:()=>({agents:[{id:'fixture-agent',name:'Fixture assistant',machineId:'fixture-machine',cliType:'builtin',agentType:'codex'}],capabilities:[]}),
- createSession:async()=>({state:'created'}),ensureSession:async()=>true,releaseReserve:async()=>true,
+ createSession:async args=>({state:'created',session:{id:args.sessionId,machineId:args.machineId,projectId:args.projectId??`${args.machineId}:unassigned`,title:args.title??args.text??'',status:'idle',archived:false,pinned:false,createdAt:new Date().toISOString()}}),ensureSession:async()=>true,releaseReserve:async()=>true,
 },async args=>({state:args.text==='中文 😀'?'accepted':'not_sent'}),()=>({workspaceId:'fixture',userId:'fixture-user'}));
 globalThis.androidDispatch = createDispatcher(runtime, emit, {
   ...creationFixture,
