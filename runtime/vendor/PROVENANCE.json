@@ -886,5 +886,27 @@
       "src/runtime/create-session.ts"
     ],
     "note": "Writes the worktree's chosen base branch into a local project ref (web `project.branch`): CreateSession already accepted `branch` and `useWorktree`, but the local ref kept only `useWorktree`, so the worktree started from the checkout's current branch. Selectively mirrored from the iOS runtime commit; dependencies and licenses are unchanged. Proposed upstream as LodyAI/lody-ios#279."
+  },
+  "transcriptDuplicateIdHardening": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "32c2234fe12eff6b0fea5058cb27595df30deeac",
+    "pullRequest": "https://github.com/LodyAI/lody-ios/pull/286",
+    "files": [
+      "src/runtime/project.ts",
+      "src/runtime/operation-presentation.ts"
+    ],
+    "note": "Deduplicates projected entry IDs across history and activeQueued, deduplicates itemIds within entries and subagent runs (guarding empty/duplicate toolCallId), coerces scalar fields and permission options in project.ts, and guards missing/duplicate deliveryId, status, and item.error in operation-presentation.ts. Mirrored verbatim from iOS cloud-runtime; dependencies and licenses are unchanged."
+  },
+  "createSessionReadinessWait": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "66130de87245f27368c3d322f623febb035a27df",
+    "pullRequest": "https://github.com/LodyAI/lody-ios/pull/285",
+    "files": [
+      "contract/runtime-contract.json",
+      "src/contract/sessions.ts",
+      "src/runtime/handlers/sessions.ts",
+      "src/runtime/index.ts"
+    ],
+    "note": "Tracks active LoroRepo reconnecting transitions in state.catchingUp (clearing immediately on error while down or disconnected), adds bounded waitCatchUp for meta and target machineId in createSession and createTab, and introduces CreateSessionRejectReason (metadata_not_ready, machine_not_ready, connection_switched) so transient wake/bootstrap timing is distinguished from permanent selection rejection. Mirrored verbatim from iOS cloud-runtime; dependencies and licenses are unchanged."
   }
 }
