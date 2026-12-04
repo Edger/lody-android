@@ -243,7 +243,9 @@ class SessionOutbox internal constructor(
             shownReferences = request.displayReferences,
             quotes = emptyList(),
             files = emptyList(),
-            previews = request.attachments.mapNotNull { block ->
+            // The form's own previews keep picked pictures' local bytes for the first bubble;
+            // otherwise fall back to the uploaded blocks' names.
+            previews = request.previews.takeIf { it.isNotEmpty() } ?: request.attachments.mapNotNull { block ->
                 val name = block.optString("fileName").ifBlank { block.optString("name") }
                 name.takeIf { it.isNotBlank() }?.let { MessageAttachment(it, block.optString("type") == "image") }
             },
@@ -406,6 +408,25 @@ class SessionOutbox internal constructor(
         foregrounds.clear()
         mutable.value = emptyMap()
         storage.clear()
+    }
+
+    /**
+     * Absolute cache-copy paths the persisted records still reference, so the startup prune keeps
+     * the bytes a pending turn needs for Retry.
+     */
+    fun referencedImports(): Set<String> = buildSet {
+        for (raw in storage.readAll().values) {
+            val record = runCatching { decode(JSONObject(raw)) }.getOrNull() ?: continue
+            record.files.forEach { file ->
+                if (file.uri.scheme == "file") file.uri.path?.let(::add)
+            }
+            record.previews.forEach { preview ->
+                preview.localUri?.let { rawUri ->
+                    runCatching { android.net.Uri.parse(rawUri) }.getOrNull()
+                        ?.takeIf { it.scheme == "file" }?.path?.let(::add)
+                }
+            }
+        }
     }
 
     private fun clearReconcileState(k: String) {
@@ -602,6 +623,17 @@ class SessionOutbox internal constructor(
                 }
             }
         }
+        // A send persisted before files were stored (or whose files no longer decode) must not retry
+        // into a text-only turn: fail it, and handBack returns whatever is still readable. A
+        // creation's first turn already uploaded its blocks, so it carries no files by design.
+        if (record.creation == null && record.attachmentBlocks.isEmpty() &&
+            record.previews.isNotEmpty() && record.files.size < record.previews.size
+        ) {
+            val failed = record.copy(phase = "failed", reason = "upload_failed")
+            put(k, failed)
+            failureEvents.tryEmit(Failure(scope, sessionId, record.turnId, "upload_failed", uploadFailed = true, record = failed))
+            return
+        }
         if (record.files.isNotEmpty()) {
             val early = try { turnQuota(scope, sessionId) }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -747,7 +779,16 @@ class SessionOutbox internal constructor(
         put("shownText", record.shownText)
         put("shownReferences", JSONArray(record.shownReferences.map { JSONObject().put("start", it.start).put("end", it.end) }))
         put("quotes", JSONArray(record.quotes.map { JSONObject().put("id", it.id).put("snapshot", it.snapshot).put("comment", it.comment) }))
-        put("previews", JSONArray(record.previews.map { JSONObject().put("name", it.name).put("image", it.image) }))
+        put("previews", JSONArray(record.previews.map { preview ->
+            JSONObject().put("name", preview.name).put("image", preview.image).apply {
+                preview.localUri?.let { put("localUri", it) }
+            }
+        }))
+        // The picked attachments themselves, so a restored turn can still upload what its bubble shows.
+        put("files", JSONArray(record.files.map { file ->
+            JSONObject().put("id", file.id).put("uri", file.uri.toString()).put("name", file.name)
+                .put("mime", file.mime).put("size", file.size).put("image", file.image)
+        }))
         if (record.attachmentBlocks.isNotEmpty()) put("attachmentBlocks", JSONArray(record.attachmentBlocks))
         record.creation?.let { creation ->
             put("creation", JSONObject().apply {
@@ -824,7 +865,22 @@ class SessionOutbox internal constructor(
         val previews = (0 until previewsArray.length()).mapNotNull { index ->
             val item = previewsArray.optJSONObject(index) ?: return@mapNotNull null
             val name = item.optString("name").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            MessageAttachment(name, item.optBoolean("image"))
+            MessageAttachment(name, item.optBoolean("image"), localUri = (item.opt("localUri") as? String)?.takeIf { it.isNotBlank() })
+        }
+        val filesArray = json.optJSONArray("files") ?: JSONArray()
+        val files = (0 until filesArray.length()).mapNotNull { index ->
+            val item = filesArray.optJSONObject(index) ?: return@mapNotNull null
+            val raw = (item.opt("uri") as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val uri = runCatching { android.net.Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
+            if (uri.scheme !in setOf("file", "content")) return@mapNotNull null
+            PendingAttachment(
+                id = (item.opt("id") as? String)?.takeIf { it.isNotBlank() } ?: java.util.UUID.randomUUID().toString(),
+                uri = uri,
+                name = item.optString("name"),
+                mime = item.optString("mime"),
+                size = item.optLong("size", -1L),
+                image = item.optBoolean("image"),
+            )
         }
         val blocksArray = json.optJSONArray("attachmentBlocks") ?: JSONArray()
         val attachmentBlocks = (0 until blocksArray.length()).mapNotNull { blocksArray.optJSONObject(it) }
@@ -880,7 +936,7 @@ class SessionOutbox internal constructor(
             shownText = json.optString("shownText", text),
             shownReferences = refs,
             quotes = quotes,
-            files = emptyList(),
+            files = files,
             previews = previews,
             attachmentBlocks = attachmentBlocks,
             at = json.optString("at", Instant.now().toString()),

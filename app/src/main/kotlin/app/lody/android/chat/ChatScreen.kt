@@ -880,15 +880,22 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             if (failure.scope != scope || failure.sessionId != id) return@collect
             // A Retry turn that was not sent leaves its failure retryable again.
             retriedFailure = null
-            fun handBack() {
-                if (prompt.isEmpty() && attachments.isEmpty() && quotes.isEmpty()) {
-                    val rec = failure.record
-                    prompt = rec.text
-                    field = androidx.compose.ui.text.input.TextFieldValue(rec.text, androidx.compose.ui.text.TextRange(rec.text.length))
-                    attachments = rec.files
-                    quotes = rec.quotes
-                    application.sessionOutbox.forget(scope, id, rec.turnId)
+            suspend fun handBack() {
+                val empty = prompt.isEmpty() && attachments.isEmpty() && quotes.isEmpty()
+                if (!empty) return
+                val rec = failure.record
+                // A restored turn can outlive the picker's grant (only copied picks survive), so
+                // hand back the attachments whose bytes are still readable instead of dead chips.
+                val restorable = if (rec.files.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+                    rec.files.filter { file -> SessionAttachmentUploads.readable(appContext.contentResolver, file.uri) }
                 }
+                // The check above can be stale by the time the reads return: a new draft wins.
+                if (prompt.isNotEmpty() || attachments.isNotEmpty() || quotes.isNotEmpty()) return
+                prompt = rec.text
+                field = androidx.compose.ui.text.input.TextFieldValue(rec.text, androidx.compose.ui.text.TextRange(rec.text.length))
+                attachments = restorable
+                quotes = rec.quotes
+                application.sessionOutbox.forget(scope, id, rec.turnId)
             }
             if (failure.uploadFailed) {
                 handBack()
@@ -949,12 +956,13 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                         return@launch
                     }
                     submittingDraft = false
-                    onSubmitDraftTab(baseRequest.copy(attachments = blocks))
+                    onSubmitDraftTab(baseRequest.copy(attachments = blocks, previews = files.map { it.preview() }))
                 }
             }
             return@sendText
         }
-        val shown = files.map { MessageAttachment(it.name, it.image) }
+        // Pictures keep their picked bytes so the waiting bubble draws them before upload ends.
+        val shown = files.map { it.preview() }
         val explicit = chosen || pendingExplicit != null
         application.sessionOutbox.submit(
             SessionOutbox.Record(
@@ -1060,10 +1068,17 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val currentQuotePassage by rememberUpdatedState(quotePassage)
     val quoter = remember { { passage: String -> currentQuotePassage(passage) } }
     // Web's limits: at most 8 images and 8 files per turn; extra picks are dropped with a notice.
+    // Only a plaintext composer keeps picked pictures on disk for its waiting bubble (iOS temp copy).
+    val attachmentImports = remember(appContext, persistDraft) {
+        if (persistDraft) SessionAttachmentUploads.importsDir(appContext) else null
+    }
     val addAttachments: (List<PendingAttachment>, Boolean) -> Unit = { picked, unreadable ->
         val oversized = picked.filter(SessionAttachmentUploads::oversized)
         val merged = attachments + (picked - oversized.toSet())
         val kept = merged.filter { it.image }.take(8) + merged.filter { !it.image }.take(8)
+        val keptIds = kept.mapTo(mutableSetOf()) { it.id }
+        val dropped = picked.filterNot { it.id in keptIds }
+        attachmentImports?.let { dir -> coroutines.launch(Dispatchers.IO) { SessionAttachmentUploads.discard(dropped, dir) } }
         attachments = merged.filter { it in kept }
         if (oversized.isNotEmpty()) coroutines.launch { snackbar.showSnackbar(appContext.getString(R.string.chat_attach_too_large, SessionAttachmentUploads.FILE_LIMIT_MB, oversized.first().name)) }
         else if (kept.size < merged.size) coroutines.launch { snackbar.showSnackbar(attachLimit) }
@@ -1081,11 +1096,16 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         if (uris.isNotEmpty()) {
             coroutines.launch {
                 val picked = withContext(Dispatchers.IO) {
-                    uris.mapNotNull { uri ->
-                        try { SessionAttachmentUploads.describe(resolver, uri, image = image) }
-                        catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) { null }
+                    val described = mutableListOf<PendingAttachment>()
+                    for (uri in uris) {
+                        try {
+                            SessionAttachmentUploads.describe(resolver, uri, image = image, imports = attachmentImports)?.let(described::add)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                        }
                     }
+                    described
                 }
                 addAttachments(picked, picked.size < uris.size)
             }
@@ -2417,7 +2437,11 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                     onToggleMcpServer = { serverId ->
                                         pickedMcpIds = SessionMcpSelection.toggled(selectedMcpIds, serverId)
                                     },
-                                    onRemoveAttachment = { removed -> attachments = attachments.filterNot { it.id == removed } },
+                                    onRemoveAttachment = { removed ->
+                                        val dropped = attachments.filter { it.id == removed }
+                                        attachmentImports?.let { dir -> coroutines.launch(Dispatchers.IO) { SessionAttachmentUploads.discard(dropped, dir) } }
+                                        attachments = attachments.filterNot { it.id == removed }
+                                    },
                                     quotes = quotes,
                                     onOpenQuote = { card -> quoteEditor = QuoteEditing(card.id, card.snapshot, card.comment) },
                                     onRemoveQuote = { removed -> quotes = quotes.filterNot { it.id == removed } },

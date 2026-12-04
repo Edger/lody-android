@@ -143,6 +143,7 @@ open class LodyApplication : Application() {
             if (::notifications.isInitialized) notifications.clear()
             pendingSessionLinks.value = null
             app.lody.android.chat.ComposerDrafts.clear(this)
+            app.lody.android.chat.SessionAttachmentUploads.clearImports(this)
             app.lody.android.chat.ChatShareImageExporter.clearCache(this)
             app.lody.android.chat.LocalAttachmentImages.clear()
             sessionOutbox.clear()
@@ -166,6 +167,8 @@ open class LodyApplication : Application() {
         }
         today = app.lody.android.today.RuntimeTodayService(runtimeOwner, account, todaySnapshots)
         cloud = CatalogRepository(account, runtimeOwner, applicationScope, cache) { scope, grant -> prepared = scope to grant }
+        // Keep the copies a restored pending turn still needs; only unreferenced ones expire.
+        app.lody.android.chat.SessionAttachmentUploads.pruneStaleImports(this, sessionOutbox.referencedImports())
         notifications = app.lody.android.notifications.PushNotifications(this, account, applicationScope)
         ProcessLifecycleOwner.get().lifecycle.addObserver(notifications)
         ProcessLifecycleOwner.get().lifecycle.addObserver(RuntimeLifecycle(runtimeOwner, applicationScope, NetworkAvailability(this).available) {

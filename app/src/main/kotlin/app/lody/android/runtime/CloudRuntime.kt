@@ -582,12 +582,14 @@ sealed interface RoleSend {
 }
 /**
  * A turn's attachment; [turnImage] is the addressable picture and [file] an uploaded file the
- * reader can open.
+ * reader can open. [localUri] is a picture the device still holds from the picker, drawn as its
+ * tile until the uploaded image is addressable (iOS `ChatMessageAttachment.localURI`).
  */
 data class MessageAttachment(
     val name: String, val image: Boolean,
     val turnImage: TurnImage? = null,
     val file: app.lody.android.chat.SessionFileRef? = null,
+    val localUri: String? = null,
 )
 /**
  * The latest user turn's run config (runtime session `composer`), what the next turn would use.
