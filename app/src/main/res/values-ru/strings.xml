@@ -213,6 +213,7 @@
     <string name="create_branch_local">локальная</string>
     <string name="create_branch_remote">удалённая</string>
     <string name="create_no_branches">Нет доступных веток</string>
+    <string name="create_branches_search_empty">Нет веток по запросу «%1$s»</string>
     <string name="create_mode_auto">Авто</string>
     <string name="chat_working">Выполняется…</string>
     <string name="chat_finished_working">Детали выполнения</string>

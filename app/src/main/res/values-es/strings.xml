@@ -211,6 +211,7 @@
     <string name="create_branch_local">local</string>
     <string name="create_branch_remote">remota</string>
     <string name="create_no_branches">No hay ramas disponibles</string>
+    <string name="create_branches_search_empty">Ninguna rama coincide con “%1$s”</string>
     <string name="create_mode_auto">Automático</string>
     <string name="chat_working">Trabajando…</string>
     <string name="chat_finished_working">Detalles de ejecución</string>

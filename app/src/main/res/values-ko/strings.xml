@@ -207,6 +207,7 @@
     <string name="create_branch_local">로컬</string>
     <string name="create_branch_remote">원격</string>
     <string name="create_no_branches">사용 가능한 브랜치가 없습니다</string>
+    <string name="create_branches_search_empty">“%1$s”에 일치하는 브랜치가 없어요</string>
     <string name="create_mode_auto">자동</string>
     <string name="chat_working">작업 중…</string>
     <string name="chat_finished_working">실행 세부 정보</string>
