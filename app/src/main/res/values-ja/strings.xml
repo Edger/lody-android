@@ -208,6 +208,7 @@
     <string name="create_branch_local">ローカル</string>
     <string name="create_branch_remote">リモート</string>
     <string name="create_no_branches">利用できるブランチがありません</string>
+    <string name="create_branches_search_empty">「%1$s」に一致するブランチはありません</string>
     <string name="create_mode_auto">自動</string>
     <string name="chat_working">作業中…</string>
     <string name="chat_finished_working">実行の詳細</string>

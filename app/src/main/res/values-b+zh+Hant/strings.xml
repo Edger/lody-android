@@ -208,6 +208,7 @@
     <string name="create_branch_local">本機</string>
     <string name="create_branch_remote">遠端</string>
     <string name="create_no_branches">沒有可用的分支</string>
+    <string name="create_branches_search_empty">找不到符合「%1$s」的分支</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">工作中…</string>
     <string name="chat_finished_working">執行詳情</string>
