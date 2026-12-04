@@ -44,7 +44,6 @@ import app.lody.android.designsystem.LodyRadius
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -915,7 +914,7 @@ private fun WorkspaceCapsule(
         }
         // A menu-width panel (iOS #2574 / #2586): 200–260 dp, each name on one line fading out at
         // its trailing edge, never wrapping.
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.bgOverlay,
+        DropdownMenu(expanded = open, onDismissRequest = { open = false },
             modifier = Modifier.widthIn(min = 200.dp, max = 260.dp)) {
             if (state.workspaces.isEmpty()) {
                 DropdownMenuItem(
@@ -1002,17 +1001,11 @@ private fun ViewMenuDropdown(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = LodyTheme.colors
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         offset = DpOffset(0.dp, LodySpacing.xs),
         shape = RoundedCornerShape(LodyRadius.xl),
-        containerColor = colors.bgOverlay,
-        tonalElevation = 0.dp,
-        // Material elevation casts roughly twice its value as blur; match the md shadow.
-        shadowElevation = LodyElevations.md.blur / 2,
-        border = BorderStroke(0.5.dp, lodyFloatingOutlineColor()),
         modifier = Modifier.width(MenuWidth),
         content = content,
     )
@@ -2371,7 +2364,7 @@ internal fun SectionTitle(
             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(LodySize.controlMd)) {
                 Icon(LodyIcons.More, stringResource(R.string.status_section_actions), tint = LodyTheme.colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = LodyTheme.colors.bgOverlay) { menu { menuOpen = false } }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) { menu { menuOpen = false } }
         }
     }
 }
@@ -2433,7 +2426,7 @@ private fun ChatRow(
             },
     ) {
         // A popup: it takes no space in the column and anchors to this row.
-        if (onMenu != null) DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }, containerColor = colors.bgOverlay) {
+        if (onMenu != null) DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }) {
             menu { onMenu(false) }
         }
         Box(if (expanded != null) Modifier.height(IntrinsicSize.Min) else Modifier) {
