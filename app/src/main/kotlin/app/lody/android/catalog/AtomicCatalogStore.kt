@@ -110,7 +110,15 @@ internal class AtomicCatalogStore(context: Context, name: String = "catalog") : 
         try {
             require(data.getString("account") == scope.accountId && data.getString("workspace") == scope.workspaceId && data.getString("repo") == repo)
             val names = data.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) } }
-            BranchCache(BranchPage(names, data.optString("default").takeIf { it.isNotEmpty() }, data.optInt("next").takeIf { it > 0 }), data.optString("selected"))
+            val pinned = data.optJSONArray("pinned")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeIf(String::isNotBlank) } }.orEmpty()
+            BranchCache(BranchPage(
+                names = names,
+                defaultBranch = data.optString("default").takeIf { it.isNotEmpty() },
+                nextPage = data.optInt("next").takeIf { it > 0 },
+                pinned = pinned,
+                current = data.optString("current").takeIf { it.isNotEmpty() },
+                git = data.optBoolean("git", true),
+            ), data.optString("selected"))
         } catch (_: Exception) { null }
     }
     override suspend fun writeBranches(scope: RuntimeScope, repo: String, page: BranchPage) = io {
@@ -118,7 +126,9 @@ internal class AtomicCatalogStore(context: Context, name: String = "catalog") : 
         val file = branchFile(scope, repo)
         val selected = load(file, 1024 * 1024)?.optString("selected").orEmpty()
         save(file, JSONObject().put("account", scope.accountId).put("workspace", scope.workspaceId).put("repo", repo)
-            .put("names", JSONArray(page.names)).put("default", page.defaultBranch).put("next", page.nextPage).put("selected", selected), 1024 * 1024)
+            .put("names", JSONArray(page.names)).put("default", page.defaultBranch).put("next", page.nextPage)
+            .put("pinned", JSONArray(page.pinned)).put("current", page.current)
+            .put("git", page.git).put("selected", selected), 1024 * 1024)
         directory.listFiles()?.filter { it.name.startsWith("branches-") }?.sortedByDescending { it.lastModified() }?.drop(16)?.forEach { AtomicFile(it).delete() }
         Unit
     }
