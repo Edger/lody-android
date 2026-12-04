@@ -212,6 +212,7 @@
     <string name="create_branch_local">locale</string>
     <string name="create_branch_remote">distante</string>
     <string name="create_no_branches">Aucune branche disponible</string>
+    <string name="create_branches_search_empty">Aucune branche ne correspond à « %1$s »</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">En cours…</string>
     <string name="chat_finished_working">Détails d’exécution</string>

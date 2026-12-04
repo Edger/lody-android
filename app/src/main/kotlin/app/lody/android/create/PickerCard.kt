@@ -5,11 +5,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -64,15 +67,17 @@ internal data class PickerOption(
 
 /** The option's leading mark: the agent's provider mark, else its icon. */
 @Composable
-internal fun OptionMark(option: PickerOption, size: androidx.compose.ui.unit.Dp) {
-    val tint = LodyTheme.colors.iconSecondary
+internal fun OptionMark(option: PickerOption, size: androidx.compose.ui.unit.Dp, tint: Color? = null) {
+    val markTint = tint ?: LodyTheme.colors.iconSecondary
     when {
-        option.repository != null -> app.lody.android.home.RepositoryIcon(option.repository, size, opacity = 0.8f)
+        option.repository != null -> app.lody.android.home.RepositoryIcon(
+            option.repository, size, opacity = if (tint == null) 0.8f else 0.6f,
+        )
         option.emoji != null -> Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Text(option.emoji, fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (size * 0.85f).toSp() })
         }
-        option.agent != null -> AgentMark(option.agent.first, option.agent.second, tint, Modifier.size(size))
-        option.icon != null -> Icon(option.icon, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+        option.agent != null -> AgentMark(option.agent.first, option.agent.second, markTint, Modifier.size(size))
+        option.icon != null -> Icon(option.icon, contentDescription = null, tint = markTint, modifier = Modifier.size(size))
     }
 }
 
@@ -96,6 +101,7 @@ internal fun PickerCard(
     onSearchFocus: (Boolean) -> Unit = {},
     scopeLabel: String = "",
     repository: String? = null,
+    nestedOptions: Boolean = false,
 ) {
     val colors = LodyTheme.colors
     Column {
@@ -138,7 +144,7 @@ internal fun PickerCard(
                         modifier = Modifier.padding(horizontal = LodySpacing.xs, vertical = LodySpacing.xs),
                     )
                 }
-                OptionList(options, searchOptions, searchPlaceholder, onPick, expandAllOn, onSearchFocus = onSearchFocus)
+                OptionList(options, searchOptions, searchPlaceholder, onPick, expandAllOn, onSearchFocus = onSearchFocus, nested = nestedOptions)
             }
         }
     }
@@ -164,6 +170,7 @@ internal fun OptionList(
     expandAllOn: String?,
     expandsToContent: Boolean = false,
     onSearchFocus: (Boolean) -> Unit = {},
+    nested: Boolean = false,
 ) {
     val dismissKeyboard = rememberKeyboardDismissal()
     val colors = LodyTheme.colors
@@ -188,12 +195,12 @@ internal fun OptionList(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    textStyle = type.body.copy(color = colors.textPrimary),
+                    textStyle = (if (nested) type.callout else type.body).copy(color = colors.textPrimary),
                     cursorBrush = SolidColor(colors.accentDefault),
                     modifier = Modifier.weight(1f).onFocusChanged { onSearchFocus(it.isFocused) },
                     decorationBox = { inner ->
                         Box {
-                            if (query.isEmpty()) Text(searchPlaceholder, style = type.body, color = colors.textPlaceholder)
+                            if (query.isEmpty()) Text(searchPlaceholder, style = if (nested) type.callout else type.body, color = colors.textPlaceholder)
                             inner()
                         }
                     },
@@ -201,20 +208,42 @@ internal fun OptionList(
             }
         }
         val optionContent: @Composable (PickerOption) -> Unit = { option ->
+                // The nest inset keeps the selected fill off the line's own gutter; the start
+                // padding puts the mark one step in from the line's leading icon.
+                val nestInset = if (nested) LodySpacing.sm else 0.dp
+                val hasMark = option.repository != null || option.emoji != null || option.agent != null || option.icon != null
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = nestInset)
                         .heightIn(min = LodySize.listRow)
                         .clip(RoundedCornerShape(LodyRadius.md))
+                        .background(if (nested && option.selected) colors.accentSubtle else Color.Transparent)
                         .clickable(enabled = !option.disabled, role = Role.Button) { dismissKeyboard(); if (option.id == expandAllOn) all = true; onPick(option.id) }
                         .semantics { selected = option.selected }
-                        .padding(horizontal = LodySpacing.xs, vertical = LodySpacing.xs),
+                        .padding(
+                            start = if (nested) LodySpacing.xs + LodySpacing.lg - nestInset else LodySpacing.xs,
+                            end = if (nested) LodySpacing.sm else LodySpacing.xs,
+                            top = LodySpacing.xs,
+                            bottom = LodySpacing.xs,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
                 ) {
-                    OptionMark(option, LodyIconSize.md)
+                    if (hasMark) OptionMark(option, LodyIconSize.md, tint = if (nested) colors.iconTertiary else null)
+                    else if (nested) Spacer(Modifier.size(LodyIconSize.md))
                     Column(Modifier.weight(1f)) {
-                        Text(option.title, style = type.body, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            option.title,
+                            style = if (nested) type.callout else type.body,
+                            color = when {
+                                nested && option.disabled -> colors.textTertiary
+                                nested && !option.selected -> colors.textSecondary
+                                else -> colors.textPrimary
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (option.subtitle.isNotEmpty()) {
                             Text(option.subtitle, style = type.footnote, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                         }

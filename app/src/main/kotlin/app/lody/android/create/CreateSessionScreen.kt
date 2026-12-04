@@ -2,12 +2,12 @@
 //
 // Follows web's mobile new-chat page (`mobile-new-chat-sheet.tsx`, `mobile-inline-picker.tsx`,
 // `mobile-run-config-sheet.tsx`), checked by driving its Storybook stories: computer and project
-// are full-width cards whose options expand in place right below them (one open at a time, the
-// project list searchable); then the worktree chip for local projects (with its base-branch line
-// while on) or the branch line for GitHub projects; then the composer (+, the run-config chip,
-// send; no @, as web and iOS). The
+// are full-width lines whose options expand in place below them, one layer in (15sp
+// secondary ink, the chosen row on a soft accent fill); then the worktree chip for local projects
+// (with its base-branch line while on) or the branch line for GitHub projects; then the composer
+// (+, the run-config chip, send; no @, as web and iOS). The
 // assistant lives in the run-config chip's sheet, not on the page. Styled like iOS: no fills on
-// lines or lists, lists aligned with their line, computers with OS icons.
+// lines, lists nested under their line, computers with OS icons.
 //
 // Text creation and dispatch use the same workspace lease as the catalog.
 
@@ -73,6 +73,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -416,7 +417,8 @@ fun CreateSessionScreen(
         val projectId = localProjectId
         if (!github && (machineId == null || projectId == null)) return@LaunchedEffect
         branchLoading = true
-        branchFailed = false
+        // The failure flag stays set until the fetch succeeds: it keeps the footer (and its
+        // retry loader) mounted through the retry even when a cached page is on screen.
         if (branchPage == 1 && branches.page == null) {
             try { branches = branches.restore(repository.cachedBranches(runtimeScope, branchKey)) }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -426,6 +428,7 @@ fun CreateSessionScreen(
             val loaded = if (github) repository.branches(runtimeScope, branchRepo, branchPage)
             else repository.localBranches(runtimeScope, machineId ?: return@LaunchedEffect, projectId ?: return@LaunchedEffect, localCursor)
             branches = branches.accept(loaded, branchPage)
+            branchFailed = false
             try { repository.cacheBranches(runtimeScope, branchKey, branches.page!!) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { }
@@ -798,6 +801,7 @@ private fun ContextPanel(catalog: CatalogSnapshot, target: CreateTarget, onSearc
         onToggle = { toggle(MACHINE) },
         onPick = { onOpenChange(null); onChange(CreateSessionModel.pickMachine(catalog, target, it)) },
         searchPlaceholder = stringResource(R.string.create_search_machines),
+        nestedOptions = true,
     )
 
     val projects = CreateSessionModel.projects(catalog)
@@ -817,7 +821,7 @@ private fun ContextPanel(catalog: CatalogSnapshot, target: CreateTarget, onSearc
         placeholder = !target.chat && project == null,
         // No project, the five most recent, then More projects…; search covers every project.
         options = listOf(chatOption) + CreateSessionModel.recent(catalog, target).map { it.option(target) } +
-            PickerOption(MORE, stringResource(R.string.create_more_projects), selected = false, icon = LodyIcons.More),
+            PickerOption(MORE, stringResource(R.string.create_more_projects), selected = false),
         searchOptions = listOf(chatOption) + usable.map { it.option(target) },
         searchPlaceholder = stringResource(R.string.create_search_projects),
         scopeLabel = machineName.orEmpty(),
@@ -832,6 +836,7 @@ private fun ContextPanel(catalog: CatalogSnapshot, target: CreateTarget, onSearc
             }
         },
         expandAllOn = MORE,
+        nestedOptions = true,
     )
 }
 
@@ -919,25 +924,55 @@ private fun BranchLine(
             else PopupIndicator()
         }
         if (open) {
-            BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
-                textStyle = LodyTheme.typography.body.copy(color = colors.textPrimary),
-                modifier = Modifier.fillMaxWidth().padding(LodySpacing.sm).onFocusChanged { onSearchFocus(it.isFocused) },
-                decorationBox = { field -> Box { if (query.isEmpty()) Text(stringResource(R.string.create_search_branches), style = LodyTheme.typography.body, color = colors.textPlaceholder); field() } })
-            LazyColumn(Modifier.heightIn(max = LodySize.controlMd * 6)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = LodySize.controlMd).padding(horizontal = LodySpacing.xs),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.md)) {
+                Icon(LodyIcons.Search, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.md))
+                BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                    textStyle = LodyTheme.typography.callout.copy(color = colors.textPrimary),
+                    modifier = Modifier.weight(1f).onFocusChanged { onSearchFocus(it.isFocused) },
+                    decorationBox = { field -> Box { if (query.isEmpty()) Text(stringResource(R.string.create_search_branches), style = LodyTheme.typography.callout, color = colors.textPlaceholder); field() } })
+            }
+            LazyColumn(Modifier.heightIn(max = LodySize.listRow * 6)) {
               items(choices, key = { it }) { name ->
-                Row(Modifier.fillMaxWidth().heightIn(min = LodySize.controlMd).clickable(enabled = enabled) { dismissKeyboard(); onChange(name); onOpenChange(false) }
-                    .padding(horizontal = LodySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label(name), style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                    if (name == state.selected) Icon(LodyIcons.Check, null, tint = colors.accentFg, modifier = Modifier.size(LodyIconSize.sm))
+                val chosen = name == state.selected
+                Row(Modifier.fillMaxWidth().padding(horizontal = LodySpacing.sm).heightIn(min = LodySize.listRow)
+                    .clip(RoundedCornerShape(LodyRadius.md))
+                    .background(if (chosen) colors.accentSubtle else Color.Transparent)
+                    .clickable(enabled = enabled) { dismissKeyboard(); onChange(name); onOpenChange(false) }
+                    // A branch has no leading mark, so its text aligns with the line's title.
+                    .padding(start = LodySpacing.xs + LodyIconSize.md + LodySpacing.md - LodySpacing.sm, end = LodySpacing.sm, top = LodySpacing.xs, bottom = LodySpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(label(name), style = LodyTheme.typography.callout,
+                        color = if (chosen) colors.textPrimary else colors.textSecondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (chosen) Icon(LodyIcons.Check, null, tint = colors.accentFg, modifier = Modifier.size(LodyIconSize.sm))
                 }
               }
             }
-            if (trimmed.isEmpty() && state.page != null && state.choices.isEmpty() && !loading && !failed) {
-                Text(emptyText, style = LodyTheme.typography.body, color = colors.textPlaceholder, modifier = Modifier.padding(LodySpacing.sm))
+            // A filtered list with no matches gets its own hint; an actually empty list keeps the
+            // "no branches" copy. Both sit on the line's title and branch rows.
+            val emptyLabel = when {
+                state.page == null || loading || failed -> null
+                state.choices.isEmpty() -> emptyText
+                trimmed.isNotEmpty() && choices.isEmpty() -> stringResource(R.string.create_branches_search_empty, trimmed)
+                else -> null
+            }
+            if (emptyLabel != null) {
+                Text(emptyLabel, style = LodyTheme.typography.callout, color = colors.textPlaceholder,
+                    modifier = Modifier.padding(start = LodySpacing.xs + LodyIconSize.md + LodySpacing.md, top = LodySpacing.sm, end = LodySpacing.sm, bottom = LodySpacing.sm))
             }
             if (failed || state.page?.hasMore == true || (loading && state.page == null)) {
-                TextButton(onClick = { dismissKeyboard(); onMore() }, enabled = enabled && !loading) {
-                    if (loading) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm))
+                // The footer action shares the list's text line instead of the button's own gutter.
+                TextButton(
+                    onClick = { dismissKeyboard(); onMore() },
+                    enabled = enabled && !loading,
+                    contentPadding = PaddingValues(
+                        start = LodySpacing.xs + LodyIconSize.md + LodySpacing.md,
+                        top = LodySpacing.sm, end = LodySpacing.sm, bottom = LodySpacing.sm,
+                    ),
+                ) {
+                    // Matches the branch line's own loader, so a retry does not shrink it.
+                    if (loading) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.lg))
                     else Text(stringResource(if (failed) R.string.chat_retry else R.string.create_more_branches))
                 }
             }

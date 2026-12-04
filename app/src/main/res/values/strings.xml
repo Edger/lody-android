@@ -230,6 +230,7 @@
     <string name="create_branch_local">local</string>
     <string name="create_branch_remote">remote</string>
     <string name="create_no_branches">No branches available</string>
+    <string name="create_branches_search_empty">No branches match “%1$s”</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">Working…</string>
     <string name="chat_finished_working">Execution details</string>
