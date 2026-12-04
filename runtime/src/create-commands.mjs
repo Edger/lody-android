@@ -75,7 +75,9 @@ export function createCommands(runtime, sendTurn, identity) {
    return {scope, agent, capability, role, title, parentSessionId, group};
   }
   // The session alone (`createSession`); the outbox sends its first turn as an ordinary `sendText`.
-  // Repeating it is safe: the shared runtime answers an existing id as `unknown`.
+  // Repeating it is safe: the shared runtime answers an existing id as `unknown`. The runtime's
+  // session snapshot crosses too (iOS `result.session`), so the record can show the server's title
+  // and project until the catalog lists it.
   async function createSession(input, signal) {
    signal?.throwIfAborted();
    // Malformed input throws; a refused selection returns null before anything was written.
@@ -86,7 +88,7 @@ export function createCommands(runtime, sendTurn, identity) {
    const billing=billingEntitlement(input.billingEntitlement);
    try {
     const result=await runtime.createSession({billingEntitlement:billing,workspaceId:scope.workspaceId,userId:scope.userId,preferRoost:input.preferRoost===true,sessionId:input.sessionId,machineId:agent.machineId,agentConfigId:agent.id,...(parentSessionId?{parentSessionId}:group===undefined?{projectId:input.projectId,branch:input.branch,useWorktree:input.worktree===true}:{projectGroupId:group}),title,...(role?{agentRoleId:role.id,agentRoleRevision:role.revision}:{})});
-    return {state:result?.state==='created'?'created':result?.state==='unknown'?'unknown':'rejected',sessionId:input.sessionId,...(result?.state==='rejected'&&typeof result.reason==='string'?{reason:result.reason}:{})};
+    return {state:result?.state==='created'?'created':result?.state==='unknown'?'unknown':'rejected',sessionId:input.sessionId,...(result?.session&&typeof result.session==='object'?{session:result.session}:{}),...(result?.state==='rejected'&&typeof result.reason==='string'?{reason:result.reason}:{})};
    } catch(error) {
     if(['invalid_params','unsupported_method'].includes(error?.message))return {state:'rejected',sessionId:input.sessionId};
     return {state:'unknown',sessionId:input.sessionId};

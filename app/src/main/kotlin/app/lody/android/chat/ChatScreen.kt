@@ -301,9 +301,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val durationSeconds = stringResource(R.string.message_seconds)
     val durationMinutes = stringResource(R.string.message_minutes_seconds)
     val isDarkTheme by rememberUpdatedState(LodyTheme.colors.bgBase.luminance() < 0.5f)
-    // The session may not exist until the outbox's creation write answers; once it answered
-    // `created` the conversation exists even if its first turn was refused, so it must be observed.
-    val deferObserve = isDraftTab || (creation != null && creation.creation?.created != true &&
+    // The session may not exist until the outbox's creation write answers; once it has, the
+    // record's creation is dropped (iOS `dropCreation`), so the conversation is observable.
+    val deferObserve = isDraftTab || (creation != null &&
         creation.phase in setOf("creating", "waiting", "sending", "failed"))
     LaunchedEffect(scope, id, retry, deferObserve) {
         if (deferObserve) return@LaunchedEffect
@@ -897,7 +897,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             }
             // A failed creation keeps its record (and notice) so Retry can open the session again;
             // once the session exists its refused first turn follows the ordinary failure rules.
-            val creationFailure = failure.record.creation.let { it != null && !it.created }
+            val creationFailure = failure.record.creation != null
             val quota = quotaFailure(failure.reason)
             if (!creationFailure && (quota != null || failure.record.quotes.isNotEmpty())) handBack()
             // A definite reference failure keeps the turn for Retry, which resolves the original
@@ -2189,7 +2189,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                             retryablePendingIds = if (selectingForShare) emptySet() else retryablePendingIds,
                             onRetryPending = if (selectingForShare) null else ({ inputId ->
                                 val record = outboxRecord
-                                if (record?.turnId == inputId && record.creation != null && !record.creation.created) {
+                                if (record?.turnId == inputId && record.creation != null) {
                                     // The session write is still in doubt; retry that, not a pending input.
                                     application.sessionOutbox.retryCreation(scope, id, inputId)
                                 } else if (record?.turnId == inputId && record.phase == "failed") {
@@ -2842,11 +2842,11 @@ internal fun creationFailure(reason: String?): Int? = when (reason) {
 }
 
 /**
- * The session does not exist yet: the runtime has not answered `created`. Once it has, a refused
- * or uncertain first turn is an ordinary outbox turn, and `Record.blocksInput` alone gates input.
+ * The session does not exist yet: the runtime has not answered `created`. Once it has, the record
+ * drops its creation (iOS `dropCreation`) and `Record.blocksInput` alone gates input.
  */
 internal fun creationPending(record: SessionOutbox.Record?): Boolean =
-    record?.creation != null && record.creation.created != true
+    record?.creation != null
 
 /** Runtime `not_sent` reason: an earlier Roost input awaits its owner and nothing was written. */
 internal const val PREVIOUS_INPUT_PENDING = "previous_input_pending"

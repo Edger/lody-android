@@ -48,6 +48,9 @@ class RuntimeOwnerDeviceTest {
         val receipt = (runtime.execute(RuntimeCommand.CreateSession(request)) as RuntimeResult.Created).value
         assertEquals(request.sessionId, receipt.sessionId)
         assertEquals("created", receipt.state)
+        // The runtime's own session crosses too, so Home can show it before the catalog lists it.
+        assertEquals(request.sessionId, receipt.session?.id)
+        assertEquals("fixture-machine", receipt.session?.machineId)
         // The outbox sends the session's first turn as an ordinary write with the same stable id.
         val turn = SendTextRequest(request.sessionId, request.turnId, request.text, "fixture-machine", "builtin", "codex")
         assertEquals("accepted", (runtime.execute(RuntimeCommand.SendText(turn)) as RuntimeResult.Sent).state)

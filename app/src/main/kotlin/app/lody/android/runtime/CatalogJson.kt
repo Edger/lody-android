@@ -56,6 +56,26 @@ object CatalogJson {
         androidEmulatorPreviewRequestId = json.optText("androidEmulatorPreviewRequestId"),
     )
 
+    /**
+     * The session a `createSession` answer carries (iOS `result.session`): the server's title,
+     * project and agent for the optimistic Home row. Null when the runtime sent none or it is
+     * malformed, so a creation still settles on its draft snapshot.
+     */
+    fun createdSession(json: JSONObject): CatalogSession? {
+        val id = json.optText("id") ?: return null
+        val base = CatalogSession(
+            id,
+            json.optText("machineId").orEmpty(),
+            json.optText("projectId").orEmpty(),
+            json.optText("title").orEmpty(),
+            json.optText("status") ?: "idle",
+            json.opt("archived") == true,
+            json.opt("pinned") == true,
+            json.optText("createdAt").orEmpty(),
+        )
+        return session(base, json)
+    }
+
     /** A Project group snapshot; a member without an id or path is skipped, never the session. */
     private fun projectRun(json: JSONObject): CatalogProjectRun? {
         val id = json.optText("id") ?: return null
