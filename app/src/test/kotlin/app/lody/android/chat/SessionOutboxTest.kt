@@ -4,6 +4,7 @@ import app.lody.android.auth.Workspace
 import app.lody.android.catalog.CatalogState
 import app.lody.android.catalog.ConnectionPhase
 import app.lody.android.home.AppPreferences
+import app.lody.android.runtime.CatalogSession
 import app.lody.android.runtime.RoleSend
 import app.lody.android.runtime.RuntimeResult
 import app.lody.android.runtime.RuntimeScope
@@ -595,5 +596,121 @@ class SessionOutboxTest {
         )
         assertTrue(unknownOutbox.submit(record("waiting", "blocking-turn")))
         assertFalse(unknownOutbox.submit(record("waiting", "second-turn")))
+    }
+
+    @Test fun anAcceptedTurnOutsideTheWindowSettlesOnceTheTranscriptLoads() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val outbox = SessionOutbox(
+            storage = MemoryStorage(),
+            tasks = CoroutineScope(dispatcher),
+            catalog = MutableStateFlow(CatalogState(workspace = Workspace("workspace", "Workspace"), phase = ConnectionPhase.LIVE)),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("accepted") },
+            sleep = { },
+        )
+        outbox.setForeground(testScope, "s1", SessionOutbox.Foreground(live = true))
+        outbox.submit(record("waiting", "old-turn"))
+        assertEquals("sent", outbox.record(testScope, "s1")!!.phase)
+
+        // The bounded window no longer carries the turn; loading this conversation still settles
+        // the accepted echo instead of leaving it at the transcript's tail forever.
+        outbox.acknowledge(testScope, "s1", emptySet(), emptySet(), transcriptLoaded = false)
+        assertNotNull(outbox.record(testScope, "s1"))
+        outbox.acknowledge(testScope, "s1", emptySet(), emptySet(), transcriptLoaded = true)
+        assertNull(outbox.record(testScope, "s1"))
+    }
+
+    @Test fun aQueuedTurnStaysVisibleUntilTheRuntimeReportsIt() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val outbox = SessionOutbox(
+            storage = MemoryStorage(),
+            tasks = CoroutineScope(dispatcher),
+            catalog = MutableStateFlow(CatalogState(workspace = Workspace("workspace", "Workspace"), phase = ConnectionPhase.LIVE)),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("queued") },
+            sleep = { },
+        )
+        outbox.setForeground(testScope, "s1", SessionOutbox.Foreground(live = true))
+        // Submitted long ago (the helper's `at` is old) but queued just now: the grace starts at
+        // the runtime's `queued` answer, not at submit.
+        outbox.submit(record("waiting", "queued-turn"))
+        assertEquals("queued", outbox.record(testScope, "s1")!!.phase)
+
+        // A fresh queued turn is not in the transcript yet, so loading it must not hide the only
+        // visible copy; the record clears once the runtime reports the turn id.
+        outbox.acknowledge(testScope, "s1", emptySet(), emptySet(), transcriptLoaded = true)
+        assertNotNull(outbox.record(testScope, "s1"))
+        outbox.acknowledge(testScope, "s1", setOf("queued-turn"), transcriptLoaded = true)
+        assertNull(outbox.record(testScope, "s1"))
+    }
+
+    @Test fun aQueuedTurnDispatchedWhileOfflineSettlesOnceTheTranscriptLoads() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val outbox = SessionOutbox(
+            storage = MemoryStorage(),
+            tasks = CoroutineScope(dispatcher),
+            catalog = MutableStateFlow(CatalogState(workspace = Workspace("workspace", "Workspace"), phase = ConnectionPhase.LIVE)),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("queued") },
+            sleep = { },
+        )
+        outbox.setForeground(testScope, "s1", SessionOutbox.Foreground(live = true))
+        // Queued long ago: another device may have dispatched it and pushed the window past it.
+        outbox.submit(record("waiting", "offline-queued-turn").copy(queuedAt = "2026-01-01T00:00:00Z"))
+        assertEquals("queued", outbox.record(testScope, "s1")!!.phase)
+
+        outbox.acknowledge(testScope, "s1", emptySet(), emptySet(), transcriptLoaded = true)
+        assertNull(outbox.record(testScope, "s1"))
+    }
+
+    @Test fun aCreatedSessionsQueuedFirstTurnSettlesOnceTheTranscriptLoads() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val outbox = SessionOutbox(
+            storage = MemoryStorage(),
+            tasks = CoroutineScope(dispatcher),
+            catalog = MutableStateFlow(CatalogState(workspace = Workspace("workspace", "Workspace"), phase = ConnectionPhase.LIVE)),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("queued") },
+            sleep = { },
+        )
+        outbox.setForeground(testScope, "s1", SessionOutbox.Foreground(live = true))
+        // The creation answered `created`: its session is adopted and the record is an ordinary
+        // first turn. A queued first turn keeps the earlier transcript-loaded settlement rule.
+        val created = record("waiting", "created-queued-turn").copy(
+            session = CatalogSession(
+                id = "s1", machineId = "m1", projectId = "p1", title = "New chat",
+                status = "idle", archived = false, pinned = false, createdAt = "2026-01-01T00:00:00Z",
+            ),
+        )
+        outbox.submit(created)
+        assertEquals("queued", outbox.record(testScope, "s1")!!.phase)
+
+        outbox.acknowledge(testScope, "s1", emptySet(), emptySet(), transcriptLoaded = true)
+        assertNull(outbox.record(testScope, "s1"))
+    }
+
+    @Test fun anUncertainTurnStaysActionableAfterTheTranscriptLoads() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val outbox = SessionOutbox(
+            storage = MemoryStorage(),
+            tasks = CoroutineScope(dispatcher),
+            catalog = MutableStateFlow(CatalogState(workspace = Workspace("workspace", "Workspace"), phase = ConnectionPhase.LIVE)),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("unknown") },
+            sleep = { },
+        )
+        outbox.setForeground(testScope, "s1", SessionOutbox.Foreground(live = true))
+        outbox.submit(record("waiting", "uncertain-turn"))
+        assertEquals("unknown", outbox.record(testScope, "s1")!!.phase)
+
+        outbox.acknowledge(testScope, "s1", emptySet(), emptySet(), transcriptLoaded = true)
+        assertNotNull(outbox.record(testScope, "s1"))
+        outbox.acknowledge(testScope, "s1", emptySet(), setOf("uncertain-turn"), transcriptLoaded = true)
+        assertNull(outbox.record(testScope, "s1"))
     }
 }

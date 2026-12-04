@@ -150,6 +150,8 @@ class SessionOutbox internal constructor(
         val guide: Boolean = false,
         /** The catalog listed the session: Home must not project the optimistic row again. */
         val cataloged: Boolean = false,
+        /** When the runtime answered `queued`; absent on records restored from older builds. */
+        val queuedAt: String? = null,
     ) {
         val needsReconcile: Boolean
             get() = phase == "unknown" || (phase == "uploaded" && !guide)
@@ -430,11 +432,16 @@ class SessionOutbox internal constructor(
     ) {
         val k = key(scope, sessionId)
         val existing = mutable.value[k] ?: return
-        // A created session's accepted or queued first turn is settled by the conversation's own
-        // transcript having loaded, even when its bounded window already excludes the first turn.
+        // An accepted turn can predate the transcript's bounded window; once this conversation's
+        // transcript has loaded, the optimistic echo is settled either way. A fresh queued turn is
+        // the only visible copy until the runtime reports it, so it waits (`landed`); one that has
+        // outlived the live queue snapshot may instead have been dispatched while this device was
+        // offline and pushed out of the window. A created session's first turn keeps its rule.
         val created = existing.creation == null && existing.session != null
+        val queuedSettlesByLoad = existing.phase == "queued" && transcriptLoaded &&
+            (created || queuedOutlivedLiveSnapshot(existing))
         val written = shouldAcknowledgeOutbox(existing, landedTurnIds, settledTurnIds) ||
-            (created && transcriptLoaded && existing.phase in setOf("sent", "queued"))
+            (transcriptLoaded && (existing.phase == "sent" || queuedSettlesByLoad))
         if ((k !in inflight || k in reconcilingKeys) && written) {
             if (k in reconcilingKeys) {
                 reconcilingKeys.remove(k)
@@ -508,8 +515,15 @@ class SessionOutbox internal constructor(
     }
 
     private fun put(k: String, record: Record) {
-        mutable.value = mutable.value + (k to record)
-        if (record.persist) storage.write(k, encode(record).toString()) else storage.remove(k)
+        // The queue grace starts when the runtime answers `queued`, not when the user submitted:
+        // a record can wait for readiness or a free slot long before it is actually queued.
+        val stored = if (record.phase == "queued" && record.queuedAt == null) {
+            record.copy(queuedAt = Instant.now().toString())
+        } else {
+            record
+        }
+        mutable.value = mutable.value + (k to stored)
+        if (stored.persist) storage.write(k, encode(stored).toString()) else storage.remove(k)
     }
 
     private fun remove(k: String) {
@@ -810,6 +824,19 @@ class SessionOutbox internal constructor(
         put(k, record.copy(phase = nextPhase, reason = null, rpcAccepted = nextRpcAccepted, guide = guide))
     }
 
+    /**
+     * Whether a queued record has outlived the live queue snapshot. If so, a transcript that
+     * loaded without its turn is authoritative: another device may have dispatched it and moved
+     * the window past the turn while this device was offline. The grace covers the gap between
+     * the runtime answering `queued` and its queued snapshot, when the local echo is the only
+     * copy. A record restored without [Record.queuedAt] predates this device's process.
+     */
+    private fun queuedOutlivedLiveSnapshot(record: Record): Boolean {
+        val queuedAt = record.queuedAt ?: return true
+        val parsed = runCatching { Instant.parse(queuedAt) }.getOrNull() ?: return false
+        return parsed.isBefore(Instant.now().minusMillis(QUEUED_SETTLE_GRACE_MS))
+    }
+
     /** The runtime command that opens this record's session; the first turn follows separately. */
     private fun Record.createRequest(creation: Creation) = CreateRequest(
         sessionId = sessionId,
@@ -908,6 +935,7 @@ class SessionOutbox internal constructor(
         }
         record.projectMcpKey?.let { put("projectMcpKey", it) }
         if (record.cataloged) put("cataloged", true)
+        record.queuedAt?.let { put("queuedAt", it) }
         put("at", record.at)
         put("machineId", record.machineId)
         put("cliType", record.cliType)
@@ -1057,6 +1085,7 @@ class SessionOutbox internal constructor(
             projectMcpKey = (json.opt("projectMcpKey") as? String)?.takeIf { it.isNotBlank() },
             guide = json.optBoolean("guide", false),
             cataloged = json.optBoolean("cataloged", false),
+            queuedAt = (json.opt("queuedAt") as? String)?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -1067,6 +1096,7 @@ class SessionOutbox internal constructor(
         internal val RECONCILE_BACKOFF_MS = longArrayOf(1_000L, 2_000L)
         internal const val MAX_CREATION_RETRIES = 3
         internal val CREATION_RETRY_BACKOFF_MS = longArrayOf(500L, 1_500L, 3_000L)
+        internal const val QUEUED_SETTLE_GRACE_MS = 10_000L
         private val RETRYABLE_CREATION_REASONS = setOf("metadata_not_ready", "machine_not_ready", "connection_switched")
     }
 }
