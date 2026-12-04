@@ -133,9 +133,8 @@ class HomeActivity : ComponentActivity() {
             LodyTheme {
                 val account by app.account.state.collectAsState()
                 val remoteCatalog by app.cloud.state.collectAsState()
-                val submissions by app.submissions.state.collectAsState()
+                val outbox by app.sessionOutbox.state.collectAsState()
                 val activeScope = account.account?.id?.let { userId -> remoteCatalog.workspace?.id?.let { RuntimeScope(userId, it) } }
-                LaunchedEffect(activeScope) { app.submissions.activate(activeScope) }
                 var members by remember(activeScope) { mutableStateOf(emptyMap<String, WorkspaceMember>()) }
                 LaunchedEffect(activeScope) {
                     activeScope?.let { scope -> app.members.observe(scope).collect { members = it } }
@@ -153,10 +152,19 @@ class HomeActivity : ComponentActivity() {
                     lifecycle.addObserver(observer)
                     onDispose { lifecycle.removeObserver(observer) }
                 }
-                val pending = submissions.values.filter { it.scope == activeScope }
+                // Once the catalog carries a created session, stop projecting its optimistic row:
+                // otherwise a deleted session would reappear from the persisted outbox record.
+                val catalogSessionIds = remember(remoteCatalog.snapshot) {
+                    remoteCatalog.snapshot?.sessions?.mapTo(mutableSetOf()) { it.id }
+                }
+                LaunchedEffect(activeScope, catalogSessionIds) {
+                    val scope = activeScope ?: return@LaunchedEffect
+                    if (catalogSessionIds != null) app.sessionOutbox.cataloged(scope, catalogSessionIds)
+                }
+                val pending = outbox.values.filter { it.scope == activeScope && !it.cataloged }.mapNotNull { it.optimisticSession }
                 val catalog = remember(remoteCatalog, pending, activeScope, browsingRevision) {
                     remoteCatalog.copy(snapshot = remoteCatalog.snapshot?.let { snapshot ->
-                        val rows = snapshot.sessions + pending.map { it.session }.filter { local -> snapshot.sessions.none { it.id == local.id } }
+                        val rows = snapshot.sessions + pending.filter { local -> snapshot.sessions.none { it.id == local.id } }
                         snapshot.copy(sessions = rows.map { session -> activeScope?.let { browsing.viewed(it, session) } ?: session })
                     })
                 }
@@ -350,14 +358,13 @@ class HomeActivity : ComponentActivity() {
                                     chatContext(catalog, id, selectedTitle, user, activeDraft).copy(readOnly = members[user.id]?.readOnly == true),
                                     onBack = { if (draftTab?.id == id) draftTab = null; selectedId = null },
                                     onSelectTab = { if (draftTab?.id == id) draftTab = null; selectedId = it; selectedTitle = "" },
-                                    creation = submissions[id]?.takeIf { it.scope == activeScope },
                                     persistDraft = workspace.contentMode == WorkspaceContentMode.PLAINTEXT,
                                     statusView = statusView,
                                     onOpenSchedule = { openSchedule = it },
                                     proposalRefresh = scheduleClosed,
                                     isDraftTab = activeDraft != null,
                                     onNewTab = { draft -> draftTab = draft; selectedId = draft.id; selectedTitle = draft.title },
-                                    onSubmitDraftTab = { request -> draftTab = null; app.submissions.submit(chatScope, request); selectedTitle = request.optimisticTitle.take(200) },
+                                    onSubmitDraftTab = { request -> draftTab = null; app.sessionOutbox.submitCreation(chatScope, request); selectedTitle = request.optimisticTitle.take(200) },
                                     onAddToToday = if (workspace.contentMode == WorkspaceContentMode.PLAINTEXT && activeDraft == null) {
                                         { app.today.appendSessionToLocalToday(chatScope, id) }
                                     } else null,
@@ -383,7 +390,7 @@ class HomeActivity : ComponentActivity() {
                         } else if (destination == "create" && workspace != null) {
                             // Like web, new session is its own full screen over Home; back returns.
                             BackHandler { creating = false }
-                            CreateSessionScreen(catalog.snapshot, creator, RuntimeScope(user.id, workspace.id), onSubmit = { request -> app.submissions.submit(RuntimeScope(user.id, workspace.id), request); selectedId = request.sessionId; selectedTitle = request.optimisticTitle.take(200); creating = false }, onBack = { creating = false }, persistDraft = workspace.contentMode == WorkspaceContentMode.PLAINTEXT)
+                            CreateSessionScreen(catalog.snapshot, creator, RuntimeScope(user.id, workspace.id), onSubmit = { request -> app.sessionOutbox.submitCreation(RuntimeScope(user.id, workspace.id), request); selectedId = request.sessionId; selectedTitle = request.optimisticTitle.take(200); creating = false }, onBack = { creating = false }, persistDraft = workspace.contentMode == WorkspaceContentMode.PLAINTEXT)
                         } else screens.SaveableStateProvider("list/${user.id}/${workspace?.id}") {
                             ChatListScreen(
                                 state = uiState(account, catalog).copy(members = members + listOfNotNull(user?.let { it.id to (members[it.id] ?: WorkspaceMember(it.id, it.name, it.image)) }).toMap()),
@@ -438,7 +445,7 @@ class HomeActivity : ComponentActivity() {
                                     toggle
                                 },
                                 onSubmitConvertedTask = workspace?.let { selected ->
-                                    { request -> app.submissions.submit(RuntimeScope(user.id, selected.id), request) }
+                                    { request -> app.sessionOutbox.submitCreation(RuntimeScope(user.id, selected.id), request) }
                                 },
                                 onAddToToday = workspace?.takeIf { it.contentMode == WorkspaceContentMode.PLAINTEXT }?.let { selected ->
                                     val write: suspend (String) -> Unit = { sessionId ->

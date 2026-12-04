@@ -153,6 +153,11 @@ data class CreateRequest(
     val mcpServerIds: List<String>? = null,
     /** Draft title for an attachment-only first turn, whose text is empty; the runtime refuses an empty title (iOS `session.newTitle`). */
     val title: String? = null,
+    /** The selected agent's kind, carried so the outbox can send the first turn after creating. */
+    val cliType: String? = null,
+    val agentType: String? = null,
+    /** The capability's reasoning-config id for the first turn (iOS `send.choice.reasoningEffortConfigId`). */
+    val reasoningEffortConfigId: String? = null,
 ) {
     /** The title to show before the cloud session lands: the shown prompt, else the wire text, else the draft title. */
     val optimisticTitle: String

@@ -92,8 +92,8 @@ sealed interface RuntimeCommand {
     data object ListAgentRoles : RuntimeCommand
     /** The workspace's MCP servers and per-project default selections (upstream `mcpCatalog`). Read only. */
     data object ListMcpCatalog : RuntimeCommand
-    /** [billing]: the workspace plan projection the cloud runtime reads per write (null fails open). */
-    data class CreateAndSend(val request: CreateRequest, val billing: org.json.JSONObject? = null) : RuntimeCommand
+    /** A session alone, whose first turn the outbox sends as an ordinary [SendText] (iOS `createSession`). */
+    data class CreateSession(val request: CreateRequest, val billing: org.json.JSONObject? = null) : RuntimeCommand
     data class SendText(val request: SendTextRequest, val billing: org.json.JSONObject? = null) : RuntimeCommand
     /** The workspace's plan tier (`free` / `plus` / `enterprise`) for the free-turn notice; null when unknown. Read only. */
     data object WorkspacePlan : RuntimeCommand
@@ -571,6 +571,8 @@ data class SendTextRequest(
     val quotes: List<MessageQuoteCard> = emptyList(),
     /** Explicit per-turn MCP server IDs (including empty list to disable all); null inherits the session's previous selection. */
     val mcpServerIds: List<String>? = null,
+    /** The project's MCP default key for a created session's first turn (absent on later turns). */
+    val projectMcpKey: String? = null,
 )
 /** What a turn says about its Agent Role: inherit the latest turn's, an explicit None, or a Role. */
 sealed interface RoleSend {

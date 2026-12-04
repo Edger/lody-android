@@ -69,4 +69,4 @@ globalThis.androidDispatch = createDispatcher(runtime, emit, {
   // Verifies the native navigation boundary without network credentials.
   navigate: () => { location.href='https://example.invalid/escape'; return true; },
 });
-emit({type:'hostReady', protocol:HOST_PROTOCOL, capabilities:[...CORE_CAPABILITIES,"creationOptions","createAndSend","compatibility","echo","delay","large","event","stall","navigate"]});
+emit({type:'hostReady', protocol:HOST_PROTOCOL, capabilities:[...CORE_CAPABILITIES,"creationOptions","createSession","sendText","compatibility","echo","delay","large","event","stall","navigate"]});

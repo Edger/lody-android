@@ -399,6 +399,10 @@ fun CreateSessionScreen(
                 mcpServerIds = if (mcpOverride != null || mcpCatalog != null) selectedMcpIds else null,
                 // An attachment-only first turn has no text; native supplies the draft title.
                 title = draftTitle.takeIf { prompt.isBlank() },
+                // The outbox sends this first turn after creating the session; these are its send fields.
+                cliType = chosen.cliType,
+                agentType = chosen.agentType,
+                reasoningEffortConfigId = capability?.reasoningEffortConfigId,
             ).let { request ->
                 // The first bubble shows the prompt as composed, chips included, not its tokens.
                 val (shown, references) = mentions.shown(prompt)
