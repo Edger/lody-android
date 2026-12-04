@@ -115,7 +115,6 @@ internal class AtomicCatalogStore(context: Context, name: String = "catalog") : 
                 names = names,
                 defaultBranch = data.optString("default").takeIf { it.isNotEmpty() },
                 nextPage = data.optInt("next").takeIf { it > 0 },
-                nextCursor = data.optString("cursor").takeIf { it.isNotEmpty() },
                 pinned = pinned,
                 current = data.optString("current").takeIf { it.isNotEmpty() },
                 git = data.optBoolean("git", true),
@@ -128,7 +127,7 @@ internal class AtomicCatalogStore(context: Context, name: String = "catalog") : 
         val selected = load(file, 1024 * 1024)?.optString("selected").orEmpty()
         save(file, JSONObject().put("account", scope.accountId).put("workspace", scope.workspaceId).put("repo", repo)
             .put("names", JSONArray(page.names)).put("default", page.defaultBranch).put("next", page.nextPage)
-            .put("cursor", page.nextCursor).put("pinned", JSONArray(page.pinned)).put("current", page.current)
+            .put("pinned", JSONArray(page.pinned)).put("current", page.current)
             .put("git", page.git).put("selected", selected), 1024 * 1024)
         directory.listFiles()?.filter { it.name.startsWith("branches-") }?.sortedByDescending { it.lastModified() }?.drop(16)?.forEach { AtomicFile(it).delete() }
         Unit

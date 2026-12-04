@@ -37,13 +37,14 @@ object CreateSessionModel {
     fun isChat(projectId: String) = projectId.endsWith(":unassigned")
 
     /** A local project's catalog id (`machineId:local:localProjectId`): the daemon's project id, else null. */
-    fun localProjectId(projectId: String?): String? {
+    fun localProjectId(machineId: String?, projectId: String?): String? {
+        val machine = machineId ?: return null
         val id = projectId ?: return null
         if (isGithub(id) || isGroup(id) || isChat(id)) return null
-        val marker = ":local:"
-        val at = id.lastIndexOf(marker)
-        if (at <= 0) return null
-        return id.substring(at + marker.length).takeIf { it.isNotEmpty() }
+        // Match the shared runtime's machine-scoped slice: a daemon project id may itself contain ":local:".
+        val prefix = "$machine:local:"
+        if (!id.startsWith(prefix)) return null
+        return id.removePrefix(prefix).takeIf { it.isNotEmpty() }
     }
 
     private const val LOCAL_BRANCH = "lody:branch:local:"
@@ -64,18 +65,19 @@ object CreateSessionModel {
         return selector
     }
 
-    /** `encodeURIComponent` leaves `+` as is; `URLDecoder` would make it a space, so escape it first. */
+    /** `URLDecoder` treats `+` as a space; escape it first so a literal `+` from either encoder survives. */
     private fun percentDecoded(value: String): String = try {
         java.net.URLDecoder.decode(value.replace("+", "%2B"), "UTF-8")
     } catch (_: Exception) { value }
 
     /**
      * Whether a local project's machine can list branches (`local-project/list-branches`).
-     * Unknown capabilities are attempted; a daemon that reported its capabilities without this
-     * one keeps the old behaviour (a worktree from the checkout's HEAD, no branch line).
+     * Only a machine that advertises the capability shows the branch line; a daemon that reports
+     * none, or reports capabilities without this one, keeps the old behaviour (a worktree from the
+     * checkout's HEAD, no branch line). Web uses the same gate.
      */
     fun supportsLocalBranchListing(capabilities: Map<String, Int>?): Boolean =
-        capabilities == null || (capabilities["localProjectBranchListing"] ?: 0) >= 1
+        (capabilities?.get("localProjectBranchListing") ?: 0) >= 1
 
     /** Computers by id with their display name (the id when the catalog has none). */
     fun machines(snapshot: CatalogSnapshot, onlineMachineIds: Set<String>? = null): List<Pair<String, String>> =

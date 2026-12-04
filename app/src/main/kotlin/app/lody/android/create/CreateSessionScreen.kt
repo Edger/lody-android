@@ -296,7 +296,7 @@ fun CreateSessionScreen(
     val github = CreateSessionModel.isGithub(target.projectId) && !target.chat
     val project = catalog.projects.firstOrNull { it.id == target.projectId }
     val localProject = !target.chat && project != null && !github && !CreateSessionModel.isGroup(project.id)
-    val localProjectId = project?.id?.takeIf { localProject }?.let { CreateSessionModel.localProjectId(it) }
+    val localProjectId = project?.id?.takeIf { localProject }?.let { CreateSessionModel.localProjectId(target.machineId, it) }
     // A worktree session picks its base branch; a shared checkout keeps the project's own.
     val localWorktree = localProject && target.worktree && localProjectId != null
     val branchRepo = target.projectId.orEmpty().removePrefix("github:")
@@ -306,7 +306,8 @@ fun CreateSessionScreen(
         localProjectId != null -> "${target.machineId}:local:$localProjectId"
         else -> null
     }
-    // Machines that reported no branch-listing capability keep the old worktree behavior.
+    // Only a machine that advertises branch listing gets the line; an older or unknown daemon
+    // keeps the old worktree behavior and never blocks Send on a call it cannot answer.
     val branchListingPossible = CreateSessionModel.supportsLocalBranchListing(catalog.machineCapabilities[target.machineId])
     val branchVisible = github || (localWorktree && branchListingPossible)
     var branches by remember(runtimeScope, branchKey) { mutableStateOf(BranchState()) }
@@ -389,9 +390,10 @@ fun CreateSessionScreen(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { optionsFresh = false; onlineMachines = null }
     }
-    // A cold start or a reconnecting machine fails the first listing; retrying when the runtime
-    // and presence settle keeps Send from staying disabled behind a collapsed picker.
-    val branchEnvironment = optionsFresh to target.machineId?.let { onlineMachines?.contains(it) }
+    // A cold start or a reconnecting machine fails the first local listing; retrying when the
+    // runtime and presence settle keeps Send from staying disabled behind a collapsed picker.
+    // GitHub listings do not depend on machine presence and keep their original keys.
+    val branchEnvironment = if (localWorktree) optionsFresh to target.machineId?.let { onlineMachines?.contains(it) } else null
     LaunchedEffect(runtimeScope, branchKey, branchVisible, branchPage, branchAttempt, branchEnvironment) {
         if (!branchVisible || branchKey == null) return@LaunchedEffect
         val machineId = target.machineId
