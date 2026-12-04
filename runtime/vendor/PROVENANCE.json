@@ -900,5 +900,13 @@
       "src/runtime/index.ts"
     ],
     "note": "Tracks active LoroRepo reconnecting transitions in state.catchingUp (clearing immediately on error while down or disconnected), adds bounded waitCatchUp for meta and target machineId in createSession and createTab, and introduces CreateSessionRejectReason (metadata_not_ready, machine_not_ready, connection_switched) so transient wake/bootstrap timing is distinguished from permanent selection rejection. Mirrored verbatim from iOS cloud-runtime; dependencies and licenses are unchanged."
+  },
+  "localProjectCreateBranch": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "ef3878d1e2e06af1bce2b8fc2f5282d6fc539a10",
+    "files": [
+      "src/runtime/create-session.ts"
+    ],
+    "note": "Writes the worktree's chosen base branch into a local project ref (web `project.branch`): CreateSession already accepted `branch` and `useWorktree`, but the local ref kept only `useWorktree`, so the worktree started from the checkout's current branch. Selectively mirrored from the iOS runtime commit; dependencies and licenses are unchanged. Proposed upstream as LodyAI/lody-ios#279."
   }
 }

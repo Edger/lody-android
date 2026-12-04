@@ -209,6 +209,9 @@
     <string name="chat_composer_quota_closed">Límite de mensajes alcanzado</string>
     <string name="create_search_branches">Buscar ramas</string>
     <string name="create_more_branches">Más ramas…</string>
+    <string name="create_branch_local">local</string>
+    <string name="create_branch_remote">remota</string>
+    <string name="create_no_branches">No hay ramas disponibles</string>
     <string name="create_mode_auto">Automático</string>
     <string name="chat_working">Trabajando…</string>
     <string name="chat_finished_working">Detalles de ejecución</string>

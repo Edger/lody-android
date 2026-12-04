@@ -242,6 +242,10 @@ open class WebViewRuntime internal constructor(
             val deadline = if (command.action == "add") CommandDeadline.WRITE else CommandDeadline.QUERY
             RuntimeResult.LocalProjects(call("localProjects", args, deadline) as JSONObject)
         }
+        is RuntimeCommand.LocalProjectBranches -> {
+            val args = JSONArray().put(command.machineId).put(command.localProjectId).put(command.cursor ?: JSONObject.NULL)
+            RuntimeResult.LocalProjectBranches(call("localProjectBranches", args, CommandDeadline.FILE_READ) as JSONObject)
+        }
         is RuntimeCommand.MentionCatalog -> {
             val source = command.source
             val args = JSONArray().put(command.category).put(JSONObject().apply {

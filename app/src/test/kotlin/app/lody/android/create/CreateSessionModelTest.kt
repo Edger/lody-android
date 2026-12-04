@@ -118,4 +118,24 @@ class CreateSessionModelTest {
         assertEquals(github, CreateSessionModel.withInitialAvailability(github, options.copy(agents = emptyList())))
         assertEquals(github, CreateSessionModel.withInitialAvailability(github, options, explicitlySelected = true))
     }
+    @Test fun localProjectIdsComeFromTheCatalogIdAndSelectorsBecomeLabels() {
+        assertEquals("p", CreateSessionModel.localProjectId("m1", "m1:local:p"))
+        assertEquals("folder:with:colons", CreateSessionModel.localProjectId("m1", "m1:local:folder:with:colons"))
+        // The daemon id may itself contain ":local:"; only the machine scope is the separator.
+        assertEquals("foo:local:bar", CreateSessionModel.localProjectId("m1", "m1:local:foo:local:bar"))
+        assertEquals(null, CreateSessionModel.localProjectId("m2", "m1:local:p"))
+        assertEquals(null, CreateSessionModel.localProjectId("m1", "github:lody/web"))
+        assertEquals(null, CreateSessionModel.localProjectId("m1", "group:g"))
+        assertEquals(null, CreateSessionModel.localProjectId("m1", "m1:unassigned"))
+        assertEquals(null, CreateSessionModel.localProjectId("m1", null))
+        assertEquals(null, CreateSessionModel.localProjectId(null, "m1:local:p"))
+        assertEquals("feature/x (本地)", CreateSessionModel.branchLabel("lody:branch:local:feature%2Fx", "本地", "远程"))
+        assertEquals("origin/fix+a (remote)", CreateSessionModel.branchLabel("lody:branch:remote:origin:fix%2Ba", "local", "remote"))
+        assertEquals("main", CreateSessionModel.branchLabel("main", "本地", "远程"))
+    }
+    @Test fun localBranchListingNeedsTheAdvertisedCapability() {
+        assertFalse(CreateSessionModel.supportsLocalBranchListing(null))
+        assertTrue(CreateSessionModel.supportsLocalBranchListing(mapOf("messageQuotes" to 1, "localProjectBranchListing" to 1)))
+        assertFalse(CreateSessionModel.supportsLocalBranchListing(mapOf("messageQuotes" to 1)))
+    }
 }
