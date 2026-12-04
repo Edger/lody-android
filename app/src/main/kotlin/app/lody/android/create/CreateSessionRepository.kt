@@ -29,6 +29,8 @@ interface CreationService {
     fun observeMcpCatalog(scope: RuntimeScope): Flow<McpCatalog?> = flow { emit(mcpCatalog(scope)) }
     suspend fun cachedBranches(scope: RuntimeScope, repo: String): BranchCache? = null
     suspend fun branches(scope: RuntimeScope, repo: String, page: Int): BranchPage = error("branches_unavailable")
+    /** A local project's branches, the worktree base choices; [cursor] is the previous page's token. */
+    suspend fun localBranches(scope: RuntimeScope, machineId: String, localProjectId: String, cursor: String? = null): BranchPage = error("branches_unavailable")
     suspend fun cacheBranches(scope: RuntimeScope, repo: String, page: BranchPage) {}
     suspend fun selectBranch(scope: RuntimeScope, repo: String, name: String) {}
 
@@ -104,6 +106,10 @@ class CreateSessionRepository(private val owner: RuntimeOwner, private val store
     }
     override suspend fun cachedBranches(scope: RuntimeScope, repo: String) = store.readBranches(scope, repo)
     override suspend fun branches(scope: RuntimeScope, repo: String, page: Int) = branchLoader(scope, repo, page)
+    override suspend fun localBranches(scope: RuntimeScope, machineId: String, localProjectId: String, cursor: String?): BranchPage =
+        BranchJson.page(owner.use(scope) {
+            (it.execute(RuntimeCommand.LocalProjectBranches(machineId, localProjectId, cursor)) as RuntimeResult.LocalProjectBranches).value
+        })
     override suspend fun cacheBranches(scope: RuntimeScope, repo: String, page: BranchPage) = store.writeBranches(scope, repo, page)
     override suspend fun selectBranch(scope: RuntimeScope, repo: String, name: String) = store.selectBranch(scope, repo, name)
 

@@ -226,6 +226,9 @@
     <string name="chat_composer_quota_closed">Message limit reached</string>
     <string name="create_search_branches">Search branches</string>
     <string name="create_more_branches">More branches…</string>
+    <string name="create_branch_local">local</string>
+    <string name="create_branch_remote">remote</string>
+    <string name="create_no_branches">No branches available</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">Working…</string>
     <string name="chat_finished_working">Execution details</string>

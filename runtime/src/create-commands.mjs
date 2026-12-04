@@ -1,5 +1,6 @@
 import { effortsFor } from '../vendor/cloud-runtime/src/protocol/capability.ts';
 import { appendMessageQuotes, quoteCards } from './message-quotes.mjs';
+import { localBranchPage } from './local-branches.mjs';
 // Android-only text creation adapter. Shared CRDT persistence and dispatch remain upstream.
 // The native host's workspace plan read (iOS `WorkspaceBilling`), or null when unavailable: the
 // shared runtime then fails open, as the other clients do.
@@ -16,7 +17,9 @@ function draftTitle(source, fallback) {
  const scalars=[...text];
  return scalars.length>24 ? scalars.slice(0,24).join('')+'…' : text;
 }
-export function createCommands(runtime, sendTurn, identity) {
+// `machineRpc` is injected by the bundled adapter (network.mjs): a top-level import of the
+// vendored channel would load TypeScript that Node's strip-only test runner cannot parse.
+export function createCommands(runtime, sendTurn, identity, machineRpc) {
  const uuid=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
  const release=sessionId=>{try{void Promise.resolve(runtime.releaseReserve?.({sessionId})).catch(()=>{});}catch{}};
  // `includeOffline` (schedule targets) also lists agents on offline computers; new chats omit it.
@@ -121,6 +124,21 @@ export function createCommands(runtime, sendTurn, identity) {
   async projectGroups() {
    const scope=identity();if(!scope?.userId)throw Error('not_connected');
    return runtime.projectGroups({workspaceId:scope.workspaceId,userId:scope.userId});
+  },
+  // A local project's Git branches for the new-chat worktree picker. `local-project/list-branches`
+  // is a machine RPC the shared runtime exposes only to the apps (web calls it directly); selectors
+  // are opaque (`lody:branch:local:…` / `lody:branch:remote:…`). A read, paged by `cursor`.
+  async localProjectBranches(machineId,localProjectId,cursor,signal) {
+   const scope=identity();if(!scope?.userId)throw Error('not_connected');
+   const valid=(value,max)=>typeof value==='string' && value.length>0 && value.length<=max;
+   if(!valid(machineId,128) || !valid(localProjectId,4096) || (cursor!==undefined && cursor!==null && !valid(cursor,4096)))throw Error('invalid_request');
+   const budget=AbortSignal.timeout(30000);
+   const callSignal=signal ? AbortSignal.any([signal,budget]) : budget;
+   if(typeof machineRpc!=='function')throw Error('branches_unavailable');
+   const reply=await machineRpc(scope.workspaceId,machineId,'local-project/list-branches',
+     {localProjectId,requestedByUserId:scope.userId,limit:50,...(cursor?{cursor}:{})},
+     () => runtime.requestGrant(),callSignal);
+   return localBranchPage(reply);
   },
   // A prompt shortcut's body for the composer (web `prepareShortcutSelection`): runtime `select`
   // checks the id against the last listing and answers from its prefetched bodies, without an
