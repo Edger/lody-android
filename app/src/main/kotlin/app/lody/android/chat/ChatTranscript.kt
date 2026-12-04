@@ -833,6 +833,12 @@ private fun UserTurn(
     // Pictures the server can address render as tiles; the viewer pages through them.
     val images = entry.attachments.mapNotNull { it.turnImage }
     var imageViewer by rememberSaveable(entry.id) { mutableStateOf<Int?>(null) }
+    // Picked pictures whose upload has not finished keep their local bytes; one viewer pages through them.
+    val localImages = remember(entry.attachments) {
+        entry.attachments.filter { it.turnImage == null && it.image && it.localUri != null }
+            .mapIndexedNotNull { index, attachment -> attachment.localPicture(index) }
+    }
+    var localViewer by rememberSaveable(entry.id) { mutableStateOf<Int?>(null) }
     // One quote block's full snapshot in a sheet, selectable and copyable.
     var selecting by remember(entry.id) { mutableStateOf<String?>(null) }
     val segments = remember(entry.text, entry.references, entry.quotes) { MessageQuotes.segments(entry.text, entry.references, entry.quotes) }
@@ -907,7 +913,7 @@ private fun UserTurn(
                     }
                 }
                 // Attachments sit above the bubble, trailing-aligned: a picture tile when its bytes
-                // are addressable, otherwise a name + kind chip.
+                // are addressable — or still held locally from the picker — otherwise a name + kind chip.
                 if (entry.attachments.isNotEmpty()) {
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
@@ -917,12 +923,21 @@ private fun UserTurn(
                     ) {
                         val files = LocalSessionFiles.current
                         var picture = 0
+                        var localTile = 0
                         entry.attachments.forEach { attachment ->
                             val image = attachment.turnImage
+                            val local = attachment.localUri
                             if (image != null) {
                                 // Open by position: structurally equal images must not all page to the first.
                                 val index = picture++
                                 AttachmentImageTile(image, onClick = { imageViewer = index })
+                            } else if (local != null && attachment.image) {
+                                val index = localTile++
+                                LocalAttachmentImageTile(
+                                    local, attachment.name,
+                                    fallback = { AttachmentChip(attachment.name, attachment.image) },
+                                    onClick = { localViewer = index },
+                                )
                             } else {
                                 val file = attachment.file
                                 val opens = files != null && file != null
@@ -1035,6 +1050,9 @@ private fun UserTurn(
     }
     imageViewer?.takeIf { it in images.indices }?.let { start ->
         ImageViewer(images, start) { imageViewer = null }
+    }
+    localViewer?.takeIf { it in localImages.indices }?.let { start ->
+        PendingImageViewer(localImages, start) { localViewer = null }
     }
 }
 

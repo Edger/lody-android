@@ -151,6 +151,8 @@ data class CreateRequest(
     val parentSessionId: String? = null,
     /** Explicit per-turn MCP server IDs (including empty list to disable all); null lets the runtime fall back to defaults. */
     val mcpServerIds: List<String>? = null,
+    /** Display only: the picked attachments' previews, so the first bubble draws local pictures. */
+    val previews: List<MessageAttachment> = emptyList(),
     /** Draft title for an attachment-only first turn, whose text is empty; the runtime refuses an empty title (iOS `session.newTitle`). */
     val title: String? = null,
     /** The selected agent's kind, carried so the outbox can send the first turn after creating. */

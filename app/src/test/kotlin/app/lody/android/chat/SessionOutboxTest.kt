@@ -263,4 +263,24 @@ class SessionOutboxTest {
         assertEquals(false, reconciled.rpcAccepted)
         assertEquals(Delivery.Sent, reconciled.delivery(sessionLive = true))
     }
+
+    @Test fun restoredPreviewsKeepTheLocalPickImageForTheWaitingBubble() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val storage = MemoryStorage()
+        val preview = app.lody.android.runtime.MessageAttachment(
+            "7502.jpg", image = true, localUri = "content://media/picker/0/7502",
+        )
+        fun outbox() = SessionOutbox(
+            storage = storage,
+            tasks = CoroutineScope(dispatcher),
+            catalog = MutableStateFlow(CatalogState()),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("not_sent", null) },
+        )
+        outbox().submit(record("waiting", "waiting-turn").copy(previews = listOf(preview)))
+
+        // A process restart restores the pending bubble with the picked bytes still addressable.
+        assertEquals(listOf(preview), outbox().record(testScope, "s1")?.previews)
+    }
 }
