@@ -1654,8 +1654,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     }
     val pullRequestPanel = bar?.pullRequest?.let(panelFor)
     val unlinkFailed = stringResource(R.string.bar_pr_links_unlink_failed)
-    // Transcript links to a file on the session's computer open its preview (Markdown and HTML
-    // for now, iOS `openMessageLink`); any valid GitHub PR link opens the PR panel; other links go
+    // Transcript links to a file on the session's computer open its preview (Markdown, HTML and
+    // images, iOS `openMessageLink`); any valid GitHub PR link opens the PR panel; other links go
     // to the browser. iOS `openPullRequestLink`.
     val browser = androidx.compose.ui.platform.LocalUriHandler.current
     val repositories = context.repositories
