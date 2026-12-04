@@ -263,12 +263,12 @@ open class WebViewRuntime internal constructor(
                 value.optBoolean("truncated"), value.optBoolean("incomplete"),
             ))
         }
-        is RuntimeCommand.CreateAndSend -> {
+        // The session only; its first turn goes through `sendText` as an ordinary outbox write.
+        is RuntimeCommand.CreateSession -> {
             val request = CreationJson.request(command.request).put("preferRoost", backend.preferRoost)
             command.billing?.let { request.put("billingEntitlement", it) }
-            val value = call("createAndSend", JSONArray().put(request), CommandDeadline.WRITE) as JSONObject
-            val rpcAccepted = if (value.has("rpcAccepted") && !value.isNull("rpcAccepted")) value.optBoolean("rpcAccepted") else null
-            RuntimeResult.Created(CreationReceipt(value.getString("sessionId"), value.getString("state"), value.optString("reason").ifBlank { null }, rpcAccepted))
+            val value = call("createSession", JSONArray().put(request), CommandDeadline.WRITE) as JSONObject
+            RuntimeResult.Created(CreationReceipt(command.request.sessionId, value.getString("state"), value.optString("reason").ifBlank { null }))
         }
         is RuntimeCommand.SendText -> {
             val request = command.request
@@ -293,6 +293,7 @@ open class WebViewRuntime internal constructor(
             if (request.attachments.isNotEmpty()) payload.put("attachments", JSONArray(request.attachments))
             if (request.quotes.isNotEmpty()) payload.put("quotes", JSONArray(request.quotes.map { JSONObject().put("id", it.id).put("snapshot", it.snapshot).put("comment", it.comment) }))
             request.mcpServerIds?.let { payload.put("mcpServerIds", JSONArray(it)) }
+            request.projectMcpKey?.let { payload.put("projectMcpKey", it) }
             command.billing?.let { payload.put("billingEntitlement", it) }
             val value = call("sendText", JSONArray().put(payload), CommandDeadline.WRITE) as JSONObject
             val rpcAccepted = if (value.has("rpcAccepted") && !value.isNull("rpcAccepted")) value.optBoolean("rpcAccepted") else null

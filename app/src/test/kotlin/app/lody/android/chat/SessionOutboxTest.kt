@@ -54,6 +54,27 @@ class SessionOutboxTest {
         phase = phase,
     )
 
+    @Test fun dismissingADeletedSessionDropsItsPendingRecord() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val storage = MemoryStorage()
+        val outbox = SessionOutbox(
+            storage = storage,
+            tasks = CoroutineScope(dispatcher),
+            catalog = MutableStateFlow(CatalogState()),
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("unknown", null) },
+        )
+        outbox.submit(record("unknown"))
+        assertNotNull(outbox.record(testScope, "s1"))
+
+        outbox.dismiss(testScope, setOf("s1"))
+
+        assertNull(outbox.record(testScope, "s1"))
+        assertTrue(storage.entries.isEmpty())
+        dispatcher.scheduler.advanceUntilIdle()
+    }
+
     @Test fun reconcileCoversEveryAuthoritativePendingInputState() {
         val unknown = record("unknown", "orig-id")
         assertTrue(unknown.blocksInput)

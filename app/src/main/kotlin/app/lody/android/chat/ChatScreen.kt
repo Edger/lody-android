@@ -203,7 +203,7 @@ private data class BrowserEmptyDialogState(val stoppedLabel: String? = null)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, context: ChatContext, onBack: () -> Unit, onSelectTab: (String) -> Unit = {}, creation: app.lody.android.create.CreationSubmissions.Submission? = null, persistDraft: Boolean = false, statusView: app.lody.android.home.StatusViewService? = null,
+fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, context: ChatContext, onBack: () -> Unit, onSelectTab: (String) -> Unit = {}, persistDraft: Boolean = false, statusView: app.lody.android.home.StatusViewService? = null,
     /** Opens a schedule's editor over the conversation (a proposal card's Open). */
     onOpenSchedule: ((String) -> Unit)? = null,
     /** Bumped by the host when its schedule editor closes, so edit proposals read their schedule again. */
@@ -283,6 +283,10 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val meName = context.me?.name.orEmpty()
     // Resolved in composition: the transcript is built off the main thread.
     val application = appContext.applicationContext as app.lody.android.LodyApplication
+    // A new chat's first turn lives in the outbox until the transcript proves it written.
+    val outboxState by application.sessionOutbox.state.collectAsState()
+    val outboxRecord = outboxState[application.sessionOutbox.key(scope, id)]
+    val creation = outboxRecord?.takeIf { it.creation != null }
     // Agent images in this conversation, read with the verified account (iOS `ChatImageCell`).
     val sessionImages = remember(scope, id) { SessionImageSource(application.sessionImages, scope, id) }
     // Files in this conversation, read with the verified account (iOS `openAttachment`).
@@ -297,7 +301,10 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val durationSeconds = stringResource(R.string.message_seconds)
     val durationMinutes = stringResource(R.string.message_minutes_seconds)
     val isDarkTheme by rememberUpdatedState(LodyTheme.colors.bgBase.luminance() < 0.5f)
-    val deferObserve = isDraftTab || creation?.state in setOf("sending", "rejected")
+    // The session may not exist until the outbox's creation write answers; once it answered
+    // `created` the conversation exists even if its first turn was refused, so it must be observed.
+    val deferObserve = isDraftTab || (creation != null && creation.creation?.created != true &&
+        creation.phase in setOf("creating", "waiting", "sending", "failed"))
     LaunchedEffect(scope, id, retry, deferObserve) {
         if (deferObserve) return@LaunchedEffect
         val repair = QuickJsMarkdownRepair.fromAssets(appContext)
@@ -419,26 +426,19 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     }
     val landedTurnIds = remember(nonQueuedMessageIds, queuedTurnIds) { nonQueuedMessageIds + queuedTurnIds }
     val settledMessages = remember(messages) { settledTurnIds(messages) }
-    val outboxState by application.sessionOutbox.state.collectAsState()
-    val outboxRecord = outboxState[application.sessionOutbox.key(scope, id)]
-    LaunchedEffect(scope, id, landedTurnIds, settledMessages) {
-        if (landedTurnIds.isNotEmpty()) application.sessionOutbox.acknowledge(scope, id, landedTurnIds, settledMessages)
-    }
-    val firstTurn = creation?.takeUnless { it.request.turnId in forgotten }?.let {
-        Outgoing(it.request.turnId, it.request.text, it.at, when (it.state) {
-            "sending" -> Delivery.Sending
-            "accepted" -> if (it.rpcAccepted != false) Delivery.Seen else Delivery.Sent
-            "queued" -> Delivery.Queued
-            "unknown", "uploaded" -> Delivery.Unknown
-            else -> Delivery.Failed
-        }, it.request.attachments.map { block -> MessageAttachment(block.optString("fileName", block.optString("name", "attachment")), block.optString("type") == "image") },
-            it.request.displayText?.let { shown -> shown to it.request.displayReferences })
+    // A created session's accepted or queued first turn is settled by this conversation's
+    // transcript having loaded, even when its bounded window already excludes that turn.
+    val transcriptLoaded = messages.isNotEmpty()
+    LaunchedEffect(scope, id, landedTurnIds, settledMessages, transcriptLoaded) {
+        if (landedTurnIds.isNotEmpty() || transcriptLoaded) {
+            application.sessionOutbox.acknowledge(scope, id, landedTurnIds, settledMessages, transcriptLoaded)
+        }
     }
     val outboxTurn = outboxRecord?.takeUnless { it.turnId in forgotten }?.let {
         Outgoing(it.turnId, it.text, it.at, it.delivery(status == "live"), it.previews, it.shownText to it.shownReferences, it.quotes)
     }
-    val pending = remember(firstTurn, outboxTurn, outgoing, nonQueuedMessageIds, queuedTurnIds) {
-        (listOfNotNull(firstTurn, outboxTurn) + outgoing.filter { o -> o.turnId != outboxTurn?.turnId }).filter { item ->
+    val pending = remember(outboxTurn, outgoing, nonQueuedMessageIds, queuedTurnIds) {
+        (listOfNotNull(outboxTurn) + outgoing.filter { o -> o.turnId != outboxTurn?.turnId }).filter { item ->
             if (item.delivery == Delivery.Unknown || item.delivery == Delivery.Failed) {
                 item.turnId !in nonQueuedMessageIds
             } else {
@@ -493,15 +493,13 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         }
     }
     // Composer focus / IME animation must not rebuild every sender row in a long chat.
-    val creationUnconfirmed = creation != null &&
-        creation.request.turnId !in forgotten &&
-        creation.state !in setOf("accepted", "queued") &&
-        creation.request.turnId !in settledMessages &&
-        (creation.state in setOf("sending", "rejected", "unknown", "uploaded") || creation.request.turnId !in authorsByMessage)
-    val unconfirmedTurnIds = remember(outboxRecord, creation, creationUnconfirmed, forgotten) {
+    // The session does not exist yet: the creation write has not answered `created`. Once it has,
+    // a refused or uncertain first turn is an ordinary outbox turn and only `blocksInput` gates
+    // fresh input (iOS `blocksInput`).
+    val creationUnconfirmed = creationPending(outboxRecord)
+    val unconfirmedTurnIds = remember(outboxRecord, forgotten) {
         buildSet {
             outboxRecord?.takeIf { it.phase in setOf("unknown", "uploaded") && it.turnId !in forgotten }?.turnId?.let(::add)
-            creation?.takeIf { creationUnconfirmed && it.state in setOf("unknown", "uploaded") }?.request?.turnId?.let(::add)
         }
     }
     val all = remember(entries, authorsByMessage, members, context.me, memberLabel, pendingTranscript, mentions.catalogs, forgotten, unconfirmedTurnIds) {
@@ -525,9 +523,11 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             ChatEntry.User(it.turnId, text, senderIdentity(null, context.me, members[context.me?.id], memberLabel, turnTime(it.at)), it.delivery, it.attachments, references, blocks)
         }
     }
-    val creationNotice = if (creationUnconfirmed && creation?.state != "sending") {
-        stringResource(quotaFailure(creation?.reason) ?: creationFailure(creation?.reason) ?: if (creation?.state == "rejected") R.string.create_result_rejected else R.string.create_result_unknown)
-    } else null
+    val creationNotice = creation?.takeIf {
+        creationUnconfirmed && it.phase !in setOf("creating", "waiting", "sending")
+    }?.let {
+        stringResource(quotaFailure(it.reason) ?: creationFailure(it.reason) ?: if (it.phase == "failed") R.string.create_result_rejected else R.string.create_result_unknown)
+    }
     val session = context.session
     // Web's free-plan turn quota: from turn 25 the composer says how many remain, and at 30 it
     // closes. The plan is read once the count nears the limit (iOS `watchTier`); an unknown plan
@@ -775,10 +775,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     }
     val forgetFailure = stringResource(R.string.chat_forget_failed)
     val recoverFailure = stringResource(R.string.chat_recover_failed)
-    val retryablePendingIds = remember(outboxRecord, creation, creationUnconfirmed) {
+    val retryablePendingIds = remember(outboxRecord, creationUnconfirmed) {
         buildSet {
             outboxRecord?.takeIf { it.phase in setOf("failed", "unknown", "uploaded") }?.turnId?.let(::add)
-            creation?.takeIf { creationUnconfirmed && it.state in setOf("unknown", "uploaded") }?.request?.turnId?.let(::add)
         }
     }
     forgetId?.let { inputId ->
@@ -896,8 +895,11 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 snackbar.showSnackbar(uploadFailed)
                 return@collect
             }
+            // A failed creation keeps its record (and notice) so Retry can open the session again;
+            // once the session exists its refused first turn follows the ordinary failure rules.
+            val creationFailure = failure.record.creation.let { it != null && !it.created }
             val quota = quotaFailure(failure.reason)
-            if (quota != null || failure.record.quotes.isNotEmpty()) handBack()
+            if (!creationFailure && (quota != null || failure.record.quotes.isNotEmpty())) handBack()
             // A definite reference failure keeps the turn for Retry, which resolves the original
             // tokens again with the same input id, attachments, quotes and turn configuration.
             val reasonText = quota?.let { appContext.getString(it) } ?: when (failure.reason) {
@@ -927,6 +929,10 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 mcpServerIds = sendMcpServerIds,
                 // An attachment-only first turn has no text; the Tab keeps its own "New chat" title.
                 title = newTabTitle.takeIf { text.isBlank() },
+                // The outbox sends this first turn after creating the Tab's session.
+                cliType = session.cliType,
+                agentType = session.agentType,
+                reasoningEffortConfigId = capability?.reasoningEffortConfigId,
             )
             if (files.isEmpty()) {
                 onSubmitDraftTab(baseRequest)
@@ -2182,22 +2188,17 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                             onForgetPending = if (selectingForShare) null else ({ forgetId = it }),
                             retryablePendingIds = if (selectingForShare) emptySet() else retryablePendingIds,
                             onRetryPending = if (selectingForShare) null else ({ inputId ->
-                                if (outboxRecord?.turnId == inputId && outboxRecord.phase == "failed") {
+                                val record = outboxRecord
+                                if (record?.turnId == inputId && record.creation != null && !record.creation.created) {
+                                    // The session write is still in doubt; retry that, not a pending input.
+                                    application.sessionOutbox.retryCreation(scope, id, inputId)
+                                } else if (record?.turnId == inputId && record.phase == "failed") {
                                     application.sessionOutbox.retry(scope, id, inputId)
                                 } else coroutines.launch {
                                     try {
                                         val outcome = repository.retryPendingInput(scope, id, inputId)
                                         val reconciled = application.sessionOutbox.reconcile(scope, id, inputId, outcome)
-                                        if (creation?.request?.turnId == inputId) {
-                                            when (outcome) {
-                                                "accepted", "settled" -> application.submissions.resolve(id, "accepted")
-                                                "queued" -> application.submissions.resolve(id, "queued")
-                                                "not_saved", "terminal" -> {
-                                                    application.submissions.resolve(id, "rejected")
-                                                    snackbar.showSnackbar(failedText)
-                                                }
-                                            }
-                                        } else if (reconciled && (outcome == "not_saved" || outcome == "terminal")) {
+                                        if (reconciled && (outcome == "not_saved" || outcome == "terminal")) {
                                             snackbar.showSnackbar(failedText)
                                         }
                                     }
@@ -2673,6 +2674,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                             coroutines.launch {
                                 try {
                                     repository.delete(scope, id, deleteIds)
+                                    // A session deleted before the catalog listed it must not keep
+                                    // its optimistic Home row alive from the persisted outbox record.
+                                    application.sessionOutbox.dismiss(scope, deleteIds.toSet())
                                     // A deleted contained Tab leaves its parent conversation alive; go
                                     // back to it as iOS's navigation stack does, not all the way Home.
                                     val parent = SessionRelations.afterDelete(context.session, context.relatedSessions)
@@ -2836,6 +2840,13 @@ internal fun creationFailure(reason: String?): Int? = when (reason) {
     "mcp_connection_missing" -> R.string.chat_error_mcp_connection
     else -> null
 }
+
+/**
+ * The session does not exist yet: the runtime has not answered `created`. Once it has, a refused
+ * or uncertain first turn is an ordinary outbox turn, and `Record.blocksInput` alone gates input.
+ */
+internal fun creationPending(record: SessionOutbox.Record?): Boolean =
+    record?.creation != null && record.creation.created != true
 
 /** Runtime `not_sent` reason: an earlier Roost input awaits its owner and nothing was written. */
 internal const val PREVIOUS_INPUT_PENDING = "previous_input_pending"

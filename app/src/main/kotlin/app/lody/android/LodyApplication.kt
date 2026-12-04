@@ -22,7 +22,6 @@ open class LodyApplication : Application() {
     lateinit var cloud: CatalogRepository
         private set
     lateinit var creation: app.lody.android.create.CreationService
-    val submissions by lazy { app.lody.android.create.CreationSubmissions(applicationScope) { scope, request -> creation.create(scope, request) } }
     val sessionOutbox by lazy {
         app.lody.android.chat.SessionOutbox(
             this, applicationScope, cloud.state,
@@ -34,6 +33,9 @@ open class LodyApplication : Application() {
             },
             send = { scope, request ->
                 runtimeOwner.use(scope) { it.execute(RuntimeCommand.SendText(request)) as RuntimeResult.Sent }
+            },
+            create = { scope, request ->
+                runtimeOwner.use(scope) { (it.execute(RuntimeCommand.CreateSession(request)) as RuntimeResult.Created).value }
             },
             retryPending = { scope, sessionId, inputId ->
                 runtimeOwner.use(scope) {
@@ -148,7 +150,6 @@ open class LodyApplication : Application() {
             if (::todaySnapshots.isInitialized) applicationScope.launch { todaySnapshots.clear() }
             previewCache.clearAll()
             prepared = null
-            submissions.activate(null)
             cloud.disconnect()
         }
         account.onClearLocal = {
