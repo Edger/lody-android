@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -311,6 +312,9 @@ internal fun QuoteSnapshot(
     onOverflow: (Boolean) -> Unit = {},
 ) {
     val colors = LodyTheme.colors
+    // The bubble clips this row to a rounded rect, and the last line's underline sits just below
+    // the text bounds; reserve that strip so the final line keeps its underline too.
+    val underlineReserve = with(LocalDensity.current) { QuoteUnderlineOffset.toDp() + QuoteUnderlineStroke.toDp() }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val underline = if (linked) Modifier.drawBehind {
         val result = layout ?: return@drawBehind
@@ -335,7 +339,9 @@ internal fun QuoteSnapshot(
                 layout = it
                 onOverflow(it.hasVisualOverflow)
             },
-            modifier = Modifier.weight(1f, fill = false).then(underline),
+            modifier = Modifier.weight(1f, fill = false)
+                .then(if (linked) Modifier.padding(bottom = underlineReserve) else Modifier)
+                .then(underline),
         )
     }
 }
