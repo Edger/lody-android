@@ -23,7 +23,6 @@ import com.mikepenz.markdown.model.MarkdownAnnotator
 import com.mikepenz.markdown.model.MarkdownInlineContent
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownInlineContent
-import java.io.ByteArrayOutputStream
 import java.net.URI
 import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownElementTypes
@@ -127,10 +126,10 @@ internal object TranscriptGfmFlavour : GFMFlavourDescriptor() {
 
 /**
  * Pure URL classification and autolink boundary rules for transcript Markdown:
- * - Whole-span inline code containing an explicit `http://` or `https://` public URL becomes a
- *   tappable link while preserving inline-code chrome.
+ * - Whole-span inline code containing an explicit `http://` or `https://` URL becomes a tappable
+ *   link while preserving inline-code chrome, as Web `remarkLinkifyPlainUrls`.
  * - Bare GFM autolinks truncate before non-ASCII punctuation/separators (matching Web
- *   `splitAutolinkTrailing`) and degrade loopback/unspecified hosts to plain text.
+ *   `splitAutolinkTrailing`); every host links, loopback included, as Capacitor does.
  */
 internal object MarkdownWebUrl {
     data class InlineCodeUrl(val label: String, val destination: String)
@@ -142,9 +141,10 @@ internal object MarkdownWebUrl {
     private val bareWwwPrefix = Regex("^www\\.", RegexOption.IGNORE_CASE)
 
     /**
-     * Parses a whole inline-code span as an explicit `http://` or `https://` non-loopback URL.
-     * Rejects internal whitespace, control characters, unencoded template/delimiter characters,
-     * `www.` without a scheme, non-HTTP(S) schemes, invalid ports, and loopback/unspecified hosts.
+     * Parses a whole inline-code span as an explicit `http://` or `https://` URL. Rejects internal
+     * whitespace, control characters, unencoded template/delimiter characters, `www.` without a
+     * scheme, non-HTTP(S) schemes and invalid ports. Every valid host links, loopback included,
+     * matching Capacitor `remarkLinkifyPlainUrls`.
      */
     fun parseInlineCode(code: String): InlineCodeUrl? {
         val value = code.trim()
@@ -153,12 +153,10 @@ internal object MarkdownWebUrl {
             if (ch.isWhitespace() || ch.code < 0x20 || ch.code == 0x7F || Character.isISOControl(ch)) return null
             if (ch in DISALLOWED_INLINE_URL_CHARS) return null
         }
-        val uri = try { URI(value) } catch (_: Exception) { return null }
-        val scheme = uri.scheme?.lowercase() ?: return null
+        val uri = try { URI(value) } catch (_: Exception) { null }
+        val scheme = uri?.scheme?.lowercase() ?: value.substringBefore(':').lowercase()
         if (scheme != "http" && scheme != "https") return null
-        val host = uri.host?.takeIf { it.isNotEmpty() } ?: return null
-        if (uri.port != -1 && uri.port !in 1..65535) return null
-        if (isLoopbackOrLocalOnlyHost(host)) return null
+        extractHttpHost(value) ?: return null
         return InlineCodeUrl(label = value, destination = normalizeHttpScheme(value))
     }
 
@@ -195,12 +193,12 @@ internal object MarkdownWebUrl {
 
     /**
      * Resolves a split bare GFM autolink candidate to its destination URL, or returns `null` when
-     * it has no valid host or targets a loopback/unspecified host (so it degrades to plain text).
+     * it has no valid host (so it degrades to plain text). Every valid host links, loopback
+     * included, as Capacitor `remarkLinkifyPlainUrls`.
      */
     fun resolveAutolink(url: String): String? {
         if (explicitHttpScheme.containsMatchIn(url)) {
-            val host = extractHttpHost(url) ?: return null
-            if (isLoopbackOrLocalOnlyHost(host)) return null
+            extractHttpHost(url) ?: return null
             return normalizeHttpScheme(url)
         }
         if (bareWwwPrefix.containsMatchIn(url)) {
@@ -208,7 +206,6 @@ internal object MarkdownWebUrl {
             if ('\\' in rawAuthority) return null
             val host = extractAuthorityHost(rawAuthority) ?: return null
             if (host.startsWith('.') || ".." in host || host.trimEnd('.').equals("www", ignoreCase = true)) return null
-            if (isLoopbackOrLocalOnlyHost(host)) return null
             return "http://$url"
         }
         return url
@@ -218,57 +215,6 @@ internal object MarkdownWebUrl {
         val value = url.trim()
         if (!explicitHttpScheme.containsMatchIn(value)) return false
         return resolveAutolink(value) == null
-    }
-
-    /**
-     * Syntactically classifies loopback and unspecified local-only hosts without DNS lookup:
-     * `localhost`, `*.localhost` (including trailing dots), `127.0.0.0/8` (including shorthand,
-     * octal, hexadecimal, and integer IPv4), `0.0.0.0`, `::1`, `::`, IPv4-mapped
-     * `::ffff:127.0.0.0/104` / `::ffff:0.0.0.0`, and IPv4-compatible `::127.0.0.0/104`.
-     * Bracketed non-IPv6 hosts, malformed IPv6 literals, and malformed percent-encodings fail closed.
-     */
-    fun isLoopbackOrLocalOnlyHost(rawHost: String): Boolean {
-        val trimmed = rawHost.trim()
-        if (trimmed.isEmpty()) return true
-        val isBracketed = trimmed.startsWith('[') && trimmed.endsWith(']')
-        val unbracketed = if (isBracketed) {
-            trimmed.substring(1, trimmed.length - 1)
-        } else {
-            trimmed
-        }
-        if (isBracketed || ':' in unbracketed) {
-            val withoutZone = unbracketed.substringBefore('%')
-            val bytes = parseIpv6Bytes(withoutZone) ?: return true
-            return isLoopbackOrUnspecifiedIpv6(bytes)
-        }
-        val decoded = percentDecodeHost(unbracketed) ?: return true
-        val normalized = decoded.lowercase().trimEnd('.')
-        if (normalized.isEmpty()) return true
-        if (normalized == "localhost" || normalized.endsWith(".localhost")) return true
-        val ipv4 = parseIpv4Host(normalized) ?: return false
-        return ipv4[0] == 127 || (ipv4[0] == 0 && ipv4[1] == 0 && ipv4[2] == 0 && ipv4[3] == 0)
-    }
-
-    private fun percentDecodeHost(raw: String): String? {
-        if ('%' !in raw) return raw
-        val out = ByteArrayOutputStream(raw.length)
-        var i = 0
-        while (i < raw.length) {
-            if (raw[i] == '%') {
-                if (i + 2 >= raw.length) return null
-                val hi = Character.digit(raw[i + 1], 16)
-                val lo = Character.digit(raw[i + 2], 16)
-                if (hi < 0 || lo < 0) return null
-                out.write((hi shl 4) or lo)
-                i += 3
-            } else {
-                val next = raw.indexOf('%', i).let { if (it < 0) raw.length else it }
-                val chunk = raw.substring(i, next).toByteArray(Charsets.UTF_8)
-                out.write(chunk, 0, chunk.size)
-                i = next
-            }
-        }
-        return String(out.toByteArray(), Charsets.UTF_8)
     }
 
     private fun normalizeHttpScheme(url: String): String {
@@ -342,137 +288,6 @@ internal object MarkdownWebUrl {
             else -> false
         }
     }
-
-    private fun parseIpv4Part(part: String): Long? {
-        if (part.isEmpty()) return null
-        return when {
-            part.startsWith("0x") || part.startsWith("0X") -> {
-                val hex = part.substring(2)
-                if (hex.isEmpty()) 0L
-                else if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) null
-                else hex.toLongOrNull(16)
-            }
-            part.length > 1 && part.startsWith('0') -> {
-                if (!part.all { it in '0'..'7' }) null else part.toLongOrNull(8)
-            }
-            else -> {
-                if (!part.all { it in '0'..'9' }) null else part.toLongOrNull(10)
-            }
-        }
-    }
-
-    private fun parseIpv4Host(host: String): IntArray? {
-        val parts = host.split('.')
-        if (parts.isEmpty() || parts.size > 4) return null
-        val values = LongArray(parts.size)
-        for (i in parts.indices) {
-            values[i] = parseIpv4Part(parts[i]) ?: return null
-        }
-        return when (values.size) {
-            1 -> {
-                val v = values[0]
-                if (v !in 0L..0xFFFFFFFFL) null
-                else intArrayOf(((v ushr 24) and 0xFF).toInt(), ((v ushr 16) and 0xFF).toInt(), ((v ushr 8) and 0xFF).toInt(), (v and 0xFF).toInt())
-            }
-            2 -> {
-                if (values[0] !in 0L..255L || values[1] !in 0L..0xFFFFFFL) null
-                else intArrayOf(values[0].toInt(), ((values[1] ushr 16) and 0xFF).toInt(), ((values[1] ushr 8) and 0xFF).toInt(), (values[1] and 0xFF).toInt())
-            }
-            3 -> {
-                if (values[0] !in 0L..255L || values[1] !in 0L..255L || values[2] !in 0L..0xFFFFL) null
-                else intArrayOf(values[0].toInt(), values[1].toInt(), ((values[2] ushr 8) and 0xFF).toInt(), (values[2] and 0xFF).toInt())
-            }
-            else -> {
-                if (values.any { it !in 0L..255L }) null
-                else intArrayOf(values[0].toInt(), values[1].toInt(), values[2].toInt(), values[3].toInt())
-            }
-        }
-    }
-
-    private fun parseStrictIpv4(host: String): IntArray? {
-        val parts = host.split('.')
-        if (parts.size != 4) return null
-        val octets = IntArray(4)
-        for (i in 0 until 4) {
-            val part = parts[i]
-            if (part.isEmpty() || part.length > 3 || !part.all { it in '0'..'9' }) return null
-            if (part.length > 1 && part.startsWith('0')) return null
-            val value = part.toIntOrNull() ?: return null
-            if (value !in 0..255) return null
-            octets[i] = value
-        }
-        return octets
-    }
-
-    private fun parseIpv6Bytes(raw: String): ByteArray? {
-        if (raw.isEmpty() || raw.length > 45) return null
-        val doubleColonIndex = raw.indexOf("::")
-        if (doubleColonIndex >= 0 && raw.indexOf("::", doubleColonIndex + 2) >= 0) return null
-
-        fun parseGroups(part: String, allowIpv4Tail: Boolean): List<Int>? {
-            if (part.isEmpty()) return emptyList()
-            val segments = part.split(':')
-            val groups = ArrayList<Int>(segments.size + 1)
-            for (i in segments.indices) {
-                val seg = segments[i]
-                if (seg.isEmpty()) return null
-                if (allowIpv4Tail && i == segments.lastIndex && '.' in seg) {
-                    val ipv4 = parseStrictIpv4(seg) ?: return null
-                    groups += ((ipv4[0] shl 8) or ipv4[1])
-                    groups += ((ipv4[2] shl 8) or ipv4[3])
-                } else {
-                    if (seg.length > 4 || !seg.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
-                    groups += seg.toInt(16)
-                }
-            }
-            return groups
-        }
-
-        val allGroups = if (doubleColonIndex >= 0) {
-            val left = parseGroups(raw.substring(0, doubleColonIndex), allowIpv4Tail = false) ?: return null
-            val right = parseGroups(raw.substring(doubleColonIndex + 2), allowIpv4Tail = true) ?: return null
-            val missing = 8 - left.size - right.size
-            if (missing < 1) return null
-            buildList(8) {
-                addAll(left)
-                repeat(missing) { add(0) }
-                addAll(right)
-            }
-        } else {
-            val groups = parseGroups(raw, allowIpv4Tail = true) ?: return null
-            if (groups.size != 8) return null
-            groups
-        }
-
-        val bytes = ByteArray(16)
-        for (i in 0 until 8) {
-            bytes[i * 2] = ((allGroups[i] ushr 8) and 0xFF).toByte()
-            bytes[i * 2 + 1] = (allGroups[i] and 0xFF).toByte()
-        }
-        return bytes
-    }
-
-    private fun isLoopbackOrUnspecifiedIpv6(bytes: ByteArray): Boolean {
-        val leadingTenZero = (0 until 10).all { bytes[it] == 0.toByte() }
-        if (!leadingTenZero) return false
-        val b10 = bytes[10].toInt() and 0xFF
-        val b11 = bytes[11].toInt() and 0xFF
-        val b12 = bytes[12].toInt() and 0xFF
-        val b13 = bytes[13].toInt() and 0xFF
-        val b14 = bytes[14].toInt() and 0xFF
-        val b15 = bytes[15].toInt() and 0xFF
-        if (b10 == 0 && b11 == 0) {
-            // `::` (unspecified), `::1` (loopback), or IPv4-compatible `::127.0.0.0/104`.
-            if (b12 == 0 && b13 == 0 && b14 == 0 && (b15 == 0 || b15 == 1)) return true
-            if (b12 == 127) return true
-        }
-        if (b10 == 0xFF && b11 == 0xFF) {
-            // IPv4-mapped `::ffff:127.0.0.0/104` or `::ffff:0.0.0.0`.
-            if (b12 == 127) return true
-            if (b12 == 0 && b13 == 0 && b14 == 0 && b15 == 0) return true
-        }
-        return false
-    }
 }
 
 private fun ASTNode.insideLink(): Boolean {
@@ -513,8 +328,9 @@ private fun ASTNode.unescapedText(content: String): String =
  * - Whole-span inline code that is a Markdown file path draws as a file link; whole-span inline
  *   code that is an explicit public `http(s)://` URL draws as a tappable link keeping inline-code
  *   monospace and background; other inline code suppresses inner autolink tokens.
- * - Bare GFM autolinks split trailing non-ASCII punctuation and unbalanced ASCII punctuation, and
- *   both bare GFM and `<...>` autolinks degrade loopback/unspecified hosts to plain text.
+ * - Bare GFM autolinks split trailing non-ASCII punctuation and unbalanced ASCII punctuation;
+ *   bare GFM and `<...>` autolinks with a valid host link like any other URL, loopback included,
+ *   as Capacitor `remarkLinkifyPlainUrls`.
  * - Explicit inline file links draw with the file glyph and link colour.
  */
 internal class TranscriptMarkdownNodeAnnotator(
