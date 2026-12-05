@@ -210,6 +210,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     proposalRefresh: Int = 0,
     /** Local unsent Tab (Web draftTabs): skips remote observation and creates the Tab on first send. */
     isDraftTab: Boolean = false,
+    /** True when the conversation was unread at entry so the transcript opens at the last user bubble. */
+    enteredUnread: Boolean = false,
     onNewTab: ((CatalogSession) -> Unit)? = null,
     onSubmitDraftTab: ((CreateRequest) -> Unit)? = null,
     /** Appends this conversation as a Today note mention; null hides the action. */
@@ -266,6 +268,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var forgetId by remember(id, scope) { mutableStateOf<String?>(null) }
     var forgotten by remember(id, scope) { mutableStateOf(emptySet<String>()) }
     val draftContext = LocalContext.current.applicationContext
+    var scrollToLatest by remember(id, scope) { mutableIntStateOf(0) }
     var prompt by rememberSaveable(id) { mutableStateOf(if (persistDraft) ComposerDrafts.read(draftContext, scope, ComposerDrafts.session(id)) else "") }
     // Kept on the device until sent, so leaving the page or the app dying keeps the typed text.
     LaunchedEffect(scope, id, prompt, queueEdit) { if (persistDraft && queueEdit == null) ComposerDrafts.write(draftContext, scope, ComposerDrafts.session(id), prompt) }
@@ -994,6 +997,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         )
         chosen = false
         pickedMcpIds = null
+        if (!running) scrollToLatest++
         Unit
     }
     // Failure rows (iOS `ChatErrorCell`): Retry continues the latest recoverable failure with
@@ -2126,8 +2130,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             }
         }
     }
-    val listState = rememberTranscriptListState(initialFirstVisibleItemIndex = Int.MAX_VALUE)
-    var scrollToLatest by remember { mutableIntStateOf(0) }
+    val listState = rememberTranscriptListState(
+        initialFirstVisibleItemIndex = if (enteredUnread) 0 else Int.MAX_VALUE,
+    )
     val atLatest by remember { derivedStateOf { !listState.canScrollForward } }
     val headerHeight = LodySize.controlLg + LodySpacing.md
     var containerHeightPx by remember { mutableIntStateOf(0) }
@@ -2244,6 +2249,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                             }) else null,
                             shareSelection = transcriptShareSelection,
                             liveStatusLabel = liveStatusLabel,
+                            initialUnreadAnchor = enteredUnread,
+                            entriesSynchronized = status == "live",
                         ) }
                 }
                 }
