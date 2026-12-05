@@ -990,7 +990,7 @@ private fun UserTurn(
                 val bubble = Modifier
                     .widthIn(max = LodyLayout.readableMaxWidth)
                     .clip(RoundedCornerShape(UserBubbleRadius))
-                    .background(colors.fillSecondary, RoundedCornerShape(UserBubbleRadius))
+                    .background(colors.bgUserBubble, RoundedCornerShape(UserBubbleRadius))
                 val lines = if (expanded) Int.MAX_VALUE else 6
                 // A quoted turn is measured as one label, as iOS clips the whole user label: the quote
                 // preview, the text and each comment share one six-line budget, so a long quote cannot
