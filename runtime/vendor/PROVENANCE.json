@@ -960,5 +960,13 @@
       "src/runtime/workspace-repo.ts"
     ],
     "note": "Mirrors iOS cloud-runtime battery/thermal/storage optimizations (#288 LoroRepo persist coalescing & compaction leak fixes, #290 Roost read amplification & background suspension, #292 Today meta scan filtering, catalog burst reduction & cached O(1) presence reads, plus mobile LoroRepo compaction/retain tuning, running-session prefetch cooldown, 500ms burst publish throttling, 15s idle presence tick, and SIMD Base64). Mirrored verbatim from apps/mobile/ios/packages/cloud-runtime; contract, dependencies and licenses are unchanged."
+  },
+  "localProjectCreateBranch": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "ef3878d1e2e06af1bce2b8fc2f5282d6fc539a10",
+    "files": [
+      "src/runtime/create-session.ts"
+    ],
+    "note": "Writes the worktree's chosen base branch into a local project ref (web `project.branch`): CreateSession already accepted `branch` and `useWorktree`, but the local ref kept only `useWorktree`, so the worktree started from the checkout's current branch. Selectively mirrored from the iOS runtime commit; dependencies and licenses are unchanged. Proposed upstream as LodyAI/lody-ios#279."
   }
 }

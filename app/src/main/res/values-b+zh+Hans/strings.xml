@@ -224,6 +224,10 @@
     <string name="chat_composer_quota_closed">已达到消息上限</string>
     <string name="create_search_branches">搜索分支</string>
     <string name="create_more_branches">更多分支…</string>
+    <string name="create_branch_local">本地</string>
+    <string name="create_branch_remote">远程</string>
+    <string name="create_no_branches">没有可用的分支</string>
+    <string name="create_branches_search_empty">没有匹配“%1$s”的分支</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">工作中…</string>
     <string name="chat_finished_working">执行过程</string>

@@ -2,11 +2,12 @@
 //
 // Follows web's mobile new-chat page (`mobile-new-chat-sheet.tsx`, `mobile-inline-picker.tsx`,
 // `mobile-run-config-sheet.tsx`), checked by driving its Storybook stories: computer and project
-// are full-width cards whose options expand in place right below them (one open at a time, the
-// project list searchable); then the worktree chip for local projects or the branch line for
-// GitHub projects; then the composer (+, the run-config chip, send; no @, as web and iOS). The
+// are full-width lines whose options expand in place below them, one layer in (15sp
+// secondary ink, the chosen row on a soft accent fill); then the worktree chip for local projects
+// (with its base-branch line while on) or the branch line for GitHub projects; then the composer
+// (+, the run-config chip, send; no @, as web and iOS). The
 // assistant lives in the run-config chip's sheet, not on the page. Styled like iOS: no fills on
-// lines or lists, lists aligned with their line, computers with OS icons.
+// lines, lists nested under their line, computers with OS icons.
 //
 // Text creation and dispatch use the same workspace lease as the catalog.
 
@@ -72,6 +73,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -306,12 +308,31 @@ fun CreateSessionScreen(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { }
     }
+    val github = CreateSessionModel.isGithub(target.projectId) && !target.chat
+    val project = catalog.projects.firstOrNull { it.id == target.projectId }
+    val localProject = !target.chat && project != null && !github && !CreateSessionModel.isGroup(project.id)
+    val localProjectId = project?.id?.takeIf { localProject }?.let { CreateSessionModel.localProjectId(target.machineId, it) }
+    // A worktree session picks its base branch; a shared checkout keeps the project's own.
+    val localWorktree = localProject && target.worktree && localProjectId != null
     val branchRepo = target.projectId.orEmpty().removePrefix("github:")
-    var branches by remember(runtimeScope, target.projectId, target.chat) { mutableStateOf(BranchState()) }
-    var branchLoading by remember(runtimeScope, target.projectId, target.chat) { mutableStateOf(false) }
-    var branchFailed by remember(runtimeScope, target.projectId, target.chat) { mutableStateOf(false) }
-    var branchPage by remember(runtimeScope, target.projectId, target.chat) { mutableStateOf(1) }
-    var branchAttempt by remember(runtimeScope, target.projectId, target.chat) { mutableStateOf(0) }
+    // GitHub caches by repository; a local project by its catalog id. Null = no branch to remember.
+    val branchKey = when {
+        github -> branchRepo
+        localProjectId != null -> "${target.machineId}:local:$localProjectId"
+        else -> null
+    }
+    // Only a machine that advertises branch listing gets the line; an older or unknown daemon
+    // keeps the old worktree behavior and never blocks Send on a call it cannot answer.
+    val branchListingPossible = CreateSessionModel.supportsLocalBranchListing(catalog.machineCapabilities[target.machineId])
+    // A local project keeps its branch row while the worktree is off, greyed like web's disabled
+    // picker; only a worktree session actually sends the selector.
+    val branchVisible = github || (localProject && branchListingPossible)
+    var branches by remember(runtimeScope, branchKey) { mutableStateOf(BranchState()) }
+    var branchLoading by remember(runtimeScope, branchKey) { mutableStateOf(false) }
+    var branchFailed by remember(runtimeScope, branchKey) { mutableStateOf(false) }
+    var branchPage by remember(runtimeScope, branchKey) { mutableStateOf(1) }
+    var branchAttempt by remember(runtimeScope, branchKey) { mutableStateOf(0) }
+    var localCursor by remember(runtimeScope, branchKey) { mutableStateOf<String?>(null) }
     val branch = branches.selected
     val sessionId = rememberSaveable { UUID.randomUUID().toString() }
     val turnId = rememberSaveable { UUID.randomUUID().toString() }
@@ -344,8 +365,13 @@ fun CreateSessionScreen(
             catch (_: Exception) { /* Cached choices remain usable for display. */ }
         }
     }
-    val github = CreateSessionModel.isGithub(target.projectId) && !target.chat
-    val canSend = optionsFresh && agent != null && !attempted && !busy && (!github || branch.isNotBlank())
+    // The shared runtime refuses a GitHub creation without a branch, even for an empty repository.
+    val branchReady = when {
+        github -> branch.isNotBlank()
+        localWorktree -> !branchListingPossible || branches.page?.let { !it.git || branches.choices.isEmpty() || branch.isNotBlank() } == true
+        else -> true
+    }
+    val canSend = optionsFresh && agent != null && !attempted && !busy && branchReady
     val waitingText = stringResource(R.string.create_agent)
     LaunchedEffect(runtimeScope, target.machineId) {
         // A Role binds one machine's agent exactly, so another computer clears it (web).
@@ -381,24 +407,38 @@ fun CreateSessionScreen(
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { optionsFresh = false; onlineMachines = null }
     }
-    LaunchedEffect(runtimeScope, target.projectId, target.chat, branchPage, branchAttempt) {
-        if (!github) return@LaunchedEffect
+    // A cold start or a reconnecting machine fails the first local listing; retrying when the
+    // runtime and presence settle keeps Send from staying disabled behind a collapsed picker.
+    // GitHub listings do not depend on machine presence and keep their original keys.
+    val branchEnvironment = if (localProject) optionsFresh to target.machineId?.let { onlineMachines?.contains(it) } else null
+    LaunchedEffect(runtimeScope, branchKey, branchVisible, branchPage, branchAttempt, branchEnvironment) {
+        if (!branchVisible || branchKey == null) return@LaunchedEffect
+        val machineId = target.machineId
+        val projectId = localProjectId
+        if (!github && (machineId == null || projectId == null)) return@LaunchedEffect
         branchLoading = true
-        branchFailed = false
+        // The failure flag stays set until the fetch succeeds: it keeps the footer (and its
+        // retry loader) mounted through the retry even when a cached page is on screen.
         if (branchPage == 1 && branches.page == null) {
-            try { branches = branches.restore(repository.cachedBranches(runtimeScope, branchRepo)) }
+            try { branches = branches.restore(repository.cachedBranches(runtimeScope, branchKey)) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { }
         }
         try {
-            val loaded = repository.branches(runtimeScope, branchRepo, branchPage)
+            val loaded = if (github) repository.branches(runtimeScope, branchRepo, branchPage)
+            else repository.localBranches(runtimeScope, machineId ?: return@LaunchedEffect, projectId ?: return@LaunchedEffect, localCursor)
             branches = branches.accept(loaded, branchPage)
-            try { repository.cacheBranches(runtimeScope, branchRepo, branches.page!!) }
+            branchFailed = false
+            try { repository.cacheBranches(runtimeScope, branchKey, branches.page!!) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { branchFailed = true }
         finally { branchLoading = false }
+    }
+    // Turning the worktree off greys the branch row out; an expanded list closes with it.
+    LaunchedEffect(github, localWorktree) {
+        if (!github && !localWorktree && openContext == "branch") openContext = null
     }
     BackHandler(enabled = busy) { }
     val send = {
@@ -407,7 +447,7 @@ fun CreateSessionScreen(
             attempted = true; busy = true
             val request = CreateRequest(
                 // Role labels ("🧪 Reviewer") go out as their tokens (`@role:<id>`).
-                sessionId, turnId, target.projectId.takeUnless { target.chat }, chosen.machineId, chosen.id, mentions.resolve(prompt), branch.takeIf { github }, target.worktree, modelId, modeId, effort,
+                sessionId, turnId, target.projectId.takeUnless { target.chat }, chosen.machineId, chosen.id, mentions.resolve(prompt), branch.takeIf { (github || localWorktree) && it.isNotBlank() }, target.worktree, modelId, modeId, effort,
                 agentRoleId = activeRole?.role?.id,
                 configOptionValues = optionValues,
                 mcpServerIds = if (mcpOverride != null || mcpCatalog != null) selectedMcpIds else null,
@@ -494,18 +534,42 @@ fun CreateSessionScreen(
                         availableMachines = options?.agents?.map { it.machineId }?.toSet().takeIf { onlineMachines != null },
                         onlineMachines = onlineMachines,
                         onChange = { if (!attempted) { targetChosen = true; target = it } })
-                    if (github) BranchLine(branches, branchLoading, branchFailed, enabled = !attempted,
-                        onSearchFocus = { searchFocused = it }, open = openContext == "branch", onOpenChange = { openContext = if (it) "branch" else null },
-                        onChange = { name ->
-                            branches = branches.select(name)
-                            val selectedRepo = branchRepo
-                            scope.launch {
-                                try { repository.selectBranch(runtimeScope, selectedRepo, name) }
-                                catch (cancelled: CancellationException) { throw cancelled }
-                                catch (_: Exception) { }
-                            }
-                        },
-                        onMore = { if (!branchLoading) { if (!branchFailed) branchPage = branches.page?.nextPage ?: 1; branchAttempt++ } })
+                    if (github || (branchVisible && branches.page?.git != false)) {
+                        val localWord = stringResource(R.string.create_branch_local)
+                        val remoteWord = stringResource(R.string.create_branch_remote)
+                        BranchLine(branches, branchLoading, branchFailed,
+                            enabled = !attempted && (github || localWorktree),
+                            inactive = !github && !localWorktree,
+                            label = { name -> if (github) name else CreateSessionModel.branchLabel(name, localWord, remoteWord) },
+                            emptyText = stringResource(R.string.create_no_branches),
+                            onSearchFocus = { searchFocused = it }, open = openContext == "branch", onOpenChange = { openContext = if (it) "branch" else null },
+                            onChange = { name ->
+                                branches = branches.select(name)
+                                val key = branchKey ?: branchRepo
+                                scope.launch {
+                                    try { repository.selectBranch(runtimeScope, key, name) }
+                                    catch (cancelled: CancellationException) { throw cancelled }
+                                    catch (_: Exception) { }
+                                }
+                            },
+                            onMore = {
+                                if (!branchLoading) {
+                                    if (!branchFailed && branches.page?.hasMore == true) {
+                                        if (github) branchPage = branches.page?.nextPage ?: 1
+                                        else { localCursor = branches.page?.nextCursor; branchPage++ }
+                                    }
+                                    branchAttempt++
+                                }
+                            })
+                    }
+                    // The worktree switch stays directly above the composer; the base-branch line
+                    // it reveals sits above it, as web's pill order.
+                    if (localProject) {
+                        WorktreeChip(target.worktree) {
+                            dismissKeyboard()
+                            if (!attempted) { targetChosen = true; target = target.copy(worktree = it) }
+                        }
+                    }
                 }
             }
             val displayModelId = capability?.resolvedModelId(modelId, optionValues)
@@ -737,6 +801,7 @@ private fun ContextPanel(catalog: CatalogSnapshot, target: CreateTarget, onSearc
         onToggle = { toggle(MACHINE) },
         onPick = { onOpenChange(null); onChange(CreateSessionModel.pickMachine(catalog, target, it)) },
         searchPlaceholder = stringResource(R.string.create_search_machines),
+        nestedOptions = true,
     )
 
     val projects = CreateSessionModel.projects(catalog)
@@ -756,7 +821,7 @@ private fun ContextPanel(catalog: CatalogSnapshot, target: CreateTarget, onSearc
         placeholder = !target.chat && project == null,
         // No project, the five most recent, then More projects…; search covers every project.
         options = listOf(chatOption) + CreateSessionModel.recent(catalog, target).map { it.option(target) } +
-            PickerOption(MORE, stringResource(R.string.create_more_projects), selected = false, icon = LodyIcons.More),
+            PickerOption(MORE, stringResource(R.string.create_more_projects), selected = false),
         searchOptions = listOf(chatOption) + usable.map { it.option(target) },
         searchPlaceholder = stringResource(R.string.create_search_projects),
         scopeLabel = machineName.orEmpty(),
@@ -771,10 +836,8 @@ private fun ContextPanel(catalog: CatalogSnapshot, target: CreateTarget, onSearc
             }
         },
         expandAllOn = MORE,
+        nestedOptions = true,
     )
-
-    val local = !target.chat && project != null && !CreateSessionModel.isGithub(project.id) && !CreateSessionModel.isGroup(project.id)
-    if (local) WorktreeChip(target.worktree) { dismissKeyboard(); onChange(target.copy(worktree = it)) }
 }
 
 /** iOS draws SF Symbols by OS; Android uses the matching Lucide marks. */
@@ -832,37 +895,84 @@ private fun WorktreeChip(on: Boolean, onChange: (Boolean) -> Unit) {
 
 /** Cached choices stay interactive while the next snapshot loads. */
 @Composable
-private fun BranchLine(state: BranchState, loading: Boolean, failed: Boolean, enabled: Boolean, onSearchFocus: (Boolean) -> Unit, open: Boolean, onOpenChange: (Boolean) -> Unit, onChange: (String) -> Unit, onMore: () -> Unit) {
+private fun BranchLine(
+    state: BranchState, loading: Boolean, failed: Boolean, enabled: Boolean,
+    inactive: Boolean = false,
+    label: (String) -> String = { it }, emptyText: String = "",
+    onSearchFocus: (Boolean) -> Unit, open: Boolean, onOpenChange: (Boolean) -> Unit, onChange: (String) -> Unit, onMore: () -> Unit,
+) {
     var query by remember { mutableStateOf("") }
     val dismissKeyboard = rememberKeyboardDismissal()
     val colors = LodyTheme.colors
+    val trimmed = query.trim()
+    val choices = state.choices.filter {
+        trimmed.isEmpty() || it.contains(trimmed, ignoreCase = true) || label(it).contains(trimmed, ignoreCase = true)
+    }
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = LodySize.controlMd).clickable(enabled = enabled) { dismissKeyboard(); onOpenChange(!open) }
             .padding(horizontal = LodySpacing.xs), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LodySpacing.md)) {
-            Icon(LodyIcons.Branch, null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md))
-            Text(state.selected.ifEmpty { stringResource(R.string.create_branch_name) }, style = LodyTheme.typography.body,
-                color = if (state.selected.isEmpty()) colors.textPlaceholder else colors.textPrimary, modifier = Modifier.weight(1f))
-            if (loading && state.page == null) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm))
+            Icon(LodyIcons.Branch, null, tint = if (inactive) colors.iconTertiary else colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md))
+            Text(label(state.selected).ifEmpty { stringResource(R.string.create_branch_name) }, style = LodyTheme.typography.body,
+                color = when {
+                    inactive -> colors.textTertiary
+                    state.selected.isEmpty() -> colors.textPlaceholder
+                    else -> colors.textPrimary
+                }, modifier = Modifier.weight(1f))
+            // 24dp matches the stacked popup chevrons it replaces.
+            if (loading && state.page == null) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.lg))
             else PopupIndicator()
         }
         if (open) {
-            BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
-                textStyle = LodyTheme.typography.body.copy(color = colors.textPrimary),
-                modifier = Modifier.fillMaxWidth().padding(LodySpacing.sm).onFocusChanged { onSearchFocus(it.isFocused) },
-                decorationBox = { field -> Box { if (query.isEmpty()) Text(stringResource(R.string.create_search_branches), style = LodyTheme.typography.body, color = colors.textPlaceholder); field() } })
-            LazyColumn(Modifier.heightIn(max = LodySize.controlMd * 6)) {
-              items(state.page?.names.orEmpty().filter { it.contains(query.trim(), ignoreCase = true) }, key = { it }) { name ->
-                Row(Modifier.fillMaxWidth().heightIn(min = LodySize.controlMd).clickable(enabled = enabled) { dismissKeyboard(); onChange(name); onOpenChange(false) }
-                    .padding(horizontal = LodySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, style = LodyTheme.typography.body, color = colors.textPrimary, modifier = Modifier.weight(1f))
-                    if (name == state.selected) Icon(LodyIcons.Check, null, tint = colors.accentFg, modifier = Modifier.size(LodyIconSize.sm))
+            Row(Modifier.fillMaxWidth().heightIn(min = LodySize.controlMd).padding(horizontal = LodySpacing.xs),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.md)) {
+                Icon(LodyIcons.Search, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.md))
+                BasicTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                    textStyle = LodyTheme.typography.callout.copy(color = colors.textPrimary),
+                    modifier = Modifier.weight(1f).onFocusChanged { onSearchFocus(it.isFocused) },
+                    decorationBox = { field -> Box { if (query.isEmpty()) Text(stringResource(R.string.create_search_branches), style = LodyTheme.typography.callout, color = colors.textPlaceholder); field() } })
+            }
+            LazyColumn(Modifier.heightIn(max = LodySize.listRow * 6)) {
+              items(choices, key = { it }) { name ->
+                val chosen = name == state.selected
+                Row(Modifier.fillMaxWidth().padding(horizontal = LodySpacing.sm).heightIn(min = LodySize.listRow)
+                    .clip(RoundedCornerShape(LodyRadius.md))
+                    .background(if (chosen) colors.accentSubtle else Color.Transparent)
+                    .clickable(enabled = enabled) { dismissKeyboard(); onChange(name); onOpenChange(false) }
+                    // A branch has no leading mark, so its text aligns with the line's title.
+                    .padding(start = LodySpacing.xs + LodyIconSize.md + LodySpacing.md - LodySpacing.sm, end = LodySpacing.sm, top = LodySpacing.xs, bottom = LodySpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(label(name), style = LodyTheme.typography.callout,
+                        color = if (chosen) colors.textPrimary else colors.textSecondary,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (chosen) Icon(LodyIcons.Check, null, tint = colors.accentFg, modifier = Modifier.size(LodyIconSize.sm))
                 }
+              }
             }
+            // A filtered list with no matches gets its own hint; an actually empty list keeps the
+            // "no branches" copy. Both sit on the line's title and branch rows.
+            val emptyLabel = when {
+                state.page == null || loading || failed -> null
+                state.choices.isEmpty() -> emptyText
+                trimmed.isNotEmpty() && choices.isEmpty() -> stringResource(R.string.create_branches_search_empty, trimmed)
+                else -> null
             }
-            if (failed || state.page?.nextPage != null || (loading && state.page == null)) {
-                TextButton(onClick = { dismissKeyboard(); onMore() }, enabled = enabled && !loading) {
-                    if (loading) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm))
+            if (emptyLabel != null) {
+                Text(emptyLabel, style = LodyTheme.typography.callout, color = colors.textPlaceholder,
+                    modifier = Modifier.padding(start = LodySpacing.xs + LodyIconSize.md + LodySpacing.md, top = LodySpacing.sm, end = LodySpacing.sm, bottom = LodySpacing.sm))
+            }
+            if (failed || state.page?.hasMore == true || (loading && state.page == null)) {
+                // The footer action shares the list's text line instead of the button's own gutter.
+                TextButton(
+                    onClick = { dismissKeyboard(); onMore() },
+                    enabled = enabled && !loading,
+                    contentPadding = PaddingValues(
+                        start = LodySpacing.xs + LodyIconSize.md + LodySpacing.md,
+                        top = LodySpacing.sm, end = LodySpacing.sm, bottom = LodySpacing.sm,
+                    ),
+                ) {
+                    // Matches the branch line's own loader, so a retry does not shrink it.
+                    if (loading) app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.lg))
                     else Text(stringResource(if (failed) R.string.chat_retry else R.string.create_more_branches))
                 }
             }
