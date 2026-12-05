@@ -263,7 +263,7 @@ class FileLinksTest {
     }
 
     @Test
-    fun loopbackHostsDegradeInInlineCodeAndBareAutolinksWhileExplicitLinksStayClickable() {
+    fun loopbackUrlsLinkLikeCapacitorAndExplicitLinksStayClickable() {
         val loopbackUrls = listOf(
             "http://localhost:3000/dashboard",
             "http://sub.localhost:3000/dashboard",
@@ -296,31 +296,42 @@ class FileLinksTest {
 
         for (url in loopbackUrls) {
             val inlineRendered = render("`$url`")
-            assertTrue("expected no link for inline code `$url`, got ${inlineRendered.links()}", inlineRendered.links().isEmpty())
+            assertEquals("expected one inline-code link for `$url`", listOf(url), inlineRendered.links().map { it.second })
             assertTrue(inlineRendered.text.contains(url))
 
             val angleRendered = render("<$url>")
-            assertTrue("expected no link for angle autolink <$url>, got ${angleRendered.links()}", angleRendered.links().isEmpty())
+            assertEquals("expected one angle link for <$url>", listOf(url), angleRendered.links().map { it.second })
             assertEquals(url, angleRendered.text)
         }
 
         val bareSentence = render("访问 http://localhost:27320/artboard/1 和 http://127.0.0.1:8080/x")
-        assertTrue("bare loopback sentence must have no links", bareSentence.links().isEmpty())
+        assertEquals(
+            listOf("http://localhost:27320/artboard/1", "http://127.0.0.1:8080/x"),
+            bareSentence.links().map { it.second },
+        )
         assertEquals("访问 http://localhost:27320/artboard/1 和 http://127.0.0.1:8080/x", bareSentence.text)
 
         val bareZero = render("本地 http://0.0.0.0:3000/x 与 http://sub.localhost/a 和 http://localhost./b 与 http://127.1.2.3/c")
-        assertTrue("bare loopback variants must have no links", bareZero.links().isEmpty())
+        assertEquals(4, bareZero.links().size)
         assertEquals("本地 http://0.0.0.0:3000/x 与 http://sub.localhost/a 和 http://localhost./b 与 http://127.1.2.3/c", bareZero.text)
 
         val bareLoopbackCjkTail = render("访问 http://localhost:27320/artboard/1。然后")
-        assertTrue(bareLoopbackCjkTail.links().isEmpty())
+        assertEquals(listOf("http://localhost:27320/artboard/1"), bareLoopbackCjkTail.links().map { it.second })
         assertEquals("访问 http://localhost:27320/artboard/1。然后", bareLoopbackCjkTail.text)
 
         val bareWwwLoopback = render("访问 www.localhost/dashboard。然后")
-        assertTrue("www.localhost bare autolink must degrade to plain text", bareWwwLoopback.links().isEmpty())
+        assertEquals("www.localhost must link like Capacitor", listOf("http://www.localhost/dashboard"), bareWwwLoopback.links().map { it.second })
         assertEquals("访问 www.localhost/dashboard。然后", bareWwwLoopback.text)
 
-        // Malformed ports, bracketed non-IPv6 hosts, backslash authorities, and percent-encoded loopback must fail closed.
+        // The message shape reported by the user: a loopback URL directly after CJK punctuation.
+        val cjkAdjacent = render("（对应链接：http://localhost:27319/html/UUszjIMkSkkVH319tnlBJ）。")
+        assertEquals(
+            listOf("http://localhost:27319/html/UUszjIMkSkkVH319tnlBJ"),
+            cjkAdjacent.links().map { it.second },
+        )
+        assertEquals("（对应链接：http://localhost:27319/html/UUszjIMkSkkVH319tnlBJ）。", cjkAdjacent.text)
+
+        // Malformed ports and backslash authorities still fail closed.
         val malformedAngleLoopbacks = listOf(
             "<http://localhost:0/x>",
             "<http://localhost:99999/x>",
@@ -330,12 +341,7 @@ class FileLinksTest {
             "<http://localhost\\x>",
             "<http://127.0.0.1\\x>",
             "<http://[::1]\\x>",
-            "<https://[example.org]/doc>",
-            "<https://[example.org]:8080/doc>",
             "<https://example.org\\demo>",
-            "<http://local%68ost:3000/a>",
-            "<http://%31%32%37.0.0.1:8080/a>",
-            "`http://local%68ost:3000/a`",
         )
         for (sample in malformedAngleLoopbacks) {
             val rendered = render(sample)
@@ -343,16 +349,25 @@ class FileLinksTest {
         }
         assertNull(MarkdownWebUrl.resolveAutolink("www.example.org\\demo"))
         assertNull(MarkdownWebUrl.resolveAutolink("www.localhost\\demo"))
-        assertNull(MarkdownWebUrl.resolveAutolink("http://local%68ost:3000/a"))
-        assertTrue(MarkdownWebUrl.isLoopbackOrLocalOnlyHost("[example.org]"))
-        assertTrue(MarkdownWebUrl.isLoopbackOrLocalOnlyHost("local%68ost"))
-        assertFalse(MarkdownWebUrl.isLoopbackOrLocalOnlyHost("[2001:db8::1%25eth0]"))
-        val validZoneIpv6 = render("<https://[2001:db8::1%25eth0]/status>")
-        assertEquals(1, validZoneIpv6.links().size)
-        assertEquals("https://[2001:db8::1%25eth0]/status", validZoneIpv6.links().single().second)
+        // Percent-encoded hosts have no parseable host, so the fallback authority links them, as
+        // Capacitor's plain URL pattern does.
+        assertEquals("http://local%68ost:3000/a", MarkdownWebUrl.resolveAutolink("http://local%68ost:3000/a"))
+        assertEquals(
+            listOf("http://local%68ost:3000/a"),
+            render("`http://local%68ost:3000/a`").links().map { it.second },
+        )
+        // Bracketed non-IPv6 authorities also link, because Capacitor's pattern has no host check.
+        assertEquals(
+            listOf("https://[example.org]/doc"),
+            render("<https://[example.org]/doc>").links().map { it.second },
+        )
+        assertEquals(
+            listOf("https://[2001:db8::1%25eth0]/status"),
+            render("<https://[2001:db8::1%25eth0]/status>").links().map { it.second },
+        )
 
         val bareHexZeroLoopback = render("访问 http://0x7f.0x.0x.0x1/x 结束")
-        assertTrue("WHATWG hex loopback must degrade to plain text", bareHexZeroLoopback.links().isEmpty())
+        assertEquals(listOf("http://0x7f.0x.0x.0x1/x"), bareHexZeroLoopback.links().map { it.second })
 
         // Scheme B2: explicit authored link keeps its LinkAnnotation unchanged.
         val explicit = render("[管理后台](http://localhost:3000)")
@@ -481,7 +496,7 @@ class FileLinksTest {
 
         val loopbackCodeBeforeCjk = render("见 `http://localhost:3000/a`。")
         assertFalse("backticks must not leak for loopback inline code: ${loopbackCodeBeforeCjk.text}", '`' in loopbackCodeBeforeCjk.text)
-        assertTrue("loopback inline code must stay unlinked, got ${loopbackCodeBeforeCjk.links()}", loopbackCodeBeforeCjk.links().isEmpty())
+        assertEquals(listOf("http://localhost:3000/a"), loopbackCodeBeforeCjk.links().map { it.second })
 
         val doubleBacktickBeforeCjk = render("见 ``https://example.com/doc``。")
         assertFalse('`' in doubleBacktickBeforeCjk.text)
@@ -517,7 +532,7 @@ class FileLinksTest {
 
         val escapedLoopback = render("\\`http://localhost:3000\\`")
         assertEquals("`http://localhost:3000`", escapedLoopback.text)
-        assertTrue(escapedLoopback.links().isEmpty())
+        assertEquals(listOf("http://localhost:3000"), escapedLoopback.links().map { it.second })
 
         val escapedPublic = render("\\`https://example.com\\`")
         assertEquals("`https://example.com`", escapedPublic.text)
