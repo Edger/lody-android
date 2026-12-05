@@ -14,6 +14,8 @@ class LodyColors(
     val bgGrouped: Color,
     /** Cards and cells on bg.grouped, sheets, the composer (iOS secondarySystemGroupedBackground). */
     val bgRaised: Color,
+    /** A user message's bubble (iOS lodyUserBubble / lodyInset: neutral-100 in light, #1C1C1E in dark). */
+    val bgUserBubble: Color,
     /** Text fields and search bars: a flat translucent fill (iOS search field), no inset. */
     val bgSunken: Color,
     /** The Chats page while it lists archived chats: darker and greyer than bg.base (iOS bgArchived). */
@@ -178,6 +180,7 @@ class LodyColors(
         "bg.base" to bgBase,
         "bg.grouped" to bgGrouped,
         "bg.raised" to bgRaised,
+        "bg.userBubble" to bgUserBubble,
         "bg.sunken" to bgSunken,
         "bg.archived" to bgArchived,
         "bg.overlay" to bgOverlay,
@@ -294,6 +297,7 @@ val LodyLightColors = LodyColors(
     bgBase = Color(0xFFFFFFFF),
     bgGrouped = Color(0xFFF2F2F2),
     bgRaised = Color(0xFFFFFFFF),
+    bgUserBubble = Color(0xFFF5F5F5),
     bgSunken = Color(0x0D000000),
     bgArchived = Color(0xFFE4E4E7),
     bgOverlay = Color(0xFFFFFFFF),
@@ -411,6 +415,7 @@ val LodyDarkColors = LodyColors(
     bgBase = Color(0xFF111113),
     bgGrouped = Color(0xFF111113),
     bgRaised = Color(0xFF1C1C1C),
+    bgUserBubble = Color(0xFF1C1C1E),
     bgSunken = Color(0x1AFFFFFF),
     bgArchived = Color(0xFF0A0A0B),
     bgOverlay = Color(0xFF2B2B2B),
