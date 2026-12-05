@@ -188,7 +188,8 @@ private object Optics {
 private data class BackdropSourceElement(val backdrop: LodyBackdrop) : ModifierNodeElement<BackdropSourceNode>() {
     override fun create() = BackdropSourceNode(backdrop)
     override fun update(node: BackdropSourceNode) {
-        if (node.backdrop !== backdrop) node.release()
+        if (node.backdrop === backdrop) return
+        node.release()
         node.backdrop = backdrop
         // Only the backdrop instance changed; register the coordinates we already hold so
         // surfaces can sample it without waiting for another placement pass.
@@ -258,6 +259,14 @@ private data class GlassElement(
 ) : ModifierNodeElement<GlassNode>() {
     override fun create() = GlassNode(backdrop, shape, page, night, press, bounds, cornerRadiusPx, pressAmount)
     override fun update(node: GlassNode) {
+        if (
+            node.backdrop === backdrop &&
+            node.shape == shape &&
+            node.page == page &&
+            node.night == night &&
+            node.press == press &&
+            node.bounds === bounds
+        ) return
         if (node.night != night) node.layoutFor = Size.Unspecified
         if (node.shape != shape || node.night != night || node.bounds !== bounds || node.cornerRadiusPx !== cornerRadiusPx) node.boxFor = Rect.Zero
         node.backdrop = backdrop
