@@ -928,5 +928,18 @@
       "src/runtime/index.ts"
     ],
     "note": "Adds serial, unread-first background session prefetch (concurrency 1, 20-session window, 3s batch cooldown, 20s timeout, 60s failure backoff, bounded scoped localStorage high-water deduplication) and one-shot WorkspaceRepoSession.syncSessionDocOnce with per-doc unload serialization. Warms Loro sessions into persistent LoroRepo storage (then unloads memory cleanly unless foreground opens the session mid-flight) and Roost sessions via acquireMobileRoostReplica + prepareLatestWindow, pausing on background/offline/syncing foreground sessions and cancelling immediately on foreground open. Mirrored verbatim from iOS cloud-runtime; dependencies and licenses are unchanged."
+  },
+  "forkContextMarkdownFallback": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "d8262c505c2ad8ca4ea7982753cc2bf0f93d6094",
+    "pullRequest": "https://github.com/LodyAI/lody-ios/pull/293",
+    "files": [
+      "contract/runtime-contract.json",
+      "src/contract/sessions.ts",
+      "src/protocol/conversation-markdown.ts",
+      "src/runtime/fork-session.ts",
+      "src/runtime/handlers/sessions.ts"
+    ],
+    "note": "Adds typed `ForkSessionRejectReason` (`unsupported_provider`, `archived`, `read_only`, `turn_unavailable`, `not_ready`) to `forkSession`, scopes fork readiness checks to `meta` and the session's own `machineId` with bounded `read` catch-up wait, and extends `conversationMarkdown` with optional `throughMessageId` sliced through `conversationCopyRange` (matching Web, failing closed on missing boundaries). Mirrored verbatim from iOS cloud-runtime; dependencies and licenses are unchanged."
   }
 }

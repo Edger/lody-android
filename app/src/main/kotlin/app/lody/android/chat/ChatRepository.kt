@@ -67,6 +67,17 @@ class ChatRepository(
     suspend fun messageAction(scope: RuntimeScope, kind: String, payload: org.json.JSONObject): org.json.JSONObject =
         owner.use(scope) { (it.execute(RuntimeCommand.MessageAction(kind, payload)) as RuntimeResult.MessageAction).value }
 
+    /** Reads fork eligibility (`targetSessionId == null`) or forks once into `targetSessionId`. */
+    suspend fun forkSession(
+        scope: RuntimeScope,
+        sourceSessionId: String,
+        sourceTurnId: String,
+        targetSessionId: String? = null,
+    ): ForkSessionResult =
+        owner.use(scope) {
+            (it.execute(RuntimeCommand.ForkSession(sourceSessionId, sourceTurnId, targetSessionId)) as RuntimeResult.ForkSession).value
+        }
+
     /** Archives or unarchives a conversation; a write, never retried. */
     suspend fun setArchived(scope: RuntimeScope, id: String, archived: Boolean) {
         owner.use(scope) { it.execute(RuntimeCommand.ArchiveSession(id, archived)) }
@@ -95,9 +106,15 @@ class ChatRepository(
         owner.use(scope) { (it.execute(RuntimeCommand.SessionWorkspacePath(id)) as RuntimeResult.WorkspacePath).path }
 
     /** The transcript as Markdown; a read, safe to retry. */
-    suspend fun conversationMarkdown(scope: RuntimeScope, id: String, participants: Map<String, String>, incompleteNotice: String): ConversationMarkdownResult =
+    suspend fun conversationMarkdown(
+        scope: RuntimeScope,
+        id: String,
+        participants: Map<String, String>,
+        incompleteNotice: String,
+        throughMessageId: String? = null,
+    ): ConversationMarkdownResult =
         owner.use(scope) {
-            (it.execute(RuntimeCommand.ConversationMarkdown(id, participants, incompleteNotice)) as RuntimeResult.ConversationMarkdown).value
+            (it.execute(RuntimeCommand.ConversationMarkdown(id, participants, incompleteNotice, throughMessageId)) as RuntimeResult.ConversationMarkdown).value
         }
 
     /** One Status view / pin-section change, planned and written by the runtime; never retried. */
