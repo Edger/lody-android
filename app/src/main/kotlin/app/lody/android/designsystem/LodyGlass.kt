@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
@@ -108,7 +109,8 @@ internal fun LayoutCoordinates.isInside(ancestor: LayoutCoordinates): Boolean {
 /**
  * Glass behind this element's bounds (or [bounds] within the element's fixed backing container so
  * animated shapes do not reallocate GPU layers every frame) in [shape]; the shadow and outer line
- * reach past them.
+ * reach past them. [tint], when set, is mixed over the toned glass before the rim light, so a panel
+ * can stay glass yet hide most of the page under it.
  */
 internal fun Modifier.lodyGlass(
     backdrop: LodyBackdrop?,
@@ -119,7 +121,8 @@ internal fun Modifier.lodyGlass(
     bounds: (() -> Rect)? = null,
     cornerRadiusPx: (() -> Float)? = null,
     pressAmount: (() -> Float)? = null,
-): Modifier = this then GlassElement(backdrop, shape, page, night, press, bounds, cornerRadiusPx, pressAmount)
+    tint: Color? = null,
+): Modifier = this then GlassElement(backdrop, shape, page, night, press, bounds, cornerRadiusPx, pressAmount, tint)
 
 /**
  * A selection lying in the glass around it, as the system's tab bar draws one: the finished glass
@@ -135,6 +138,14 @@ internal fun Modifier.lodyGlassMark(
 ): Modifier = this then MarkElement(shape, fallback, night, alpha, layerSize)
 
 private val LocalGlassNode = modifierLocalOf<GlassNode?> { null }
+
+/**
+ * How much of a menu's glass the overlay tint replaces (0 clear, 1 opaque). iOS's menus keep a
+ * faint blur of the page; the tint stays this side of opaque so that blur survives while the
+ * page's text does not read through the menu. Matched against the iOS menus in the reference
+ * screenshots.
+ */
+internal const val MenuGlassTintAlpha = 0.75f
 
 private object Optics {
     const val CELL = 4
@@ -256,8 +267,9 @@ private data class GlassElement(
     val bounds: (() -> Rect)?,
     val cornerRadiusPx: (() -> Float)?,
     val pressAmount: (() -> Float)?,
+    val tint: Color?,
 ) : ModifierNodeElement<GlassNode>() {
-    override fun create() = GlassNode(backdrop, shape, page, night, press, bounds, cornerRadiusPx, pressAmount)
+    override fun create() = GlassNode(backdrop, shape, page, night, press, bounds, cornerRadiusPx, pressAmount, tint)
     override fun update(node: GlassNode) {
         if (
             node.backdrop === backdrop &&
@@ -265,10 +277,12 @@ private data class GlassElement(
             node.page == page &&
             node.night == night &&
             node.press == press &&
-            node.bounds === bounds
+            node.bounds === bounds &&
+            node.tint == tint
         ) return
         if (node.night != night) node.layoutFor = Size.Unspecified
         if (node.shape != shape || node.night != night || node.bounds !== bounds || node.cornerRadiusPx !== cornerRadiusPx) node.boxFor = Rect.Zero
+        if (node.tint != tint) node.boxFor = Rect.Zero
         node.backdrop = backdrop
         node.shape = shape
         node.page = page
@@ -277,6 +291,7 @@ private data class GlassElement(
         node.bounds = bounds
         node.cornerRadiusPx = cornerRadiusPx
         node.pressAmount = pressAmount
+        node.tint = tint
         node.invalidateDraw()
     }
     override fun InspectorInfo.inspectableProperties() { name = "lodyGlass" }
@@ -320,6 +335,7 @@ private class GlassNode(
     var bounds: (() -> Rect)?,
     var cornerRadiusPx: (() -> Float)?,
     var pressAmount: (() -> Float)?,
+    var tint: Color?,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode, ModifierLocalModifierNode {
     override val providedValues = modifierLocalMapOf(LocalGlassNode to this)
 
@@ -494,6 +510,14 @@ private class GlassNode(
         shader.setFloatUniform("radius", radius)
         shader.setFloatUniform("side", sideDp)
         shader.setFloatUniform("veil", veil)
+        // The shader mixes in sRGB, like the content it samples; toArgb() converts a wide-gamut
+        // token first so its components mean the same here.
+        val tintArgb = tint?.toArgb()
+        val tintRed = tintArgb?.let { ((it shr 16) and 0xFF) / 255f } ?: 0f
+        val tintGreen = tintArgb?.let { ((it shr 8) and 0xFF) / 255f } ?: 0f
+        val tintBlue = tintArgb?.let { (it and 0xFF) / 255f } ?: 0f
+        val tintAlpha = tintArgb?.let { ((it ushr 24) and 0xFF) / 255f } ?: 0f
+        shader.setFloatUniform("tint", tintRed, tintGreen, tintBlue, tintAlpha)
         out.renderEffect = android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
         boxFor = activeBounds
         radiusFor = radius
@@ -690,6 +714,7 @@ uniform float4 glowCell;
 uniform float4 edgeCell;
 uniform float2 sigmas;
 uniform float veil;
+uniform float4 tint;
 
 const float3 LUMA = float3(0.2126, 0.7152, 0.0722);
 """ + SHAPE_FUNCTIONS + """
@@ -794,6 +819,7 @@ half4 main(float2 p) {
     if (edgeCell.z > 0.0 && rimLine > 0.0) c = mix(c, copyAt(p + n * (max(16.0, 0.25 * side) * 0.875 * density), edgeCell, 4.0), rimLine);
     float3 color = tone(c, t, t2);
     if (glowCell.z > 0.0) color = mix(color, tone(copyAt(p, glowCell, 8.0), t, t2), 0.1 * t * t);
+    color = mix(color, tint.rgb, tint.a);
     color = mix(color, float3(1.0), veil);
     color *= 1.0 - 0.06 * (normalCdf((dropped + 2.0) / 5.0) - normalCdf((dropped - 2.0) / 5.0));
     float facing = abs(n.y);

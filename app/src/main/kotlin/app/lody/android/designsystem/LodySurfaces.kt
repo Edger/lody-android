@@ -60,6 +60,35 @@ fun Modifier.lodyFloatingSurface(
     return if (outline) surface.border(0.5.dp, lodyFloatingOutlineColor(), shape) else surface
 }
 
+/**
+ * The dropdown menu's panel. iOS's menus are dense glass in both modes: the page under them stays
+ * a faint, illegible blur, only dense enough that the rows read. So a menu is the glass tinted 75%
+ * toward `bgOverlay` ([MenuGlassTintAlpha]) rather than a clear panel — enough of the page to keep
+ * the material, too little to ghost through behind the labels.
+ */
+@Composable
+internal fun Modifier.lodyMenuSurface(
+    shape: Shape,
+    bounds: (() -> Rect)? = null,
+    cornerRadiusPx: (() -> Float)? = null,
+): Modifier {
+    val colors = LodyTheme.colors
+    if (lodyGlassSupported) {
+        val page = LocalLodyGlassPage.current ?: colors.bgBase
+        val night = lodyNight()
+        val tint = colors.bgOverlay.copy(alpha = MenuGlassTintAlpha)
+        val glass = lodyGlass(
+            LocalLodyBackdrop.current, shape, page, night,
+            bounds = bounds, cornerRadiusPx = cornerRadiusPx, tint = tint,
+        )
+        return if (bounds == null) glass.clip(shape) else glass
+    }
+    return dropShadow(shape, LodyElevations.sm.shadow())
+        .clip(shape)
+        .background(colors.bgOverlay, shape)
+        .border(0.5.dp, lodyFloatingOutlineColor(), shape)
+}
+
 /** A capsule [lodyFloatingSurface], for bar items and round controls. */
 @Composable
 fun Modifier.lodyFloatingCapsule(

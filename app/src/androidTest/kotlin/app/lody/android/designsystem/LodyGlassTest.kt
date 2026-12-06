@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -114,17 +115,70 @@ class LodyGlassTest {
         }
     }
 
-    /** A dropdown menu is a popup window, yet its glass samples the page it opens over. */
-    @Test fun dropdownMenuIsGlassOverThePage() {
+    /**
+     * By day a dropdown menu is dense frosted glass, as iOS's light menu is: the page under it
+     * survives as a faint blur, not as a clear panel with the rows floating over it.
+     */
+    @Test fun dayDropdownMenuTintsGlassInsteadOfShowingThePage() {
+        val overBlack = menuLuma(darkTheme = false, page = Color.Black)
+        val overWhite = menuLuma(darkTheme = false, page = Color.White)
+        assertTrue(
+            "Day menu keeps a faint blur of the page (over black $overBlack, over white $overWhite)",
+            overWhite > overBlack + 0.01f,
+        )
+        val overlay = luma(LodyLightColors.bgOverlay.toArgb())
+        assertTrue(
+            "Day menu is dense enough that the page does not read through (delta ${overWhite - overBlack})",
+            overWhite - overBlack < 0.13f,
+        )
+        // The glass's white tone and the overlay are measured separately, so the band stays wide
+        // enough that re-measuring either does not fail a correct tint.
+        assertTrue(
+            "Day menu sits near the white overlay ($overBlack, overlay $overlay)",
+            overBlack > overlay - 0.18f,
+        )
+    }
+
+    /**
+     * At night the menu keeps the glass, tinted densely as iOS's dark menu is: the page under it
+     * survives as a faint blur, so the menu still floats, but the page's text does not read
+     * through the rows.
+     */
+    @Test fun darkDropdownMenuTintsGlassInsteadOfHidingThePage() {
+        val overBlack = menuLuma(darkTheme = true, page = Color.Black)
+        val overWhite = menuLuma(darkTheme = true, page = Color.White)
+        val overlay = luma(LodyDarkColors.bgOverlay.toArgb())
+        assertTrue(
+            "Night menu keeps a faint blur of the page (over black $overBlack, over white $overWhite)",
+            overWhite > overBlack + 0.01f,
+        )
+        assertTrue(
+            "Night menu is dense enough that the page does not read through (delta ${overWhite - overBlack})",
+            overWhite - overBlack < 0.105f,
+        )
+        // The glass's black tone and the overlay are measured separately, so the band stays wide
+        // enough that re-measuring either does not fail a correct tint.
+        assertTrue(
+            "Night menu sits near the overlay tone ($overBlack, overlay $overlay)",
+            kotlin.math.abs(overBlack - overlay) < 0.08f,
+        )
+    }
+
+    /**
+     * The menu's luma over a page of [page] in [darkTheme]. Each page gets its own menu: a popup
+     * does not re-record its backdrop once the page under it changes, so the sample is taken as
+     * it opens.
+     */
+    private fun menuLuma(darkTheme: Boolean, page: Color): Float {
         var menu = androidx.compose.ui.geometry.Offset.Zero
         ActivityScenario.launch(ComposerMotionProbeActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent {
-                    LodyTheme(darkTheme = false) {
-                        val backdrop = rememberLodyBackdrop(Color.White)
+                    LodyTheme(darkTheme = darkTheme) {
+                        val backdrop = rememberLodyBackdrop(page)
                         CompositionLocalProvider(LocalLodyBackdrop provides backdrop) {
                             Box(Modifier.fillMaxSize()) {
-                                Box(Modifier.fillMaxSize().lodyBackdropSource(backdrop).background(Color.Black))
+                                Box(Modifier.fillMaxSize().lodyBackdropSource(backdrop).background(page))
                                 Box(Modifier.align(Alignment.Center).size(48.dp)) {
                                     LodyDropdownMenu(expanded = true, onDismissRequest = {}) {
                                         Box(Modifier.size(200.dp, 120.dp).onGloballyPositioned {
@@ -137,13 +191,15 @@ class LodyGlassTest {
                     }
                 }
             }
-            // The menu is its own window, so read the screen rather than the activity's surface,
-            // once its opening animation has run its frames.
             repeat(15) { capture(scenario) }
-            val shot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
-            val black = luma(shot.getPixel(menu.x.toInt(), menu.y.toInt()))
-            assertTrue("Menu glass tones the black page under it, not a flat page ($black at $menu)", black in 0.4f..0.65f)
+            return screenLuma(menu)
         }
+    }
+
+    /** Luminance of the screen pixel at [offset], for content in its own popup window (a menu). */
+    private fun screenLuma(offset: androidx.compose.ui.geometry.Offset): Float {
+        val shot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        return luma(shot.getPixel(offset.x.toInt(), offset.y.toInt()))
     }
 
     /**

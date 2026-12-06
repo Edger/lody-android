@@ -76,7 +76,10 @@ import kotlinx.coroutines.launch
 /**
  * The app's dropdown menu, a drop-in for Material's `DropdownMenu` (same anchor: the caller's
  * parent). It is a glass panel in a popup over the page, sampling the screen's [LocalLodyBackdrop];
- * below API 33 the same popup draws the app's overlay surface instead.
+ * below API 33 the same popup draws the app's overlay surface. The glass carries a dense tint, as
+ * iOS's menus do in both modes, so the page under it stays a faint blur instead of reading through.
+ * The popup leaves room round the panel for the shadow within the visible window bounds, and a tap
+ * in that room dismisses like a tap outside.
  *
  * Motion is synced from `afk-surf/comma`'s `GlassMenuMorph` and `ActionMenu`:
  * - When opened from a compact glass control (<= 64 dp) on API 33+, the glass morphs out of the
@@ -275,7 +278,7 @@ fun LodyDropdownMenu(
                         }
                         .then(modifier)
                         .widthIn(min = MenuMinWidth)
-                        .lodyFloatingSurface(
+                        .lodyMenuSurface(
                             shape = shape,
                             bounds = if (useDynamicGlass) currentMorphRect else null,
                             cornerRadiusPx = if (useDynamicGlass) currentMorphCorner else null,
