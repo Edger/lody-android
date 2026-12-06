@@ -217,14 +217,26 @@ class LodyMenusTest {
     }
 
     @Test
-    fun topAlignedPanelIgnoresTheVerticalOffset() {
+    fun topAlignedPanelStartsAtTheVerticalOffset() {
+        // A submenu starts at the row that opened it, below the header the parent menu covers.
         val visible = IntRect(0, 0, 400, 800)
         val anchor = IntRect(100, 200, 148, 248)
         val panel = IntSize(296, 160)
 
         val result = settle(anchor, panel, visible, offset = DpOffset(0.dp, 40.dp), topAligned = true)
 
-        assertEquals(anchor.top, result.panelBounds.top)
+        assertEquals(anchor.top + 40, result.panelBounds.top)
+    }
+
+    @Test
+    fun topAlignedPanelOffsetClampsToTheVisibleFrame() {
+        val visible = IntRect(0, 0, 400, 500)
+        val anchor = IntRect(100, 100, 148, 148)
+        val panel = IntSize(296, 160)
+
+        val result = settle(anchor, panel, visible, offset = DpOffset(0.dp, 400.dp), topAligned = true)
+
+        assertEquals(visible.bottom - 8, result.panelBounds.bottom)
     }
 
     @Test

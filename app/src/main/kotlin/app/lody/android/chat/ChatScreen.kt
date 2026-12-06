@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +67,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.testTag
@@ -3231,6 +3234,10 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
             var submenuPage by remember(currentId) { mutableStateOf(MorePage.Main) }
             val density = LocalDensity.current
             val menuScroll = rememberScrollState()
+            // Each submenu row's top inside the menu content (px), and where the open submenu's
+            // panel starts, so a child panel opens in place of the row that opened it as on iOS.
+            val submenuRowTops = remember(currentId) { mutableMapOf<MorePage, Float>() }
+            var submenuTop by remember(currentId) { mutableStateOf(0.dp) }
             LaunchedEffect(more) { if (more) menuScroll.scrollTo(0) }
             // The menu is a popup window sized to the app window; while the keyboard is up that
             // window is short and the panel is clipped to a row or two (landscape especially). Let
@@ -3249,9 +3256,17 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                 page = MorePage.Main
                 more = true
             }
+            fun submenuRow(target: MorePage): Modifier = Modifier.onGloballyPositioned { coordinates ->
+                // Kept in the menu's content space, so scrolling the menu does not move it; the
+                // scroll position is taken out when the row is tapped.
+                submenuRowTops[target] = coordinates.positionInParent().y
+            }
             fun openSubmenu(target: MorePage) {
-                // Every page covers the header: the nested panel shares the menu's top instead of
-                // dropping to the row that opened it, so switching pages never jumps the menu.
+                // iOS opens a child panel where its row is, not at the menu's top: the child's own
+                // header row covers the row that opened it and the rows above stay visible, dimmed.
+                submenuTop = with(density) {
+                    ((submenuRowTops[target] ?: 0f) - menuScroll.value).toDp()
+                }
                 submenuPage = target
                 page = target
             }
@@ -3314,18 +3329,21 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                         text = { Text(stringResource(R.string.session_owner_change)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Owner) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm), tint = colors.iconSecondary) },
+                        modifier = submenuRow(MorePage.Owner),
                         onClick = { openSubmenu(MorePage.Owner) },
                     )
                     if (actions.copy != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.session_copy_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Docs) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm), tint = colors.iconSecondary) },
+                        modifier = submenuRow(MorePage.Copy),
                         onClick = { openSubmenu(MorePage.Copy) },
                     )
                     if (previews != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.preview_menu_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.PlayRectangle) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm), tint = colors.iconSecondary) },
+                        modifier = submenuRow(MorePage.Preview),
                         onClick = { openSubmenu(MorePage.Preview) },
                     )
                     if (onAddToToday != null) MoreMenuItem(text = { Text(stringResource(R.string.today_action_add_to_today)) },
@@ -3334,12 +3352,14 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                         text = { Text(stringResource(R.string.session_share_title)) },
                         leadingIcon = { LodyMenuIcon(LodyMenuIcons.Share) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm), tint = colors.iconSecondary) },
+                        modifier = submenuRow(MorePage.Share),
                         onClick = { openSubmenu(MorePage.Share) },
                     )
                     if (status != null) MoreMenuItem(
                         text = { Text(stringResource(R.string.status_menu_title)) },
                         leadingIcon = { LodyMenuIcon(LodyIcons.StateIdle) },
                         trailingIcon = { Icon(LodyMenuIcons.ChevronRight, null, modifier = Modifier.size(LodyIconSize.sm), tint = colors.iconSecondary) },
+                        modifier = submenuRow(MorePage.Status),
                         onClick = { openSubmenu(MorePage.Status) },
                     )
                     if (actions.onArchive != null) MoreMenuItem(
@@ -3362,14 +3382,14 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                 // The panel stays composed through its exit animation after the header collapses it.
                 val openPage = if (page != MorePage.Main) page else submenuPage
                 if (openPage != MorePage.Main) {
-                    // The nested panel keeps the parent menu's top, covering the same header area; its
-                    // own header row collapses back to the parent menu, keeping the parent open behind it.
+                    // The nested panel opens at the row that was tapped, its own header row covering
+                    // that row; the rows above stay visible behind the dimmed parent menu.
                     DropdownMenu(
                         expanded = more && page != MorePage.Main,
                         onDismissRequest = { more = false; page = MorePage.Main },
                         modifier = Modifier.width(MenuWideWidth + MenuSubmenuOverhang),
-                        // The nested panel is anchored to the same button, so it covers the same
-                        // header area instead of dropping to the row that opened it.
+                        // The panel starts at the tapped row's top instead of the menu's header top.
+                        offset = DpOffset(0.dp, submenuTop),
                         topAligned = true,
                         enterScale = MenuSubmenuEnterScale,
                         scaleMillis = LodyMotion.slowMillis,
