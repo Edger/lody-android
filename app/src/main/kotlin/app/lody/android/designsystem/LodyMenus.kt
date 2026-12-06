@@ -104,9 +104,10 @@ fun LodyDropdownMenu(
     /** The panel content's scroll position, so a caller can reset it when the menu reopens. */
     scrollState: ScrollState? = null,
     /**
-     * Starts the panel's top at its anchor's top, covering what the anchor sits on, rather than
-     * below it; [offset]'s vertical part is ignored. The shadow room above shrinks to the visible
-     * frame, so the window manager never pushes the panel away from the anchor top.
+     * Starts the panel's top at its anchor's top plus [offset]'s vertical part, rather than below
+     * the anchor: the conversation More menu covers its header, and a submenu starts at the row
+     * that opened it. The shadow room above shrinks to the visible frame, so the window manager
+     * never pushes the panel away from its top.
      */
     topAligned: Boolean = false,
     /** Whether compact glass anchors morph into the menu droplet (`comma` `GlassMenuMorph`). */
@@ -547,9 +548,10 @@ private fun visibleBoundsInAnchorSpace(view: View, windowSize: IntSize): IntRect
 /**
  * Below the anchor at its start edge, [MenuGap] clear of it, moved to its end edge or above it when
  * the panel would leave the visible frame; with [topAligned] the panel starts at the anchor's top
- * instead, covering what the anchor sits on. Shadow room on each edge is capped to the space
- * between the panel and the visible frame so Android's `WindowManager` never clamps the popup
- * window and shifts the panel away from its anchor.
+ * plus the offset's vertical part instead, covering what the anchor sits on (a submenu starts at
+ * the row that opened it). Shadow room on each edge is capped to the space between the panel and
+ * the visible frame so Android's `WindowManager` never clamps the popup window and shifts the panel
+ * away from its anchor.
  */
 internal class GlassMenuPosition(
     private val offset: DpOffset,
@@ -594,8 +596,9 @@ internal class GlassMenuPosition(
             val down = topAligned || below + height <= bounds.bottom - marginY || above < minY
             // A panel taller than the room below the anchor stays below it but moves up to the window's edge.
             val y = if (topAligned) {
-                // The menu covers its header, as the conversation More menu does on iOS.
-                anchorBounds.top.coerceIn(minY, maxY)
+                // The menu covers its header, as the conversation More menu does on iOS; a
+                // submenu's offset drops its top to the row that opened it.
+                (anchorBounds.top + offset.y.roundToPx()).coerceIn(minY, maxY)
             } else if (down) {
                 below.coerceIn(minY, maxY)
             } else {
