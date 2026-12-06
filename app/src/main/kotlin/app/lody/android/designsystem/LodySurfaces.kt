@@ -62,7 +62,7 @@ fun Modifier.lodyFloatingSurface(
 
 /**
  * The dropdown menu's panel. iOS's menus are dense glass in both modes: the page under them stays
- * a faint, illegible blur, only dense enough that the rows read. So a menu is the glass tinted 75%
+ * a faint, illegible blur, only dense enough that the rows read. So a menu is the glass tinted 95%
  * toward `bgOverlay` ([MenuGlassTintAlpha]) rather than a clear panel — enough of the page to keep
  * the material, too little to ghost through behind the labels.
  */

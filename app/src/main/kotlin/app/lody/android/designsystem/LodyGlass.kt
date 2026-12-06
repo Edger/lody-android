@@ -140,12 +140,13 @@ internal fun Modifier.lodyGlassMark(
 private val LocalGlassNode = modifierLocalOf<GlassNode?> { null }
 
 /**
- * How much of a menu's glass the overlay tint replaces (0 clear, 1 opaque). iOS's menus keep a
- * faint blur of the page; the tint stays this side of opaque so that blur survives while the
- * page's text does not read through the menu. Matched against the iOS menus in the reference
- * screenshots.
+ * How much of a menu's glass the overlay tint replaces (0 clear, 1 opaque). iOS's menus are dense
+ * in both modes: their panel measures about #282829 over the dark page and barely moves over a
+ * bright one, so the page survives under it as a faint blur and never as readable text (measured
+ * on the iOS menu reference screenshots). A lower tint lets a bright page lift the panel to
+ * #303C and ghost its rows through the menu.
  */
-internal const val MenuGlassTintAlpha = 0.75f
+internal const val MenuGlassTintAlpha = 0.95f
 
 private object Optics {
     const val CELL = 4

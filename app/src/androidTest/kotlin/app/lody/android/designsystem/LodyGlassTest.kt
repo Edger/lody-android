@@ -129,7 +129,7 @@ class LodyGlassTest {
         val overlay = luma(LodyLightColors.bgOverlay.toArgb())
         assertTrue(
             "Day menu is dense enough that the page does not read through (delta ${overWhite - overBlack})",
-            overWhite - overBlack < 0.13f,
+            overWhite - overBlack < 0.08f,
         )
         // The glass's white tone and the overlay are measured separately, so the band stays wide
         // enough that re-measuring either does not fail a correct tint.
@@ -154,7 +154,7 @@ class LodyGlassTest {
         )
         assertTrue(
             "Night menu is dense enough that the page does not read through (delta ${overWhite - overBlack})",
-            overWhite - overBlack < 0.105f,
+            overWhite - overBlack < 0.06f,
         )
         // The glass's black tone and the overlay are measured separately, so the band stays wide
         // enough that re-measuring either does not fail a correct tint.
