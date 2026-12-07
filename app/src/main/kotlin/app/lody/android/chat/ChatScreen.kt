@@ -270,6 +270,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var runningTurn by remember(id, scope) { mutableStateOf<String?>(null) }
     var latestUserTurnId by remember(id, scope) { mutableStateOf<String?>(null) }
     var lastMessageStreaming by remember(id, scope) { mutableStateOf<Boolean?>(null) }
+    var acceptedPendingReply by remember(id, scope) { mutableStateOf<AcceptedPendingReply?>(null) }
+    // Stripped of prose/items so streaming text deltas never recompose top-level ChatScreen.
+    var timingMessages by remember(id, scope) { mutableStateOf<List<SessionMessage>>(emptyList()) }
     var retryFailure by remember(id, scope) { mutableStateOf<SystemNotice.Failure?>(null) }
     var loadedShareEntryIds by remember(id, scope) { mutableStateOf<Set<String>>(emptySet()) }
     var queuedMessages by remember(id, scope) { mutableStateOf(emptyList<QueuedMessage>()) }
@@ -465,6 +468,15 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 if (nextMsgQueued != messageQueuedTurnIds) messageQueuedTurnIds = nextMsgQueued
                 val nextSettled = settledTurnIds(snapMessages)
                 if (nextSettled != settledMessages) settledMessages = nextSettled
+                val nextTimingMessages = snapMessages.map { m ->
+                    m.copy(
+                        text = "", references = emptyList(), quotes = emptyList(),
+                        metadata = emptyMap(), model = null,
+                        items = emptyList(), files = emptyList(), attachments = emptyList(),
+                        operations = emptyList(), proposals = emptyList(), notices = emptyList(),
+                    )
+                }
+                if (nextTimingMessages != timingMessages) timingMessages = nextTimingMessages
                 transcriptLoaded = snapMessages.isNotEmpty()
                 hasStreamingAssistant = nextHasStreamingAssistant
                 runningTurn = nextRunningTurn
@@ -1040,6 +1052,31 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         )
     }
     DisposableEffect(scope, id) { onDispose { application.sessionOutbox.leaveForeground(scope, id) } }
+    LaunchedEffect(outboxRecord, timingMessages, hasStreamingAssistant, session?.status, retryFailure) {
+        val activeSent = outboxRecord?.takeIf {
+            it.creation == null && it.phase == "sent" && it.rpcAccepted == true && !it.guide
+        }
+        val busyNow = session?.status in RunningStatuses
+        var next = acceptedPendingReply
+        if (activeSent != null && next?.turnId != activeSent.turnId) {
+            val startMs = parseIsoEpochMs(activeSent.at) ?: System.currentTimeMillis()
+            next = AcceptedPendingReply(activeSent.turnId, startMs, sawBusy = busyNow)
+        }
+        val current = next ?: return@LaunchedEffect
+        if (busyNow && !current.sawBusy) {
+            acceptedPendingReply = current.copy(sawBusy = true)
+        } else if ((current.sawBusy && !busyNow && outboxRecord?.turnId != current.turnId) ||
+            pendingReplyStartEpochMs(timingMessages, outboxRecord, current, hasFailure = retryFailure != null) == null
+        ) {
+            acceptedPendingReply = null
+        } else if (next !== acceptedPendingReply) {
+            acceptedPendingReply = next
+        }
+    }
+    val pendingReplyStartMs = remember(timingMessages, outboxRecord, acceptedPendingReply, retryFailure, isDraftTab) {
+        if (isDraftTab) null
+        else pendingReplyStartEpochMs(timingMessages, outboxRecord, acceptedPendingReply, hasFailure = retryFailure != null)
+    }
     // The failure a Retry turn was sent for; it stays "Retrying" until a later turn supersedes it.
     var retriedFailure by remember(scope, id) { mutableStateOf<String?>(null) }
     LaunchedEffect(scope, id) {
@@ -2471,6 +2508,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                 }) else null,
                                 shareSelection = transcriptShareSelection,
                                 liveStatusLabel = liveStatusLabel,
+                                pendingReplyStartMs = pendingReplyStartMs,
                                 initialUnreadAnchor = enteredUnread,
                                 entriesSynchronized = status == "live",
                                 onAwayFromLatest = onAwayFromLatest,

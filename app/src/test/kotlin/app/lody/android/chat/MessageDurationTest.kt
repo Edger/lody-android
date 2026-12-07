@@ -1,5 +1,7 @@
 package app.lody.android.chat
 
+import app.lody.android.runtime.RoleSend
+import app.lody.android.runtime.RuntimeScope
 import app.lody.android.runtime.SessionMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -63,5 +65,100 @@ class MessageDurationTest {
         val bareUser = SessionMessage("u0", "user", "hi", false)
         val barePair = listOf(bareUser, firstAssistant.copy(userTurnId = null))
         assertEquals(1767225602000L, pairedTurnStartEpochMs(barePair, 1))
+    }
+
+    @Test fun pendingReplyStartsOnAcceptedNonGuideOutboxAndStopsOnReplyOrSupersede() {
+        fun outbox(
+            turnId: String = "t1",
+            phase: String = "sent",
+            rpcAccepted: Boolean? = true,
+            guide: Boolean = false,
+            creation: SessionOutbox.Creation? = null,
+            at: String = "2026-01-01T00:00:00Z",
+        ) = SessionOutbox.Record(
+            scope = RuntimeScope("a", "w"),
+            sessionId = "s1",
+            turnId = turnId,
+            text = "hello",
+            shownText = "hello",
+            shownReferences = emptyList(),
+            quotes = emptyList(),
+            files = emptyList(),
+            previews = emptyList(),
+            at = at,
+            machineId = "m1",
+            cliType = "builtin",
+            agentType = "claude",
+            resume = null,
+            modelId = null,
+            modeId = null,
+            effort = null,
+            explicitChoice = false,
+            role = RoleSend.Inherit,
+            agentConfigId = null,
+            configOptionValues = emptyMap(),
+            persist = true,
+            phase = phase,
+            rpcAccepted = rpcAccepted,
+            creation = creation,
+            guide = guide,
+        )
+
+        // RPC-accepted send starts ticking before the transcript carries the turn.
+        assertEquals(
+            1767225600000L,
+            pendingReplyStartEpochMs(emptyList(), outbox(), accepted = null),
+        )
+        // Offline handoff, guide, queued, or uncreated session sends stay silent.
+        assertNull(pendingReplyStartEpochMs(emptyList(), outbox(rpcAccepted = false), accepted = null))
+        assertNull(pendingReplyStartEpochMs(emptyList(), outbox(guide = true), accepted = null))
+        assertNull(pendingReplyStartEpochMs(emptyList(), outbox(phase = "queued"), accepted = null))
+        assertNull(
+            pendingReplyStartEpochMs(
+                emptyList(),
+                outbox(creation = SessionOutbox.Creation(projectId = null, branch = null, worktree = false, parentSessionId = null, title = "t")),
+                accepted = null,
+            ),
+        )
+
+        // Once the user entry lands (seen) and outbox clears, the remembered acceptance keeps its clock.
+        val landed = SessionMessage("t1", "user", "hello", false, timestamp = "2026-01-01T00:00:02Z", status = "seen")
+        val accepted = AcceptedPendingReply("t1", startedAtMs = 1767225600000L)
+        assertEquals(1767225602000L, pendingReplyStartEpochMs(listOf(landed), outbox = null, accepted = accepted))
+
+        // Streaming or replying assistant, failure, terminal user status, guide delivery, or newer user turn stops it.
+        assertNull(
+            pendingReplyStartEpochMs(
+                listOf(landed, SessionMessage("a1", "assistant", "", true)),
+                outbox = null,
+                accepted = accepted,
+            ),
+        )
+        assertNull(
+            pendingReplyStartEpochMs(
+                listOf(landed, SessionMessage("a1", "assistant", "done", false, userTurnId = "t1")),
+                outbox = null,
+                accepted = accepted,
+            ),
+        )
+        assertNull(
+            pendingReplyStartEpochMs(
+                listOf(landed, SessionMessage("a2", "assistant", "done", false)),
+                outbox = null,
+                accepted = accepted,
+            ),
+        )
+        assertNull(pendingReplyStartEpochMs(listOf(landed), outbox = null, accepted = accepted, hasFailure = true))
+        for (status in listOf("failed", "canceled", "completed", "done")) {
+            assertNull(pendingReplyStartEpochMs(listOf(landed.copy(status = status)), outbox = null, accepted = accepted))
+        }
+        assertNull(pendingReplyStartEpochMs(listOf(landed.copy(guideDelivery = "waiting")), outbox = null, accepted = accepted))
+        assertNull(
+            pendingReplyStartEpochMs(
+                listOf(landed, SessionMessage("t2", "user", "next", false, status = "seen")),
+                outbox = null,
+                accepted = accepted,
+            ),
+        )
     }
 }

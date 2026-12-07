@@ -36,8 +36,67 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun parseIsoEpochMs(timestamp: String?): Long? =
+    timestamp?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
+
 internal fun messageStartEpochMs(message: SessionMessage): Long? =
-    message.timestamp?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: message.startedAt
+    parseIsoEpochMs(message.timestamp) ?: message.startedAt
+
+internal data class AcceptedPendingReply(val turnId: String, val startedAtMs: Long, val sawBusy: Boolean = false)
+
+private val PendingReplyTerminalUserStatuses = setOf(
+    "failed", "canceled", "completed", "done", "not_sent", "delivery_unknown", "queued",
+)
+
+/**
+ * Start clock for a non-guide send already accepted by the daemon (`rpcAccepted == true`) before the
+ * server's first unfinished assistant entry arrives (iOS `ChatTranscript`). Returns `null` once a
+ * streaming/matching reply, failure, guide delivery notice, or newer turn supersedes it.
+ */
+internal fun pendingReplyStartEpochMs(
+    messages: List<SessionMessage>,
+    outbox: SessionOutbox.Record?,
+    accepted: AcceptedPendingReply?,
+    hasFailure: Boolean = false,
+): Long? {
+    if (hasFailure || assistantTurnFacts(messages).first) return null
+    val activeOutbox = outbox?.takeIf {
+        it.creation == null && it.phase == "sent" && it.rpcAccepted == true && !it.guide
+    }
+    val turnId: String
+    val fallbackStartMs: Long?
+    when {
+        activeOutbox != null -> {
+            turnId = activeOutbox.turnId
+            fallbackStartMs = parseIsoEpochMs(activeOutbox.at)
+        }
+        accepted != null -> {
+            turnId = accepted.turnId
+            fallbackStartMs = accepted.startedAtMs
+        }
+        else -> return null
+    }
+    var precedingUserId: String? = null
+    for (message in messages) {
+        when (message.role) {
+            "user" -> precedingUserId = message.id
+            "assistant" -> {
+                val target = message.userTurnId?.takeIf { it.isNotBlank() } ?: precedingUserId
+                if (target == turnId) return null
+            }
+        }
+    }
+    val userIndex = messages.indexOfFirst { it.role == "user" && it.id == turnId }
+    if (userIndex >= 0) {
+        val user = messages[userIndex]
+        if (user.status in PendingReplyTerminalUserStatuses || user.guideDelivery != null) return null
+        if (((userIndex + 1) until messages.size).any { messages[it].role == "user" && messages[it].status != "queued" }) {
+            return null
+        }
+        return messageStartEpochMs(user) ?: fallbackStartMs
+    }
+    return fallbackStartMs
+}
 
 internal fun pairedTurnStartEpochMs(messages: List<SessionMessage>, index: Int): Long? {
     val message = messages.getOrNull(index) ?: return null
