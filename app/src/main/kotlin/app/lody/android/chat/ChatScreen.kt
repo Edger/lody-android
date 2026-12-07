@@ -642,6 +642,17 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         if (session == null || (status != "live" && !isDraftTab)) return@LaunchedEffect
         // Draft Tabs and plain/multi-repo chats read workspace-wide options, as `createSession`.
         val project = if (isDraftTab) null else session.projectId.takeUnless { app.lody.android.create.CreateSessionModel.isChat(it) || app.lody.android.create.CreateSessionModel.isGroup(it) }
+        // Restore the device's last read before refreshing (create-session rules: restore before
+        // refresh, retain on read failure). A computer whose stream or presence is still catching
+        // up answers without its agents, and the sheet would otherwise lock Agent and hide Model
+        // until it recovers; the new-chat page restores the same cache.
+        if (options == null) {
+            options = try {
+                application.creation.cachedOptions(scope, project)
+                    ?: project?.let { application.creation.cachedOptions(scope, null) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { null }
+        }
         var probed = false
         // The runtime answers before a computer's stream has caught up and leaves its capability
         // out, so a read that failed or did not list this conversation's capability or agent is
@@ -649,13 +660,14 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         // earlier read found (iOS `SessionComposerModel.optionsChanged`). An online agent listed
         // without a capability is probed once, as the new-chat page does.
         suspend fun read(): Boolean {
-            val value = try { repository.options(scope, project) }
+            // The creation service, not the chat repository, so a read also refreshes the cache
+            // that a later open (or the new-chat page) restores.
+            val value = try { application.creation.options(scope, project) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { return false }
             val found = value.capability(session.machineId, session.cliType, session.agentType, session.agentConfigId)
             val listed = value.agents.any { it.machineId == session.machineId && it.id == session.agentConfigId }
-            val previous = options
-            if (previous == null || found != null || previous.capability(session.machineId, session.cliType, session.agentType, session.agentConfigId) == null) options = value
+            options = nextComposerOptions(options, value, session.machineId, session.cliType, session.agentType, session.agentConfigId)
             val config = session.agentConfigId
             if (found == null && !probed && config != null && listed) {
                 probed = true
@@ -3017,6 +3029,27 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             }
         }
     }
+}
+
+/**
+ * The composer's next creation options: an unknown-presence answer is not new knowledge and must
+ * not replace what an earlier read or the device cache found, and an answer that lost this
+ * conversation's capability keeps the earlier choices. The run-config sheet builds Agent, Model,
+ * Reasoning and Mode from these, so an empty answer would lock Agent and hide Model.
+ */
+internal fun nextComposerOptions(
+    previous: CreationOptions?,
+    value: CreationOptions,
+    machineId: String,
+    cliType: String?,
+    agentType: String?,
+    agentConfigId: String?,
+): CreationOptions? {
+    if (value.availability == "unknown") return previous
+    if (previous == null) return value
+    val found = value.capability(machineId, cliType, agentType, agentConfigId)
+    val earlier = previous.capability(machineId, cliType, agentType, agentConfigId)
+    return if (found != null || earlier == null) value else previous
 }
 
 /**
