@@ -134,11 +134,16 @@ class SessionOutbox internal constructor(
         val session: CatalogSession? = null,
         /** The created session's first-turn project MCP key, resolved from the draft (iOS `projectMcpKey`). */
         val projectMcpKey: String? = null,
+        /** A guide handed to the running turn: it leaves no pending input, so `uploaded` is delivered. */
+        val guide: Boolean = false,
         /** The catalog listed the session: Home must not project the optimistic row again. */
         val cataloged: Boolean = false,
     ) {
+        val needsReconcile: Boolean
+            get() = phase == "unknown" || (phase == "uploaded" && !guide)
+
         val blocksInput: Boolean
-            get() = phase == "creating" || phase == "waiting" || phase == "sending" || phase == "unknown" || phase == "uploaded"
+            get() = phase == "creating" || phase == "waiting" || phase == "sending" || needsReconcile
 
         /** The optimistic Home row for a record that opens a session. */
         val optimisticSession: CatalogSession?
@@ -150,7 +155,8 @@ class SessionOutbox internal constructor(
             "sending" -> Delivery.Sending
             "queued" -> Delivery.Queued
             "failed" -> Delivery.Failed
-            "unknown", "uploaded" -> Delivery.Unknown
+            "unknown" -> Delivery.Unknown
+            "uploaded" -> if (guide) Delivery.Sent else Delivery.Unknown
             "sent" -> if (rpcAccepted == true) Delivery.Seen else Delivery.Sent
             else -> Delivery.Sent
         }
@@ -376,7 +382,7 @@ class SessionOutbox internal constructor(
         val k = key(scope, sessionId)
         val existing = mutable.value[k] ?: return false
         if (existing.turnId != turnId || (k in inflight && k !in reconcilingKeys)) return false
-        if (existing.phase !in setOf("unknown", "uploaded")) return false
+        if (!existing.needsReconcile) return false
         if (k in reconcilingKeys) {
             reconcilingKeys.remove(k)
             inflight.remove(k)?.cancel()
@@ -511,7 +517,7 @@ class SessionOutbox internal constructor(
         val records = mutable.value
         for (k in reconcileStates.keys.toList()) {
             val current = records[k]
-            if (current == null || current.phase !in setOf("unknown", "uploaded")) {
+            if (current == null || !current.needsReconcile) {
                 clearReconcileState(k)
             }
         }
@@ -525,7 +531,7 @@ class SessionOutbox internal constructor(
         for ((k, record) in records) {
             if (k in inflight) continue
             val fg = foregrounds[k]
-            if (retryPending != null && record.phase in setOf("unknown", "uploaded") && record.creation == null) {
+            if (retryPending != null && record.needsReconcile && record.creation == null) {
                 val ready = if (fg != null) fg.live else (catalogLive && record.scope.workspaceId == activeWorkspace && backgroundActive < MAX_BACKGROUND_SENDS)
                 if (ready && canReconcileNow(k, record.turnId)) {
                     if (fg == null) backgroundActive++
@@ -565,7 +571,7 @@ class SessionOutbox internal constructor(
                     "pending"
                 }
                 val latest = mutable.value[k]
-                if (latest == null || latest.turnId != turnId || latest.phase !in setOf("unknown", "uploaded")) {
+                if (latest == null || latest.turnId != turnId || !latest.needsReconcile) {
                     resolved = true
                 } else if (outcome != "pending") {
                     val next = reconcileOutboxRecord(latest, outcome)
@@ -772,7 +778,7 @@ class SessionOutbox internal constructor(
             else -> "sent"
         }
         val nextRpcAccepted = if (state == "accepted") rpcAccepted != false else null
-        put(k, record.copy(phase = nextPhase, reason = null, rpcAccepted = nextRpcAccepted))
+        put(k, record.copy(phase = nextPhase, reason = null, rpcAccepted = nextRpcAccepted, guide = guide))
     }
 
     /** The runtime command that opens this record's session; the first turn follows separately. */
@@ -898,6 +904,7 @@ class SessionOutbox internal constructor(
         put("phase", record.phase)
         if (record.reason != null) put("reason", record.reason)
         if (record.rpcAccepted != null) put("rpcAccepted", record.rpcAccepted)
+        if (record.guide) put("guide", true)
     }
 
     private fun decode(json: JSONObject): Record? {
@@ -1019,6 +1026,7 @@ class SessionOutbox internal constructor(
             creation = creation,
             session = session,
             projectMcpKey = (json.opt("projectMcpKey") as? String)?.takeIf { it.isNotBlank() },
+            guide = json.optBoolean("guide", false),
             cataloged = json.optBoolean("cataloged", false),
         )
     }
@@ -1054,7 +1062,8 @@ internal fun settledTurnIds(messages: List<SessionMessage>): Set<String> {
                 if (message.status in SettledUserStatuses) settled += message.id
             }
             "assistant" -> {
-                if (latestUserId != null) settled += latestUserId
+                val target = message.userTurnId?.takeIf { it.isNotBlank() } ?: latestUserId
+                if (target != null) settled += target
             }
         }
     }
@@ -1080,7 +1089,7 @@ internal fun reconcileOutboxRecord(
     state: String,
     replacementId: () -> String = { UUID.randomUUID().toString() },
 ): SessionOutbox.Record? {
-    if (record.phase !in setOf("unknown", "uploaded")) return record
+    if (!record.needsReconcile) return record
     return when (state) {
         "settled" -> null
         "accepted" -> record.copy(phase = "sent", reason = null, rpcAccepted = false)

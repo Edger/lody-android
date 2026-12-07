@@ -3,6 +3,7 @@ package app.lody.android.chat
 import app.lody.android.auth.Workspace
 import app.lody.android.catalog.CatalogState
 import app.lody.android.catalog.ConnectionPhase
+import app.lody.android.home.AppPreferences
 import app.lody.android.runtime.RoleSend
 import app.lody.android.runtime.RuntimeResult
 import app.lody.android.runtime.RuntimeScope
@@ -28,7 +29,7 @@ class SessionOutboxTest {
         override fun clear() { entries.clear() }
     }
 
-    private fun record(phase: String, turnId: String = "turn-1") = SessionOutbox.Record(
+    private fun record(phase: String, turnId: String = "turn-1", guide: Boolean = false) = SessionOutbox.Record(
         scope = testScope,
         sessionId = "s1",
         turnId = turnId,
@@ -52,6 +53,7 @@ class SessionOutboxTest {
         configOptionValues = emptyMap(),
         persist = true,
         phase = phase,
+        guide = guide,
     )
 
     @Test fun dismissingADeletedSessionDropsItsPendingRecord() = runTest {
@@ -113,6 +115,17 @@ class SessionOutboxTest {
         assertEquals("sent", reconcileOutboxRecord(uploaded, "accepted")!!.phase)
     }
 
+    @Test fun aGuideTurnIsDeliveredWithoutBlockingOrReconciling() {
+        // A guide is consumed by the running turn instead of becoming a pending input, so an
+        // `uploaded` answer already proves delivery and the next send must not wait on it.
+        val guided = record("uploaded", "guide-id", guide = true)
+        assertFalse(guided.needsReconcile)
+        assertFalse(guided.blocksInput)
+        assertEquals(Delivery.Sent, guided.delivery(sessionLive = true))
+        assertEquals(guided, reconcileOutboxRecord(guided, "settled"))
+        assertEquals(guided, reconcileOutboxRecord(guided, "not_saved"))
+    }
+
     @Test fun unconfirmedOutboxIsNotAcknowledgedByUnsettledPendingEntry() {
         val pendingUser = SessionMessage(id = "turn-1", role = "user", text = "hello", streaming = false, status = "pending")
         val settledEmpty = settledTurnIds(listOf(pendingUser))
@@ -141,6 +154,15 @@ class SessionOutboxTest {
         // Loro steer delivery_unknown turns settle cleanly once projected.
         val deliveryUnknown = settledTurnIds(listOf(pendingUser.copy(status = "delivery_unknown")))
         assertTrue(shouldAcknowledgeOutbox(record("uploaded"), setOf("turn-1"), deliveryUnknown))
+    }
+
+    @Test fun explicitAssistantUserTurnIdSettlesReferencedUserTurn() {
+        val targetedUser = SessionMessage(id = "turn-1", role = "user", text = "first", streaming = false, status = "pending")
+        val interveningUser = SessionMessage(id = "turn-2", role = "user", text = "second", streaming = false, status = "pending")
+        val reply = SessionMessage(id = "a1", role = "assistant", text = "reply", streaming = false, userTurnId = "turn-1")
+        val settled = settledTurnIds(listOf(targetedUser, interveningUser, reply))
+        assertTrue("turn-1" in settled)
+        assertFalse("turn-2" in settled)
     }
 
     @Test fun automaticReconciliationRepairsUncertainOutboxWithinBoundedAttemptsWithoutReplayingSend() = runTest {
@@ -362,5 +384,72 @@ class SessionOutboxTest {
         assertEquals(1, permanentAttempts)
         assertTrue(permanentSleeps.isEmpty())
         assertEquals("failed", permanentOutbox.record(testScope, "s-perm")?.phase)
+    }
+
+    @Test fun guideUploadPersistsWithoutBlockingInputOrReconciling() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val storage = MemoryStorage()
+        val catalog = MutableStateFlow(CatalogState(workspace = Workspace("workspace", "Workspace"), phase = ConnectionPhase.LIVE))
+        val sentRequests = mutableListOf<SendTextRequest>()
+        var retryCalls = 0
+        val outbox = SessionOutbox(
+            storage = storage,
+            tasks = CoroutineScope(dispatcher),
+            catalog = catalog,
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, req ->
+                sentRequests += req
+                RuntimeResult.Sent("uploaded")
+            },
+            retryPending = { _, _, _ ->
+                retryCalls++
+                "settled"
+            },
+            sleep = { },
+        )
+        val fg = SessionOutbox.Foreground(
+            live = true,
+            streaming = true,
+            steerable = true,
+            queuedBehavior = AppPreferences.GUIDE,
+        )
+        outbox.setForeground(testScope, "s1", fg)
+        outbox.submit(record("waiting", "guide-turn-1"))
+
+        assertEquals(1, sentRequests.size)
+        assertTrue(sentRequests.single().guide)
+        assertFalse(sentRequests.single().queue)
+
+        val stored = outbox.record(testScope, "s1")!!
+        assertEquals("uploaded", stored.phase)
+        assertTrue(stored.guide)
+        assertFalse(stored.blocksInput)
+        assertEquals(Delivery.Sent, stored.delivery(sessionLive = true))
+        assertEquals(0, retryCalls)
+
+        val restored = SessionOutbox(
+            storage = storage,
+            tasks = CoroutineScope(dispatcher),
+            catalog = catalog,
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, req ->
+                sentRequests += req
+                RuntimeResult.Sent("accepted")
+            },
+            retryPending = { _, _, _ ->
+                retryCalls++
+                "settled"
+            },
+            sleep = { },
+        )
+        restored.setForeground(testScope, "s1", fg)
+        val reloaded = restored.record(testScope, "s1")!!
+        assertEquals("uploaded", reloaded.phase)
+        assertTrue(reloaded.guide)
+        assertFalse(reloaded.blocksInput)
+        assertEquals(0, retryCalls)
+        assertEquals(1, sentRequests.size)
     }
 }

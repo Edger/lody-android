@@ -586,7 +586,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val creationUnconfirmed = creationPending(outboxRecord)
     val unconfirmedTurnIds = remember(outboxRecord, forgotten) {
         buildSet {
-            outboxRecord?.takeIf { it.phase in setOf("unknown", "uploaded") && it.turnId !in forgotten }?.turnId?.let(::add)
+            outboxRecord?.takeIf { it.needsReconcile && it.turnId !in forgotten }?.turnId?.let(::add)
         }
     }
     val pendingEntries = remember(pendingTranscript, members, context.me, memberLabel, mentions.catalogs) {
@@ -880,7 +880,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val recoverFailure = stringResource(R.string.chat_recover_failed)
     val retryablePendingIds = remember(outboxRecord, creationUnconfirmed) {
         buildSet {
-            outboxRecord?.takeIf { it.phase in setOf("failed", "unknown", "uploaded") }?.turnId?.let(::add)
+            outboxRecord?.takeIf { it.phase == "failed" || it.needsReconcile }?.turnId?.let(::add)
         }
     }
     forgetId?.let { inputId ->
