@@ -5,31 +5,24 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import app.lody.android.designsystem.lodyVerticalScrollbar
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.annotation.StringRes
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -41,17 +34,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.lody.android.R
 import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
 import app.lody.android.designsystem.LodyLoadingIndicator
-import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodySize
+import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodyTheme
 import app.lody.android.runtime.RetryableReadFailure
 import app.lody.android.runtime.RuntimeScope
@@ -77,6 +72,21 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+/** In-app preview modes supported by [SessionFileAttachmentSheet]. */
+internal enum class SessionFilePreviewKind {
+    Markdown,
+    Html,
+    Image,
+    Pdf,
+    Text,
+}
+
+/** Type-enforced pairing of an uploaded attachment and its resolved in-app preview mode. */
+internal data class PreviewableSessionFile(
+    val ref: SessionFileRef,
+    val kind: SessionFilePreviewKind,
+)
+
 /**
  * A file a turn carries: an agent's shared file (`lody_upload_files`, web `SessionFileCard`) or
  * a user's attachment. Only uploaded files (`transport` absent or `r2`) can be downloaded.
@@ -92,6 +102,8 @@ data class SessionFileRef(
     val downloadable: Boolean get() = id.isNotEmpty() && (transport == null || transport == "r2")
     val markdown: Boolean get() = ProjectFiles.isMarkdown(fileName)
     val video: Boolean get() = SessionFiles.isVideo(this)
+    internal fun asPreviewable(): PreviewableSessionFile? =
+        SessionFiles.previewKind(this)?.let { PreviewableSessionFile(this, it) }
 }
 
 /**
@@ -106,16 +118,12 @@ enum class SessionFileError(
     Unavailable("unavailable", R.string.chat_file_error_unavailable, readRetryable = false),
     Permission("permission", R.string.chat_file_error_permission, readRetryable = false),
     TooLarge("too_large", R.string.chat_file_error_too_large, readRetryable = false),
+    PreviewTooLarge("preview_too_large", R.string.files_error_too_large, readRetryable = false),
     Pending("pending", R.string.chat_file_error_pending, readRetryable = false),
     Invalid("invalid", R.string.chat_file_error_download, readRetryable = false),
     NotText("not_text", R.string.files_error_binary, readRetryable = false),
+    Decode("decode", R.string.files_error_decode, readRetryable = false),
     Download("download", R.string.chat_file_error_download, readRetryable = true),
-    ;
-
-    companion object {
-        fun fromCode(code: String?): SessionFileError =
-            entries.firstOrNull { it.code == code } ?: Download
-    }
 }
 
 /** A session file that could not be downloaded; [error] declares its copy and read-retryability. */
@@ -196,6 +204,9 @@ internal class SessionFileHttp(
 }
 
 internal object SessionFiles {
+    /** Cap for in-memory UTF-8 text/Markdown/HTML preview so multi-megabyte logs never OOM; Save & Share remain enabled. */
+    internal const val MAX_TEXT_PREVIEW_BYTES = 8L * 1024 * 1024
+
     private val videoMimeByExtension = mapOf(
         "mp4" to "video/mp4",
         "m4v" to "video/mp4",
@@ -206,10 +217,80 @@ internal object SessionFiles {
         "ogv" to "video/ogg",
     )
 
+    private val rasterImageMimeTypes = setOf(
+        "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp", "image/bmp", "image/x-ms-bmp",
+    )
+    private val api28ImageMimeTypes = setOf("image/heic", "image/heif")
+    private val api31ImageMimeTypes = setOf("image/avif")
+
+    private val textPreviewExtensions = setOf(
+        "txt", "log", "json", "jsonl", "ndjson", "yaml", "yml", "xml", "svg", "csv", "tsv",
+        "toml", "ini", "cfg", "conf", "env", "properties", "sh", "bash", "zsh", "fish", "ps1", "bat",
+        "kt", "kts", "java", "swift", "m", "mm", "py", "js", "mjs", "cjs", "ts", "tsx", "jsx",
+        "css", "scss", "sass", "less", "sql", "graphql", "gql", "rs", "go", "c", "h", "cpp", "cxx",
+        "cc", "hpp", "cs", "rb", "php", "dart", "lua", "r", "pl", "ex", "exs", "erl", "hs", "scala",
+        "groovy", "gradle", "diff", "patch", "tf", "hcl", "proto", "dockerfile", "makefile", "cmake",
+        "gitignore", "editorconfig",
+    )
+
+    private val extensionlessTextNames = setOf(
+        "makefile", "dockerfile", "jenkinsfile", "procfile", "license", "readme",
+        "changelog", "brewfile", "gemfile", "podfile", "rakefile",
+    )
+
+    private val textPreviewMimeTypes = setOf(
+        "application/json", "application/ld+json", "application/xml", "application/javascript",
+        "application/x-javascript", "application/ecmascript", "application/typescript",
+        "application/yaml", "application/x-yaml", "application/toml", "application/sql",
+        "application/x-sh", "image/svg+xml",
+    )
+
     /** The file's last path component; never empty, `.` or `..`. */
     fun safeName(fileName: String): String {
         val name = fileName.replace('\\', '/').substringAfterLast('/')
         return if (name.isEmpty() || name == "." || name == "..") "file" else name
+    }
+
+    /**
+     * Resolves the in-app preview renderer for an uploaded session file, aligning HTML/Markdown/image
+     * support with [ProjectFiles] and extending native preview to PDF and plain text/code files.
+     * Videos, audio, archives, and unknown binaries return null and open via the system chooser.
+     */
+    fun previewKind(file: SessionFileRef, sdkInt: Int = Build.VERSION.SDK_INT): SessionFilePreviewKind? {
+        val name = file.fileName.replace('\\', '/').substringAfterLast('/')
+        val lowerName = name.lowercase()
+        val ext = lowerName.substringAfterLast('.', "").takeIf { '.' in lowerName }.orEmpty()
+        val declared = file.mimeType?.substringBefore(';')?.trim()?.lowercase()
+        return when {
+            ProjectFiles.isMarkdown(name) || declared == "text/markdown" || declared == "text/x-markdown" ->
+                SessionFilePreviewKind.Markdown
+            ProjectFiles.isHtml(name) || declared == "text/html" || declared == "application/xhtml+xml" ->
+                SessionFilePreviewKind.Html
+            ext == "pdf" || declared == "application/pdf" ->
+                SessionFilePreviewKind.Pdf
+            ProjectFiles.isImage(name, sdkInt) || isDecodableRasterImageMime(declared, sdkInt) ->
+                SessionFilePreviewKind.Image
+            ext in textPreviewExtensions ||
+                lowerName in extensionlessTextNames ||
+                (declared != null && (declared.startsWith("text/") || declared in textPreviewMimeTypes)) ->
+                SessionFilePreviewKind.Text
+            else -> null
+        }
+    }
+
+    /** Shared file-tile / file-card glyph across [AgentFileCard] and [ComposerFileTile]. */
+    fun icon(file: SessionFileRef, sdkInt: Int = Build.VERSION.SDK_INT): ImageVector = when {
+        isVideo(file) -> LodyIcons.Play
+        previewKind(file, sdkInt) == SessionFilePreviewKind.Image -> LodyIcons.Image
+        previewKind(file, sdkInt) in setOf(SessionFilePreviewKind.Markdown, SessionFilePreviewKind.Html, SessionFilePreviewKind.Text) -> LodyIcons.FileCode
+        else -> LodyIcons.File
+    }
+
+    private fun isDecodableRasterImageMime(mime: String?, sdkInt: Int): Boolean {
+        if (mime == null) return false
+        return mime in rasterImageMimeTypes ||
+            (sdkInt >= Build.VERSION_CODES.P && mime in api28ImageMimeTypes) ||
+            (sdkInt >= Build.VERSION_CODES.S && mime in api31ImageMimeTypes)
     }
 
     fun isVideo(file: SessionFileRef): Boolean {
@@ -236,10 +317,6 @@ internal object SessionFiles {
             .decode(ByteBuffer.wrap(bytes)).toString()
     } catch (_: CharacterCodingException) { null }
 
-    fun message(code: String?): Int = SessionFileError.fromCode(code).message
-
-    fun message(error: SessionFileError?): Int = (error ?: SessionFileError.Download).message
-
     /**
      * A fresh private cache directory behind `res/xml/shared_images.xml` (`session-files/`). Copies
      * handed to another app outlive this page, so ones older than a day are removed here.
@@ -262,27 +339,28 @@ internal object SessionFiles {
 }
 
 /**
- * Opens a conversation's files (iOS `LodyChatView.openAttachment`): Markdown in
- * [MarkdownAttachmentSheet], any other file downloaded and handed to an app that views it.
+ * Opens a conversation's uploaded files (iOS `LodyChatView.openAttachment`): Markdown, HTML,
+ * images, PDF, and text/code files in [SessionFileAttachmentSheet]; other files downloaded and
+ * handed to an external app that views them.
  */
 @Stable
 class SessionFileOpener internal constructor(
     private val context: Context,
-    private val coroutines: CoroutineScope,
+    internal val coroutines: CoroutineScope,
     private val reader: SessionFileReader,
     private val scope: RuntimeScope,
     private val sessionId: String,
 ) {
-    /** The Markdown file the sheet shows. */
-    var markdown by mutableStateOf<SessionFileRef?>(null)
+    /** The uploaded attachment currently previewed in [SessionFileAttachmentSheet]. */
+    internal var preview by mutableStateOf<PreviewableSessionFile?>(null)
     /** Files being downloaded for another app, by id. */
     var busy by mutableStateOf(emptySet<String>())
         private set
 
     fun open(file: SessionFileRef) {
-        if (file.markdown) { markdown = file; return }
+        file.asPreviewable()?.let { preview = it; return }
         if (file.id in busy) return
-        if (!file.downloadable) { toast(SessionFiles.message("pending")); return }
+        if (!file.downloadable) { toast(SessionFileError.Pending.message); return }
         busy = busy + file.id
         coroutines.launch {
             try {
@@ -294,7 +372,7 @@ class SessionFileOpener internal constructor(
                 try { context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 catch (_: ActivityNotFoundException) { toast(R.string.chat_file_no_app) }
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { toast(SessionFiles.message((error as? SessionFileFailure)?.code)) }
+            catch (error: Exception) { toast(((error as? SessionFileFailure)?.error ?: SessionFileError.Download).message) }
             finally { busy = busy - file.id }
         }
     }
@@ -314,85 +392,238 @@ fun rememberSessionFileOpener(reader: SessionFileReader, scope: RuntimeScope, se
 /** The conversation's file opener; null outside a conversation (previews, probes). */
 val LocalSessionFiles = staticCompositionLocalOf<SessionFileOpener?> { null }
 
-private data class MarkdownAttachmentBody(val file: File, val blocks: List<String>)
+/**
+ * Downloaded attachment plus its local preview result. Wrapping [file] alongside [preview] ensures
+ * Save to Files and Share stay enabled even when preview decoding fails (e.g. > 8 MiB log or
+ * password-protected PDF), and prevents [rememberAutoRefresh] from retrying an already-completed
+ * download.
+ */
+internal data class LoadedAttachment(
+    val file: File,
+    val preview: AttachmentPreviewResult,
+)
+
+internal sealed interface AttachmentPreviewResult {
+    data class Ready(val body: FilePreviewBody) : AttachmentPreviewResult
+    data class Unavailable(val error: SessionFileError) : AttachmentPreviewResult
+}
 
 /**
- * iOS `ChatMarkdownAttachmentSheet`: a Markdown attachment rendered natively in a sheet, with
- * Save (a document the reader picks) and Share of the original file once it has loaded.
+ * Owns cleanup ordering for one [SessionFileAttachmentSheet] visit:
+ * - Closes any open [PdfDocumentSession] on `Dispatchers.IO` BEFORE deleting [directory].
+ * - Keeps [directory] alive if the user tapped Share (external target reads via `FileProvider`
+ *   after sheet dismissal; cleaned by the 24h TTL in [SessionFiles.directory]) or while an async
+ *   SAF Save copy is still writing.
+ */
+private class AttachmentSheetResources(
+    private val directory: File,
+    private val scope: CoroutineScope,
+) {
+    private var disposed = false
+    private var shared = false
+    private var activeSaves = 0
+    private var pdf: PdfDocumentSession? = null
+
+    fun attachPdf(session: PdfDocumentSession) {
+        val old = pdf
+        if (disposed) {
+            scope.launch { session.close() }
+            return
+        }
+        pdf = session
+        if (old != null && old !== session) scope.launch { old.close() }
+    }
+
+    fun markShared() {
+        shared = true
+    }
+
+    fun launchSave(copy: suspend () -> Unit) {
+        activeSaves++
+        scope.launch {
+            try {
+                copy()
+            } finally {
+                activeSaves--
+                if (disposed && activeSaves == 0 && !shared) {
+                    withContext(Dispatchers.IO) { directory.deleteRecursively() }
+                }
+            }
+        }
+    }
+
+    fun dispose() {
+        if (disposed) return
+        disposed = true
+        val closingPdf = pdf
+        pdf = null
+        scope.launch {
+            closingPdf?.close()
+            if (!shared && activeSaves == 0) {
+                withContext(Dispatchers.IO) { directory.deleteRecursively() }
+            }
+        }
+    }
+}
+
+/**
+ * In-app sheet for uploaded session attachments (Markdown, HTML, images, PDF, text/code), aligned
+ * with [ProjectFilesSheet]'s rendering and security boundaries, with Save to Files and Share of
+ * the downloaded original once fetched.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MarkdownAttachmentSheet(file: SessionFileRef, opener: SessionFileOpener, onDismiss: () -> Unit) {
+internal fun SessionFileAttachmentSheet(
+    target: PreviewableSessionFile,
+    opener: SessionFileOpener,
+    onDismiss: () -> Unit,
+) {
+    val file = target.ref
+    val kind = target.kind
     val colors = LodyTheme.colors
     val type = LodyTheme.typography
     val context = LocalContext.current
-    val coroutines = rememberCoroutineScope()
-    val directory = remember(file) { SessionFiles.directory(context) }
-    DisposableEffect(directory) { onDispose { directory.deleteRecursively() } }
+    val browser = LocalUriHandler.current
+    var source by remember(target) { mutableStateOf(false) }
+    val directory = remember(target) { SessionFiles.directory(context) }
+    val resources = remember(directory, opener) { AttachmentSheetResources(directory, opener.coroutines) }
+    DisposableEffect(resources) { onDispose { resources.dispose() } }
+
     val loaded = rememberAutoRefresh(
-        file,
+        target,
         onError = { error ->
             val fileError = (error as? SessionFileFailure)?.error ?: SessionFileError.Download
             AutoRefreshOutcome.Failed(fileError, retryable = file.downloadable && error.isRetryableRead())
         },
     ) {
         val downloaded = opener.download(file, directory)
-        val blocks = withContext(Dispatchers.Default) {
-            SessionFiles.text(downloaded.readBytes())?.let(MarkdownBlockSplitter::split)
-        }
-        if (blocks == null) AutoRefreshOutcome.Failed(SessionFileError.NotText, retryable = false)
-        else AutoRefreshOutcome.Ready(MarkdownAttachmentBody(downloaded, blocks))
+        val result = decodeAttachmentPreview(downloaded, file.fileName, kind)
+        val pdfSession = ((result as? AttachmentPreviewResult.Ready)?.body as? FilePreviewBody.Pdf)?.session
+        if (pdfSession != null) resources.attachPdf(pdfSession)
+        AutoRefreshOutcome.Ready(LoadedAttachment(downloaded, result))
     }
-    val ready = (loaded.state as? AutoRefreshState.Ready)?.value
+
+    val loadedValue = (loaded.state as? AutoRefreshState.Ready)?.value
+    val readyBody = (loadedValue?.preview as? AttachmentPreviewResult.Ready)?.body
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(SessionFiles.mimeType(file))) { uri ->
-        val source = ready?.file
-        if (uri == null || source == null) return@rememberLauncherForActivityResult
-        coroutines.launch {
+        val sourceFile = loadedValue?.file ?: return@rememberLauncherForActivityResult
+        if (uri == null) return@rememberLauncherForActivityResult
+        resources.launchSave {
             val saved = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri)?.use { output -> source.inputStream().use { it.copyTo(output) } } != null }.getOrDefault(false)
+                runCatching { context.contentResolver.openOutputStream(uri)?.use { output -> sourceFile.inputStream().use { it.copyTo(output) } } != null }.getOrDefault(false)
             }
             Toast.makeText(context, if (saved) R.string.chat_file_saved else R.string.chat_file_save_failed, Toast.LENGTH_SHORT).show()
         }
     }
+
+    val externalLinks = remember(browser) {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                if (SafeExternalUrlRegex.containsMatchIn(uri)) runCatching { browser.openUri(uri) }
+            }
+        }
+    }
+
     val body: @Composable (Modifier) -> Unit = { bodyModifier ->
         Column(bodyModifier) {
             Row(Modifier.fillMaxWidth().padding(start = TranscriptMargin, end = LodySpacing.sm, bottom = LodySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text(file.fileName, style = type.headline, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
-                IconButton(onClick = { save.launch(SessionFiles.safeName(file.fileName)) }, enabled = ready != null) {
-                    Icon(LodyIcons.Download, contentDescription = stringResource(R.string.chat_file_save), tint = if (ready != null) colors.iconPrimary else colors.iconTertiary, modifier = Modifier.size(LodyIconSize.md))
+                if (readyBody is SourceToggleable) {
+                    TextButton(onClick = { source = !source }) {
+                        Text(stringResource(if (source) R.string.files_preview else R.string.files_source))
+                    }
                 }
-                IconButton(onClick = { ready?.let { SessionFiles.share(context, it.file, SessionFiles.mimeType(file)) } }, enabled = ready != null) {
-                    Icon(LodyIcons.Share, contentDescription = stringResource(R.string.chat_file_share), tint = if (ready != null) colors.iconPrimary else colors.iconTertiary, modifier = Modifier.size(LodyIconSize.md))
+                val hasFile = loadedValue != null
+                IconButton(onClick = { save.launch(SessionFiles.safeName(file.fileName)) }, enabled = hasFile) {
+                    Icon(LodyIcons.Download, contentDescription = stringResource(R.string.chat_file_save), tint = if (hasFile) colors.iconPrimary else colors.iconTertiary, modifier = Modifier.size(LodyIconSize.md))
+                }
+                IconButton(
+                    onClick = {
+                        loadedValue?.file?.let {
+                            resources.markShared()
+                            SessionFiles.share(context, it, SessionFiles.mimeType(file))
+                        }
+                    },
+                    enabled = hasFile,
+                ) {
+                    Icon(LodyIcons.Share, contentDescription = stringResource(R.string.chat_file_share), tint = if (hasFile) colors.iconPrimary else colors.iconTertiary, modifier = Modifier.size(LodyIconSize.md))
                 }
             }
             when (val current = loaded.state) {
                 AutoRefreshState.Loading -> Box(Modifier.fillMaxWidth().padding(LodySpacing.xl), contentAlignment = Alignment.Center) {
                     LodyLoadingIndicator(Modifier.size(LodySize.controlLg))
                 }
-                is AutoRefreshState.Failed -> Column(Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin, vertical = LodySpacing.lg), verticalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
-                    Text(stringResource(SessionFiles.message(current.error)), style = type.subhead, color = colors.textSecondary)
-                }
-                is AutoRefreshState.Ready -> if (current.value.blocks.isEmpty()) {
-                    Text(stringResource(R.string.files_empty_file), style = type.subhead, color = colors.textSecondary, modifier = Modifier.padding(horizontal = TranscriptMargin, vertical = LodySpacing.lg))
-                } else SelectionContainer {
-                    val listState = rememberLazyListState()
-                    LazyColumn(
-                        Modifier.fillMaxWidth().lodyVerticalScrollbar(listState, bottomPadding = LodySpacing.xl),
-                        state = listState,
-                        contentPadding = PaddingValues(start = TranscriptMargin, end = TranscriptMargin, bottom = LodySpacing.xl),
-                    ) {
-                        val blocks = current.value.blocks
-                        itemsIndexed(blocks) { index, block ->
-                            val spacing = markdownBlockSpacing(blocks, index, trailingBottomDp = 8)
-                            MarkdownBlock(block, Modifier.padding(top = spacing.topDp.dp, bottom = spacing.bottomDp.dp))
-                        }
-                    }
+                is AutoRefreshState.Failed -> AttachmentErrorNotice(current.error)
+                is AutoRefreshState.Ready -> when (val preview = current.value.preview) {
+                    is AttachmentPreviewResult.Unavailable -> AttachmentErrorNotice(preview.error)
+                    is AttachmentPreviewResult.Ready -> FilePreviewContent(
+                        body = preview.body,
+                        source = source,
+                        uriHandler = externalLinks,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }
     }
+
     app.lody.android.home.LodyAdaptiveSheet(
         onDismiss = onDismiss,
-        style = app.lody.android.home.LodySheetStyle.Standard(skipPartiallyExpanded = false),
+        style = app.lody.android.home.LodySheetStyle.Standard(skipPartiallyExpanded = true),
     ) { body(it) }
+}
+
+@Composable
+private fun AttachmentErrorNotice(error: SessionFileError) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin, vertical = LodySpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(LodySpacing.sm),
+    ) {
+        Text(stringResource(error.message), style = LodyTheme.typography.subhead, color = LodyTheme.colors.textSecondary)
+    }
+}
+
+private sealed interface Utf8ReadResult {
+    data class Ok(val text: String) : Utf8ReadResult
+    data class Failed(val error: SessionFileError) : Utf8ReadResult
+}
+
+private suspend fun readUtf8Preview(downloaded: File): Utf8ReadResult {
+    val bytes = withContext(Dispatchers.IO) {
+        if (downloaded.length() > SessionFiles.MAX_TEXT_PREVIEW_BYTES) null else downloaded.readBytes()
+    } ?: return Utf8ReadResult.Failed(SessionFileError.PreviewTooLarge)
+    val text = withContext(Dispatchers.Default) { SessionFiles.text(bytes) }
+        ?: return Utf8ReadResult.Failed(SessionFileError.NotText)
+    return Utf8ReadResult.Ok(text)
+}
+
+internal suspend fun decodeAttachmentPreview(
+    downloaded: File,
+    fileName: String,
+    kind: SessionFilePreviewKind,
+): AttachmentPreviewResult = when (kind) {
+    SessionFilePreviewKind.Markdown, SessionFilePreviewKind.Html, SessionFilePreviewKind.Text -> {
+        when (val utf8 = readUtf8Preview(downloaded)) {
+            is Utf8ReadResult.Failed -> AttachmentPreviewResult.Unavailable(utf8.error)
+            is Utf8ReadResult.Ok -> withContext(Dispatchers.Default) {
+                val text = utf8.text
+                val body = when (kind) {
+                    SessionFilePreviewKind.Markdown -> FilePreviewBody.Markdown(text, MarkdownBlockSplitter.split(text), text.lines())
+                    SessionFilePreviewKind.Html -> FilePreviewBody.Html(SessionFiles.safeName(fileName), text, text.lines(), HtmlResourceLoader.Isolated)
+                    SessionFilePreviewKind.Text -> FilePreviewBody.Text(text, text.lines())
+                }
+                AttachmentPreviewResult.Ready(body)
+            }
+        }
+    }
+    SessionFilePreviewKind.Image -> {
+        val image = withContext(Dispatchers.IO) { PreviewImageDecoder.decode(PreviewImageDecoder.Source.DiskFile(downloaded)) }
+        if (image == null) AttachmentPreviewResult.Unavailable(SessionFileError.Decode)
+        else AttachmentPreviewResult.Ready(FilePreviewBody.Image(image, fileName))
+    }
+    SessionFilePreviewKind.Pdf -> {
+        val session = PdfDocumentSession.open(downloaded)
+        if (session == null) AttachmentPreviewResult.Unavailable(SessionFileError.Decode)
+        else AttachmentPreviewResult.Ready(FilePreviewBody.Pdf(session, fileName))
+    }
 }
