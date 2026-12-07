@@ -157,6 +157,7 @@ sealed interface ChatEntry {
         val references: List<app.lody.android.runtime.MessageReference> = emptyList(),
         /** Quote blocks in [text], each shown as its snapshot. */
         val quotes: List<app.lody.android.runtime.MessageQuoteBlock> = emptyList(),
+        val guideDelivery: String? = null,
     ) : ChatEntry
     /**
      * An agent turn laid out like web's: prose, thought / tool groups, and for a finished turn
@@ -930,6 +931,17 @@ private fun KeyRecorder.transcriptRows(
 /** Web's mobile conversation inset. */
 val TranscriptMargin = LodySpacing.lg
 
+/** Maps a projected or optimistic guide delivery state to its localized label and emphasis. */
+internal data class GuideDeliveryStatus(val labelRes: Int, val attention: Boolean)
+
+internal fun guideDeliveryStatus(delivery: String?): GuideDeliveryStatus? = when (delivery) {
+    "confirming" -> GuideDeliveryStatus(R.string.chat_guide_confirming, attention = false)
+    "waiting" -> GuideDeliveryStatus(R.string.chat_guide_waiting, attention = false)
+    "rejected" -> GuideDeliveryStatus(R.string.chat_guide_rejected, attention = true)
+    "unknown" -> GuideDeliveryStatus(R.string.chat_guide_unknown, attention = true)
+    else -> null
+}
+
 /**
  * Web's mobile user turn: the delivery mark, time and sender name right-aligned above a large
  * rounded bubble, with the sender's avatar beside the bubble's top.
@@ -990,7 +1002,7 @@ private fun UserTurn(
                 ) {
                     DeliveryMark(entry.delivery)
                     if (entry.delivery == Delivery.Waiting) Text(stringResource(R.string.chat_delivery_waiting_connection), style = LodyTheme.typography.footnote, color = colors.textTertiary, maxLines = 1)
-                    if (entry.delivery == Delivery.Unknown) Text(stringResource(R.string.chat_delivery_unknown), style = LodyTheme.typography.footnote, color = colors.textTertiary, maxLines = 1)
+                    if (entry.delivery == Delivery.Unknown && entry.guideDelivery == null) Text(stringResource(R.string.chat_delivery_unknown), style = LodyTheme.typography.footnote, color = colors.textTertiary, maxLines = 1)
                     if (entry.who.time.isNotEmpty()) Text(entry.who.time, style = LodyTheme.typography.footnote, color = colors.textTertiary, maxLines = 1)
                     if (sourceSession != null) {
                         val openSourceLabel = stringResource(R.string.chat_message_author_source)
@@ -1142,6 +1154,14 @@ private fun UserTurn(
                         }
                     }
                     disclosure()
+                }
+                guideDeliveryStatus(entry.guideDelivery)?.let { status ->
+                    Text(
+                        stringResource(status.labelRes),
+                        style = LodyTheme.typography.footnote,
+                        color = if (status.attention) colors.textSecondary else colors.textTertiary,
+                        modifier = Modifier.padding(end = LodySpacing.xs),
+                    )
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(

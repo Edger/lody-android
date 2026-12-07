@@ -389,6 +389,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                 message.attachments,
                                 message.references,
                                 message.quotes,
+                                message.guideDelivery,
                             )
                             else -> {
                                 val items = message.items.ifEmpty {
@@ -525,7 +526,11 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         }
     }
     val outboxTurn = outboxRecord?.takeUnless { it.turnId in forgotten }?.let {
-        Outgoing(it.turnId, it.text, it.at, it.delivery(status == "live"), it.previews, it.shownText to it.shownReferences, it.quotes)
+        Outgoing(
+            it.turnId, it.text, it.at, it.delivery(status == "live"), it.previews,
+            it.shownText to it.shownReferences, it.quotes,
+            guideDelivery = if (it.guide && it.phase == "uploaded") "confirming" else null,
+        )
     }
     val pending = remember(outboxTurn, outgoing, nonQueuedMessageIds, queuedTurnIds) {
         (listOfNotNull(outboxTurn) + outgoing.filter { o -> o.turnId != outboxTurn?.turnId }).filter { item ->
@@ -600,7 +605,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             val (shown, references) = it.shown ?: mentions.shown(it.text)
             // Quote cards follow the main text as the runtime composes the turn.
             val (text, blocks) = MessageQuotes.compose(shown, it.quotes)
-            ChatEntry.User(it.turnId, text, senderIdentity(null, context.me, members[context.me?.id], memberLabel, turnTime(it.at)), it.delivery, it.attachments, references, blocks)
+            ChatEntry.User(it.turnId, text, senderIdentity(null, context.me, members[context.me?.id], memberLabel, turnTime(it.at)), it.delivery, it.attachments, references, blocks, it.guideDelivery)
         }
     }
     val creationNotice = creation?.takeIf {
@@ -3672,6 +3677,7 @@ private data class Outgoing(
     val shown: Pair<String, List<app.lody.android.runtime.MessageReference>>? = null,
     /** The turn's quote cards, shown after its text as the runtime appends them. */
     val quotes: List<MessageQuoteCard> = emptyList(),
+    val guideDelivery: String? = null,
 )
 
 /** The quote comment sheet's subject: a new passage ([cardId] null) or a card being edited. */

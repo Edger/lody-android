@@ -167,6 +167,10 @@
     <string name="chat_delivery_queued">En file d’attente</string>
     <string name="chat_delivery_seen">Lu</string>
     <string name="chat_delivery_unknown">Remise non confirmée</string>
+    <string name="chat_guide_confirming">Orientation en cours…</string>
+    <string name="chat_guide_waiting">En attente de la fin de la réponse en cours</string>
+    <string name="chat_guide_rejected">Instruction non transmise</string>
+    <string name="chat_guide_unknown">Envoi non confirmé</string>
     <string name="chat_delivery_failed">Non envoyé</string>
     <string name="chat_send_failed">Le message n’a pas été envoyé</string>
     <string name="chat_send_mentions_failed">Impossible de résoudre les références dans ce message. Touchez Réessayer sous le message pour tenter à nouveau.</string>

@@ -168,6 +168,10 @@
     <string name="chat_delivery_queued">В очереди</string>
     <string name="chat_delivery_seen">Прочитано</string>
     <string name="chat_delivery_unknown">Доставка не подтверждена</string>
+    <string name="chat_guide_confirming">Передача указания…</string>
+    <string name="chat_guide_waiting">Ожидание завершения текущего ответа</string>
+    <string name="chat_guide_rejected">Указание не доставлено</string>
+    <string name="chat_guide_unknown">Доставка не подтверждена</string>
     <string name="chat_delivery_failed">Не отправлено</string>
     <string name="chat_send_failed">Сообщение не отправлено</string>
     <string name="chat_send_mentions_failed">Не удалось распознать ссылки в этом сообщении. Нажмите «Повторить» под сообщением, чтобы попробовать снова.</string>

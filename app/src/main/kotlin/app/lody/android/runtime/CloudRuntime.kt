@@ -535,6 +535,7 @@ data class SessionMessage(
     /** Web's other system rows: failures, warnings, fork origin, resumed history, worktree scripts. */
     val notices: List<SystemNotice> = emptyList(),
     val userTurnId: String? = null,
+    val guideDelivery: String? = null,
 )
 
 /**

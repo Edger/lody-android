@@ -178,6 +178,13 @@ class RuntimeProtocolTest {
    snapshot.messages.map { it.copy(items = emptyList()) },
   )
  }
+ @Test fun userEntryParsesGuideDeliveryWithoutTreatingAcceptedAsWarning() {
+  val body="""{"v":1,"status":"live","entries":[{"id":"u1","role":"user","finished":true,"delivery":"confirming","items":[{"type":"text","text":"g1"}]},{"id":"u2","role":"user","finished":true,"delivery":"waiting","items":[{"type":"text","text":"g2"}]},{"id":"u3","role":"user","finished":true,"delivery":"rejected","items":[{"type":"text","text":"g3"}]},{"id":"u4","role":"user","finished":true,"delivery":"unknown","items":[{"type":"text","text":"g4"}]},{"id":"u5","role":"user","finished":true,"delivery":"accepted","items":[{"type":"text","text":"g5"}]},{"id":"a1","role":"assistant","finished":true,"delivery":"rejected","items":[{"type":"text","text":"ok"}]}]}"""
+  val frame=JSONObject().put("type","session").put("sessionId","s").put("session",body)
+  val messages=(RuntimeProtocol.event(frame) as RuntimeEvent.SessionUpdated).snapshot.messages
+  assertEquals(listOf("confirming","waiting","rejected","unknown",null,null),messages.map { it.guideDelivery })
+  assertTrue(messages[4].delivered)
+ }
  @Test fun planApprovalCarriesItsPlanOptionsAndSettledOutcome() {
   val body="""{"v":1,"status":"live","entries":[{"id":"a","role":"assistant","finished":false,"items":[{"itemId":"p","type":"proposed_plan","status":"delta","markdown":"1. Draft"},{"itemId":"x","type":"tool_call","kind":"switch_mode","title":"Ready to code?","status":"pending","hasDetail":true,"plan":"1. Build","permission":{"requestId":"r","pending":true,"kind":"permission","options":[{"optionId":"yes","name":"Yes","kind":"allow_once"},{"optionId":"","name":"Broken"},{"optionId":"no","name":"No, keep planning","kind":"reject_once"}]}},{"itemId":"e","type":"tool_call","kind":"execute","title":"ls","status":"completed","plan":"ignored","hasDetail":false}]}]}"""
   val frame=JSONObject().put("type","session").put("sessionId","s").put("session",body)

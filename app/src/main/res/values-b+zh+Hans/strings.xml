@@ -185,6 +185,10 @@
     <string name="chat_delivery_queued">已排队</string>
     <string name="chat_delivery_seen">已读</string>
     <string name="chat_delivery_unknown">发送状态未确认</string>
+    <string name="chat_guide_confirming">引导中…</string>
+    <string name="chat_guide_waiting">等待当前回复结束</string>
+    <string name="chat_guide_rejected">引导未投递</string>
+    <string name="chat_guide_unknown">投递尚未确认</string>
     <string name="chat_delivery_failed">未发送</string>
     <string name="chat_send_failed">消息未发送</string>
     <string name="chat_send_mentions_failed">无法解析这条消息中的引用。可点击消息下方的“重试”重新解析。</string>
