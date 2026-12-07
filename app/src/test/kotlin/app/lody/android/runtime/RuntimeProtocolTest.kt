@@ -166,6 +166,18 @@ class RuntimeProtocolTest {
   assertEquals("live",snapshot.status)
   assertEquals(listOf(SessionMessage("u","user","hello",false),SessionMessage("a","assistant","First\n\nSecond",true)),snapshot.messages.map { it.copy(items = emptyList()) })
  }
+ @Test fun sessionKeepsEmptyUnfinishedAssistantAndTreatsEndedAtAsFinished() {
+  val body="""{"v":1,"status":"live","entries":[{"id":"a-open","role":"assistant","userTurnId":"u-1","finished":false,"startedAt":1000,"timestamp":"2026-12-06T12:00:00Z","items":[]},{"id":"a-done","role":"assistant","finished":true,"items":[]},{"id":"a-ended","role":"assistant","finished":false,"endedAt":2000,"items":[]},{"id":"a-ended-text","role":"assistant","finished":false,"startedAt":1000,"endedAt":2500,"items":[{"type":"text","text":"Done"}]}]}"""
+  val frame=JSONObject().put("type","session").put("sessionId","s").put("session",body)
+  val snapshot=(RuntimeProtocol.event(frame) as RuntimeEvent.SessionUpdated).snapshot
+  assertEquals(
+   listOf(
+    SessionMessage("a-open","assistant","",true,timestamp="2026-12-06T12:00:00Z",startedAt=1000L,userTurnId="u-1"),
+    SessionMessage("a-ended-text","assistant","Done",false,startedAt=1000L,endedAt=2500L),
+   ),
+   snapshot.messages.map { it.copy(items = emptyList()) },
+  )
+ }
  @Test fun planApprovalCarriesItsPlanOptionsAndSettledOutcome() {
   val body="""{"v":1,"status":"live","entries":[{"id":"a","role":"assistant","finished":false,"items":[{"itemId":"p","type":"proposed_plan","status":"delta","markdown":"1. Draft"},{"itemId":"x","type":"tool_call","kind":"switch_mode","title":"Ready to code?","status":"pending","hasDetail":true,"plan":"1. Build","permission":{"requestId":"r","pending":true,"kind":"permission","options":[{"optionId":"yes","name":"Yes","kind":"allow_once"},{"optionId":"","name":"Broken"},{"optionId":"no","name":"No, keep planning","kind":"reject_once"}]}},{"itemId":"e","type":"tool_call","kind":"execute","title":"ls","status":"completed","plan":"ignored","hasDetail":false}]}]}"""
   val frame=JSONObject().put("type","session").put("sessionId","s").put("session",body)

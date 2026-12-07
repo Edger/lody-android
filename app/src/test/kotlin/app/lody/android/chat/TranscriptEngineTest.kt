@@ -22,6 +22,21 @@ class TranscriptEngineTest {
     }
 
     @Test
+    fun onlyTheLastAgentEntryDecidesTheRunningTurn() {
+        val user = SessionMessage("u1", "user", "hello", false)
+        val open = SessionMessage("a1", "assistant", "", true)
+        val system = SessionMessage("s1", "system", "interrupted", false)
+        // A system notice between the user and the live agent never hides its turn.
+        assertEquals(true to "a1", assistantTurnFacts(listOf(user, open, system)))
+        // A later finished reply clears the stale turn instead of steering it.
+        val finished = SessionMessage("a2", "assistant", "done", false)
+        assertEquals(false to null, assistantTurnFacts(listOf(user, open, system, finished)))
+        // A new live reply owns stop and steer again.
+        val reopened = SessionMessage("a3", "assistant", "", true)
+        assertEquals(true to "a3", assistantTurnFacts(listOf(user, open, finished, reopened)))
+    }
+
+    @Test
     fun followStateDistinguishesGesturePauseFromPassiveUnfollowAndResumesAtBottom() {
         val state = TranscriptFollowState()
         assertTrue(state.follows)
