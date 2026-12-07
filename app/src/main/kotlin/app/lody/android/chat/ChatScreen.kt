@@ -330,6 +330,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val workedFormat = stringResource(R.string.chat_worked_for)
     val durationSeconds = stringResource(R.string.message_seconds)
     val durationMinutes = stringResource(R.string.message_minutes_seconds)
+    val durationHours = stringResource(R.string.message_hours_minutes_seconds)
     val isDarkTheme by rememberUpdatedState(LodyTheme.colors.bgBase.luminance() < 0.5f)
     // The session may not exist until the outbox's creation write answers; once it has, the
     // record's creation is dropped (iOS `dropCreation`), so the conversation is observable.
@@ -339,7 +340,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     LaunchedEffect(scope, id, deferObserve, connectionClosedOrDraft) {
         if (deferObserve) return@LaunchedEffect
         val repair = QuickJsMarkdownRepair.fromAssets(appContext)
-        val rendered = mutableMapOf<String, Pair<SessionMessage, ChatEntry>>()
+        val rendered = mutableMapOf<String, Triple<SessionMessage, Long?, ChatEntry>>()
         // Prose items keep their Markdown while `(text, streaming)` is unchanged, and reuse an
         // incremental `StreamingMarkdownSession` so only the growing tail block is repaired/parsed.
         val proseCache = mutableMapOf<String, Triple<String, Boolean, MarkdownBlocks>>()
@@ -377,8 +378,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 val prewarmDark = isDarkTheme
                 val nextEntries = withContext(Dispatchers.Default) {
                     val transcriptMessages = paced.filterNot { it.role == "user" && it.status == "queued" }
-                    val next = transcriptMessages.map { message ->
-                        rendered[message.id]?.takeIf { it.first == message }?.second ?: when (message.role) {
+                    val next = transcriptMessages.mapIndexed { index, message ->
+                        val pairedStart = if (message.role == "assistant") pairedTurnStartEpochMs(transcriptMessages, index) else null
+                        rendered[message.id]?.takeIf { it.first == message && it.second == pairedStart }?.third ?: when (message.role) {
                             "system" -> ChatEntry.Operations(message.id, message.operations, message.proposals, message.notices)
                             "user" -> ChatEntry.User(
                                 message.id, message.text,
@@ -415,14 +417,16 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                     TurnLayout.build(message.id, items, finished = !message.streaming, showThoughts),
                                     prose,
                                     TurnIdentity(message.model?.let { "$agentName · $it" } ?: agentName, time = turnTime(message.timestamp)),
-                                    worked(message, workedFormat, durationSeconds, durationMinutes),
+                                    worked(message, workedFormat, durationSeconds, durationMinutes, durationHours, startOverrideMs = pairedStart),
                                     working = message.streaming,
                                     files = message.files,
                                     agentCliType = context.session?.cliType,
                                     agentType = context.session?.agentType,
+                                    startedAtMs = if (message.streaming) pairedStart else null,
+                                    permissionWaitMs = message.permissionWaitMs,
                                 )
                             }
-                        }.also { rendered[message.id] = message to it }
+                        }.also { rendered[message.id] = Triple(message, pairedStart, it) }
                     }
                     val activeIds = transcriptMessages.mapTo(HashSet(transcriptMessages.size)) { it.id }
                     rendered.keys.retainAll(activeIds)
@@ -3701,10 +3705,17 @@ private fun agentLabel(session: CatalogSession?, configName: String?, custom: St
         ?: session?.agentType?.split('-', '_')?.joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
         ?: session?.modelName ?: "Agent"
 
-/** "Worked for 8s" / "1m 5s" once the turn finished; [format] holds one `%1$s`. */
-private fun worked(message: SessionMessage, format: String, secondsFormat: String, minutesFormat: String): String {
-    val seconds = messageWorkSeconds(message) ?: return ""
-    val span = if (seconds < 60) String.format(secondsFormat, seconds) else String.format(minutesFormat, seconds / 60, seconds % 60)
+/** "Worked for 8s" / "1m 05s" once the turn finished; [format] holds one `%1$s`. */
+private fun worked(
+    message: SessionMessage,
+    format: String,
+    secondsFormat: String,
+    minutesFormat: String,
+    hoursFormat: String,
+    startOverrideMs: Long? = null,
+): String {
+    val seconds = messageWorkSeconds(message, startOverrideMs = startOverrideMs) ?: return ""
+    val span = formatWorkDuration(seconds, secondsFormat, minutesFormat, hoursFormat)
     return String.format(format, span)
 }
 

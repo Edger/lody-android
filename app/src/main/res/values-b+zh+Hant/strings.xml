@@ -210,6 +210,7 @@
     <string name="create_branches_search_empty">找不到符合「%1$s」的分支</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">工作中…</string>
+    <string name="chat_working_for">已處理 %1$s</string>
     <string name="chat_finished_working">執行詳情</string>
     <string name="chat_scroll_latest">捲動至最新內容</string>
     <string name="bar_action_create_pr">建立 PR</string>
@@ -537,7 +538,8 @@
     <string name="message_cache_read">快取讀取</string>
     <string name="message_cache_write">快取寫入</string>
     <string name="message_seconds">%1$d秒</string>
-    <string name="message_minutes_seconds">%1$d分%2$d秒</string>
+    <string name="message_minutes_seconds">%1$d分 %2$02d秒</string>
+    <string name="message_hours_minutes_seconds">%1$d時 %2$02d分 %3$02d秒</string>
     <string name="chat_closed_tabs">已關閉的對話</string>
     <string name="chat_close_tab">關閉</string>
     <string name="chat_restore_tab">還原對話</string>

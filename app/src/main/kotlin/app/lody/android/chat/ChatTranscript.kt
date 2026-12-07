@@ -175,6 +175,8 @@ sealed interface ChatEntry {
         /** The session's provider (cliType, agentType); the footer leads with its mark. */
         val agentCliType: String? = null,
         val agentType: String? = null,
+        val startedAtMs: Long? = null,
+        val permissionWaitMs: Long = 0L,
     ) : ChatEntry {
         companion object {
             /** A turn that is only prose (the stream probe, older projections). */
@@ -907,7 +909,12 @@ private fun KeyRecorder.transcriptRows(
                             val last = layout.blocks.lastOrNull()
                             val thinking = last is TurnLayout.Activity && last.items.lastOrNull() is TurnItem.Thought
                             item(key = "${entry.id}#live", contentType = "live") {
-                                LiveStatus(thinking, statusLabel = liveStatusLabel)
+                                LiveStatus(
+                                    thinking = thinking,
+                                    statusLabel = liveStatusLabel,
+                                    startedAtMs = entry.startedAtMs,
+                                    permissionWaitMs = entry.permissionWaitMs,
+                                )
                             }
                         }
                         turnOutput(entry, onOpenTasks, onOpenFiles)

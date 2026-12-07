@@ -210,6 +210,7 @@
     <string name="create_branches_search_empty">“%1$s”에 일치하는 브랜치가 없어요</string>
     <string name="create_mode_auto">자동</string>
     <string name="chat_working">작업 중…</string>
+    <string name="chat_working_for">%1$s 동안 처리 중</string>
     <string name="chat_finished_working">실행 세부 정보</string>
     <string name="chat_scroll_latest">최신 메시지로 스크롤</string>
     <string name="bar_action_create_pr">PR 만들기</string>
@@ -537,7 +538,8 @@
     <string name="message_cache_read">캐시 읽기</string>
     <string name="message_cache_write">캐시 쓰기</string>
     <string name="message_seconds">%1$d초</string>
-    <string name="message_minutes_seconds">%1$d분 %2$d초</string>
+    <string name="message_minutes_seconds">%1$d분 %2$02d초</string>
+    <string name="message_hours_minutes_seconds">%1$d시간 %2$02d분 %3$02d초</string>
     <string name="chat_closed_tabs">닫힌 대화</string>
     <string name="chat_close_tab">닫기</string>
     <string name="chat_restore_tab">대화 복원</string>

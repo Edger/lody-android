@@ -210,6 +210,7 @@
     <string name="create_branches_search_empty">「%1$s」に一致するブランチはありません</string>
     <string name="create_mode_auto">自動</string>
     <string name="chat_working">作業中…</string>
+    <string name="chat_working_for">処理中（%1$s）</string>
     <string name="chat_finished_working">実行の詳細</string>
     <string name="chat_scroll_latest">最新へスクロール</string>
     <string name="bar_action_create_pr">PR を作成</string>
@@ -537,7 +538,8 @@
     <string name="message_cache_read">キャッシュ読み取り</string>
     <string name="message_cache_write">キャッシュ書き込み</string>
     <string name="message_seconds">%1$d秒</string>
-    <string name="message_minutes_seconds">%1$d分%2$d秒</string>
+    <string name="message_minutes_seconds">%1$d分 %2$02d秒</string>
+    <string name="message_hours_minutes_seconds">%1$d時間 %2$02d分 %3$02d秒</string>
     <string name="chat_closed_tabs">閉じた会話</string>
     <string name="chat_close_tab">閉じる</string>
     <string name="chat_restore_tab">会話を復元</string>

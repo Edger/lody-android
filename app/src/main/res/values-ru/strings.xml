@@ -216,6 +216,7 @@
     <string name="create_branches_search_empty">Нет веток по запросу «%1$s»</string>
     <string name="create_mode_auto">Авто</string>
     <string name="chat_working">Выполняется…</string>
+    <string name="chat_working_for">Обработка: %1$s</string>
     <string name="chat_finished_working">Детали выполнения</string>
     <string name="chat_scroll_latest">К последнему сообщению</string>
     <string name="bar_action_create_pr">Создать PR</string>
@@ -603,7 +604,8 @@
     <string name="message_cache_read">Чтение из кэша</string>
     <string name="message_cache_write">Запись в кэш</string>
     <string name="message_seconds">%1$d с</string>
-    <string name="message_minutes_seconds">%1$d м %2$d с</string>
+    <string name="message_minutes_seconds">%1$d м %2$02d с</string>
+    <string name="message_hours_minutes_seconds">%1$d ч %2$02d м %3$02d с</string>
     <string name="chat_closed_tabs">Закрытые диалоги</string>
     <string name="chat_close_tab">Закрыть</string>
     <string name="chat_restore_tab">Восстановить диалог</string>
