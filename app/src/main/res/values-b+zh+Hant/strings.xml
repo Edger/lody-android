@@ -165,6 +165,10 @@
     <string name="chat_delivery_queued">排隊中</string>
     <string name="chat_delivery_seen">已讀</string>
     <string name="chat_delivery_unknown">傳送狀態未確認</string>
+    <string name="chat_guide_confirming">正在引導…</string>
+    <string name="chat_guide_waiting">正在等待目前回覆完成</string>
+    <string name="chat_guide_rejected">引導訊息未送達</string>
+    <string name="chat_guide_unknown">尚未確認送達</string>
     <string name="chat_delivery_failed">未傳送</string>
     <string name="chat_send_failed">訊息未傳送</string>
     <string name="chat_send_mentions_failed">無法解析這則訊息中的引用。點擊訊息下方的「重試」即可重新解析。</string>

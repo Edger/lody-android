@@ -1,5 +1,6 @@
 package app.lody.android.chat
 
+import app.lody.android.R
 import app.lody.android.runtime.PermissionOption
 import app.lody.android.runtime.SessionMessage
 import app.lody.android.runtime.ToolPermission
@@ -34,6 +35,17 @@ class TranscriptEngineTest {
         // A new live reply owns stop and steer again.
         val reopened = SessionMessage("a3", "assistant", "", true)
         assertEquals(true to "a3", assistantTurnFacts(listOf(user, open, finished, reopened)))
+    }
+
+    @Test
+    fun guideDeliveryStatusMapsProjectedAndOptimisticStates() {
+        assertEquals(GuideDeliveryStatus(R.string.chat_guide_confirming, attention = false), guideDeliveryStatus("confirming"))
+        assertEquals(GuideDeliveryStatus(R.string.chat_guide_waiting, attention = false), guideDeliveryStatus("waiting"))
+        assertEquals(GuideDeliveryStatus(R.string.chat_guide_rejected, attention = true), guideDeliveryStatus("rejected"))
+        assertEquals(GuideDeliveryStatus(R.string.chat_guide_unknown, attention = true), guideDeliveryStatus("unknown"))
+        assertNull(guideDeliveryStatus("accepted"))
+        assertNull(guideDeliveryStatus(null))
+        assertNull(guideDeliveryStatus("other"))
     }
 
     @Test

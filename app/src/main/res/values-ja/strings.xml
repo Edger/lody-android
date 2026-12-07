@@ -165,6 +165,10 @@
     <string name="chat_delivery_queued">送信待ち</string>
     <string name="chat_delivery_seen">既読</string>
     <string name="chat_delivery_unknown">配信未確認</string>
+    <string name="chat_guide_confirming">指示を反映中…</string>
+    <string name="chat_guide_waiting">現在の返信の完了を待機中</string>
+    <string name="chat_guide_rejected">指示が送信されませんでした</string>
+    <string name="chat_guide_unknown">送信未確認</string>
     <string name="chat_delivery_failed">未送信</string>
     <string name="chat_send_failed">メッセージは送信されませんでした</string>
     <string name="chat_send_mentions_failed">このメッセージ内の参照を解決できませんでした。メッセージ下の「再試行」をタップしてやり直してください。</string>

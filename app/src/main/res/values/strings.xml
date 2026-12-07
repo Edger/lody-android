@@ -186,6 +186,10 @@
     <string name="chat_delivery_queued">Queued</string>
     <string name="chat_delivery_seen">Read</string>
     <string name="chat_delivery_unknown">Delivery unconfirmed</string>
+    <string name="chat_guide_confirming">Steering…</string>
+    <string name="chat_guide_waiting">Waiting for the current reply to finish</string>
+    <string name="chat_guide_rejected">Guidance not delivered</string>
+    <string name="chat_guide_unknown">Delivery unconfirmed</string>
     <string name="chat_delivery_failed">Not sent</string>
     <string name="chat_send_failed">The message was not sent</string>
     <string name="chat_send_mentions_failed">The references in this message could not be resolved. Tap Retry below the message to resolve them again.</string>

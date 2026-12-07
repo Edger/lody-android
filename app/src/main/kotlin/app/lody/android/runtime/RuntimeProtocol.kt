@@ -6,6 +6,7 @@ import org.json.JSONObject
 /** Decode the shared runtime's projection, never carry org.json into feature code. */
 internal object RuntimeProtocol {
     private val ValidEntryRoles = setOf("user", "assistant", "system")
+    private val GuideDeliveryStates = setOf("confirming", "waiting", "rejected", "unknown")
     private val ModelInfoMetadataKeys = arrayOf("modelId", "name", "thoughtLevel")
     private val TokenUsageMetadataKeys = arrayOf("inputTokens", "outputTokens", "reasoningOutputTokens", "cacheReadInputTokens", "cacheCreationInputTokens")
 
@@ -129,6 +130,11 @@ internal object RuntimeProtocol {
                 }.orEmpty().distinctBy { it.path }
                 val attachments = if (role != "user") emptyList() else attachments(rawItems)
                 val entryStatus = entry.optString("status")
+                val guideDelivery = if (role == "user") {
+                    (entry.opt("delivery") as? String)?.takeIf { it in GuideDeliveryStates }
+                } else {
+                    null
+                }
                 val delivered = role == "user" && (
                     entry.optBoolean("delivered", false) ||
                     entry.optString("delivery") == "accepted" ||
@@ -181,6 +187,7 @@ internal object RuntimeProtocol {
                     files = if (role == "assistant") files else emptyList(),
                     attachments = attachments,
                     userTurnId = (entry.opt("userTurnId") as? String)?.takeIf { it.isNotBlank() },
+                    guideDelivery = guideDelivery,
                 )
             }
             val composer = envelope.optJSONObject("composer")?.let { value ->
