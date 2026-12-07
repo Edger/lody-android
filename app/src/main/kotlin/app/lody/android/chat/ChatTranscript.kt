@@ -266,6 +266,8 @@ fun ChatTranscript(
     shareSelection: TranscriptShareSelection? = null,
     /** Fine-grained remote execution phase (cloning, resuming, starting agent, finalizing). */
     liveStatusLabel: String? = null,
+    /** Local start timestamp for an accepted send before the server emits its first reply row. */
+    pendingReplyStartMs: Long? = null,
     /** True when the reader opened an unread conversation and should land at the last user bubble. */
     initialUnreadAnchor: Boolean = false,
     /** True once the transcript entries came from a live-synchronized feed snapshot. */
@@ -718,9 +720,13 @@ fun ChatTranscript(
                         inspectProposal, openSchedule, proposalReads, failureActions, respondPermission, shareSelection, liveStatusLabel,
                         quotableEnabled,
                     )
-                    if (liveStatusLabel != null && displayedEntries.isNotEmpty() && displayedEntries.none { it is ChatEntry.Assistant && it.working }) {
+                    if ((liveStatusLabel != null || pendingReplyStartMs != null) && displayedEntries.isNotEmpty() && displayedEntries.none { it is ChatEntry.Assistant && it.working }) {
                         item(key = "session#live-status", contentType = "live") {
-                            LiveStatus(thinking = false, statusLabel = liveStatusLabel)
+                            LiveStatus(
+                                thinking = false,
+                                statusLabel = liveStatusLabel,
+                                startedAtMs = pendingReplyStartMs,
+                            )
                         }
                     }
                     // Stable bottom-most anchor (index 0 in the bottom-anchored LazyColumn): pins
