@@ -13,7 +13,7 @@ import '../vendor/cloud-runtime/src/runtime/index.ts';
 import {createDispatcher,HOST_PROTOCOL,CORE_CAPABILITIES} from './dispatch.mjs';
 import {createReadAccess} from './read-access.mjs';
 import {createCommands,billingEntitlement} from './create-commands.mjs';
-import {controlTurn,itemDetail,respondPermission,sendTurn,sessionDoc,sessionHistory,stopSessions} from '../vendor/cloud-runtime/src/runtime/session.ts';
+import {itemDetail,respondPermission,sendTurn,sessionDoc,sessionHistory,stopSessions} from '../vendor/cloud-runtime/src/runtime/session.ts';
 import {appendMessageQuotes,quoteSessionEnvelopes} from './message-quotes.mjs';
 import {cloudCommands} from './cloud-commands.mjs';
 import {providerCommands} from './provider-commands.mjs';
@@ -101,7 +101,7 @@ const detail={
  // Stops the watched session's running turn or steers a queued item; a write, never retried.
  controlTurn:async(sessionId,machineId,turnId,action,messageId,interrupt)=>{
   const nextAction=action==='steer'?'steer':'stop';
-  const result=await controlTurn({action:nextAction,sessionId,machineId,turnId,...(messageId?{messageId}:{}),...(interrupt===true?{interrupt:true}:{})});
+  const result=await runtime.controlTurn({action:nextAction,sessionId,machineId,turnId,...(messageId?{messageId}:{}),...(interrupt===true?{interrupt:true}:{})});
   return {state:result?.state??'unknown',...(result?.reason?{reason:result.reason}:{})};
  },
  // Queue mutations (remove, reorder, lock, unlock, save, send) on the watched session.
