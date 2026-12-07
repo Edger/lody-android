@@ -94,6 +94,7 @@ export function contractBridge(runtime, emit) {
   editSession:args=>invoke('editSession',{...args,billingEntitlement:args.billingEntitlement??null}),
   forkSession:args=>invoke('forkSession',args),
   manageMessageQueue:args=>invoke('manageMessageQueue',args),
+  controlTurn:args=>invoke('controlTurn',args),
   // The free-plan turn quota alone (no write), asked before native uploads a turn's attachments.
   checkTurnQuota:args=>invoke('checkTurnQuota',{sessionId:args.sessionId,billingEntitlement:args.billingEntitlement??null}),
   setTabClosed:args=>invoke('setTabClosed',args),

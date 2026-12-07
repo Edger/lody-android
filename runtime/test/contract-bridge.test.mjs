@@ -270,7 +270,7 @@ test('status view commands, presets, read receipts and the read-only start satis
  const {runtimeCalls}=await import('data:text/javascript;base64,'+Buffer.from(compiled.outputFiles[0].text).toString('base64'));
  const sent=[];
  // Answer as the shared channel does: params failing a method's schema are `invalid_params`.
- const results={statusViewCommand:{writes:2},snoozePresets:{nowMs:1,presets:[{id:'oneHour',until:3600001,countdown:'1h'}]}};
+ const results={statusViewCommand:{writes:2},snoozePresets:{nowMs:1,presets:[{id:'oneHour',until:3600001,countdown:'1h'}]},controlTurn:{state:'accepted'}};
  const runtime={receive(text){const e=JSON.parse(text);if(e.kind!=='request')return;sent.push(e);
   const spec=runtimeCalls[e.method];
   const reply=e.method==='hello'?{...e,kind:'result',payload:{}}
@@ -314,7 +314,13 @@ test('status view commands, presets, read receipts and the read-only start satis
   assert.deepEqual(await bridge.manageMessageQueue(action),{},action.action);
  }
  await assert.rejects(bridge.manageMessageQueue({action:'remove',sessionId:'s',itemId:''}),/invalid_params/);
- assert.equal(runtimeCalls.controlTurn.params.safeParse({sessionId:'s',machineId:'m',turnId:'t1',action:'steer',messageId:'q1',interrupt:false}).success,true);
+ assert.deepEqual(await bridge.controlTurn({sessionId:'s',machineId:'m',turnId:'t1',action:'stop'}),{state:'accepted'});
+ assert.deepEqual(sent.at(-1).payload,{sessionId:'s',machineId:'m',turnId:'t1',action:'stop'});
+ assert.deepEqual(await bridge.controlTurn({sessionId:'s',machineId:'m',turnId:'t1',action:'steer',messageId:'q1',interrupt:true}),{state:'accepted'});
+ assert.deepEqual(sent.at(-1).payload,{sessionId:'s',machineId:'m',turnId:'t1',action:'steer',messageId:'q1',interrupt:true});
+ assert.deepEqual(await bridge.controlTurn({sessionId:'s',machineId:'m',turnId:'t1',action:'steer',messageId:'q1',interrupt:false}),{state:'accepted'});
+ assert.deepEqual(sent.at(-1).payload,{sessionId:'s',machineId:'m',turnId:'t1',action:'steer',messageId:'q1',interrupt:false});
+ await assert.rejects(bridge.controlTurn({sessionId:'s',machineId:'m',turnId:'',action:'stop'}),/invalid_params/);
  delete globalThis.androidRuntimeMessage;
 });
 
