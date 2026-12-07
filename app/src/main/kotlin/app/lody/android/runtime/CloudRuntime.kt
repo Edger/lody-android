@@ -534,6 +534,7 @@ data class SessionMessage(
     val proposals: List<ProposalCard> = emptyList(),
     /** Web's other system rows: failures, warnings, fork origin, resumed history, worktree scripts. */
     val notices: List<SystemNotice> = emptyList(),
+    val userTurnId: String? = null,
 )
 
 /**

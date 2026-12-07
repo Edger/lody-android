@@ -135,21 +135,24 @@ internal object RuntimeProtocol {
                     (entryStatus == "pending" && rawEntryId in repliedIds) ||
                     (entryStatus == "pending_apply" && rawEntryId in explicitRepliedIds)
                 )
-                // An assistant turn may so far be only steps; a user turn needs its text or attachments.
-                if (text.isBlank() && (if (role == "user") attachments.isEmpty() else items.isEmpty() && files.isEmpty())) null else SessionMessage(
+                val endedAt = (entry.opt("endedAt") as? Number)?.toLong()
+                val finished = entry.optBoolean("finished", true) || endedAt != null
+                val streaming = role == "assistant" && !finished
+                // An unfinished assistant turn still represents live server work before its first item arrives.
+                if (text.isBlank() && !streaming && (if (role == "user") attachments.isEmpty() else items.isEmpty() && files.isEmpty())) null else SessionMessage(
                     id = entryId,
                     role = role,
                     text = text,
                     references = references,
                     quotes = quotes,
-                    streaming = role == "assistant" && !entry.optBoolean("finished", true),
+                    streaming = streaming,
                     timestamp = (entry.opt("timestamp") as? String)?.takeIf { it.isNotBlank() },
                     status = entryStatus,
                     delivered = delivered,
                     userId = (entry.opt("userId") as? String)?.takeIf { it.isNotBlank() },
                     author = entry.optJSONObject("author")?.let(::parseMessageAuthor),
                     startedAt = (entry.opt("startedAt") as? Number)?.toLong(),
-                    endedAt = (entry.opt("endedAt") as? Number)?.toLong(),
+                    endedAt = endedAt,
                     permissionWaitMs = (entry.opt("permissionWaitMs") as? Number)?.toLong()?.coerceAtLeast(0) ?: 0,
                     metadata = run {
                         val modelInfo = entry.optJSONObject("modelInfo")
@@ -177,6 +180,7 @@ internal object RuntimeProtocol {
                     items = if (role == "assistant") items else emptyList(),
                     files = if (role == "assistant") files else emptyList(),
                     attachments = attachments,
+                    userTurnId = (entry.opt("userTurnId") as? String)?.takeIf { it.isNotBlank() },
                 )
             }
             val composer = envelope.optJSONObject("composer")?.let { value ->

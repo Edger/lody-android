@@ -389,7 +389,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                 message.quotes,
                             )
                             else -> {
-                                val items = message.items.ifEmpty { listOf(TurnItem.Text(message.id, message.text)) }
+                                val items = message.items.ifEmpty {
+                                    if (message.text.isNotEmpty()) listOf(TurnItem.Text(message.id, message.text)) else emptyList()
+                                }
                                 val growing = items.lastOrNull { it is TurnItem.Text || it is TurnItem.Thought || it is TurnItem.ProposedPlan }?.id
                                 val prose = items.mapNotNull { item ->
                                     val text = when (item) {
@@ -443,8 +445,6 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 val nextNonQueued = HashSet<String>(snapMessages.size)
                 val nextMsgQueued = HashSet<String>()
                 var nextLatestUser: String? = null
-                var nextRunningTurn: String? = null
-                var nextHasStreamingAssistant = false
                 for (m in snapMessages) {
                     nextAuthors[m.id] = m.userId
                     if (m.role == "user" && m.status == "queued") {
@@ -452,13 +452,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                     } else {
                         nextNonQueued += m.id
                     }
-                    if (m.role == "user") {
-                        nextLatestUser = m.id
-                    } else {
-                        nextHasStreamingAssistant = m.streaming
-                        if (m.streaming) nextRunningTurn = m.id
-                    }
+                    if (m.role == "user") nextLatestUser = m.id
                 }
+                val (nextHasStreamingAssistant, nextRunningTurn) = assistantTurnFacts(snapMessages)
                 if (nextAuthors != authorsByMessage) authorsByMessage = nextAuthors
                 if (nextNonQueued != nonQueuedMessageIds) nonQueuedMessageIds = nextNonQueued
                 if (nextMsgQueued != messageQueuedTurnIds) messageQueuedTurnIds = nextMsgQueued
@@ -3100,7 +3096,23 @@ private const val RUN_MODEL = "model"
 private const val RUN_EFFORT = "effort"
 private const val RUN_MODE = "mode"
 
-private val RunningStatuses = setOf("running", "initializing", "processing", "in_progress", "queued")
+private val RunningStatuses = setOf("running", "initializing", "processing", "in_progress", "queued", "requestPermission", "waiting")
+
+/**
+ * The transcript's running agent turn: only the last agent entry decides it (iOS
+ * `SessionTranscriptFacts`). A finished entry clears it, a system row never hides it, and an
+ * unfinished entry counts even before its first item.
+ */
+internal fun assistantTurnFacts(messages: List<SessionMessage>): Pair<Boolean, String?> {
+    var streaming = false
+    var runningTurn: String? = null
+    for (message in messages) {
+        if (message.role != "assistant") continue
+        streaming = message.streaming
+        runningTurn = message.id.takeIf { message.streaming }
+    }
+    return streaming to runningTurn
+}
 
 private const val UncommittedCacheTtlMs = 5_000L
 
