@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,7 +68,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import app.lody.android.runtime.StepBlock
 import app.lody.android.runtime.StepDetail
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
@@ -328,18 +333,51 @@ internal fun Disclosure(label: String, expanded: Boolean, modifier: Modifier = M
 
 /** Text-only live status at the end of a running turn. */
 @Composable
-internal fun LiveStatus(thinking: Boolean, modifier: Modifier = Modifier, statusLabel: String? = null) {
+internal fun LiveStatus(
+    thinking: Boolean,
+    modifier: Modifier = Modifier,
+    statusLabel: String? = null,
+    startedAtMs: Long? = null,
+    permissionWaitMs: Long = 0L,
+) {
     val colors = LodyTheme.colors
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var nowMs by remember(startedAtMs) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(startedAtMs, statusLabel, lifecycleOwner) {
+        if (statusLabel != null || startedAtMs == null) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                delay(1_000L)
+            }
+        }
+    }
+    val elapsedSeconds = if (statusLabel == null) liveWorkSeconds(startedAtMs, permissionWaitMs, nowMs) else null
+    val label = when {
+        statusLabel != null -> statusLabel
+        elapsedSeconds != null -> {
+            val span = formatWorkDuration(
+                seconds = elapsedSeconds,
+                secondsFormat = stringResource(R.string.message_seconds),
+                minutesFormat = stringResource(R.string.message_minutes_seconds),
+                hoursFormat = stringResource(R.string.message_hours_minutes_seconds),
+            )
+            stringResource(R.string.chat_working_for, span)
+        }
+        else -> stringResource(if (thinking) R.string.chat_activity_thinking else R.string.chat_working)
+    }
+    val baseStyle = LodyTheme.typography.footnote
+    val style = if (elapsedSeconds != null) baseStyle.copy(fontFeatureSettings = "tnum") else baseStyle
     Row(
         modifier.fillMaxWidth().padding(horizontal = TranscriptMargin, vertical = LodySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
     ) {
         Text(
-            statusLabel ?: stringResource(if (thinking) R.string.chat_activity_thinking else R.string.chat_working),
-            style = LodyTheme.typography.footnote,
+            label,
+            style = style,
             color = colors.textTertiary,
-            modifier = Modifier.shimmer(),
+            modifier = if (elapsedSeconds == null) Modifier.shimmer() else Modifier,
         )
     }
 }

@@ -232,6 +232,7 @@
     <string name="create_branches_search_empty">No branches match “%1$s”</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">Working…</string>
+    <string name="chat_working_for">Processing for %1$s</string>
     <string name="chat_finished_working">Execution details</string>
     <string name="chat_scroll_latest">Scroll to latest</string>
     <string name="bar_action_create_pr">Create PR</string>
@@ -576,7 +577,8 @@
     <string name="message_cache_read">Cache read</string>
     <string name="message_cache_write">Cache write</string>
     <string name="message_seconds">%1$ds</string>
-    <string name="message_minutes_seconds">%1$dm %2$ds</string>
+    <string name="message_minutes_seconds">%1$dm %2$02ds</string>
+    <string name="message_hours_minutes_seconds">%1$dh %2$02dm %3$02ds</string>
     <string name="chat_closed_tabs">Closed conversations</string>
     <string name="chat_close_tab">Close</string>
     <string name="chat_restore_tab">Restore conversation</string>

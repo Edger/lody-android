@@ -214,6 +214,7 @@
     <string name="create_branches_search_empty">Aucune branche ne correspond à « %1$s »</string>
     <string name="create_mode_auto">Auto</string>
     <string name="chat_working">En cours…</string>
+    <string name="chat_working_for">Traitement depuis %1$s</string>
     <string name="chat_finished_working">Détails d’exécution</string>
     <string name="chat_scroll_latest">Aller au dernier message</string>
     <string name="bar_action_create_pr">Créer une PR</string>
@@ -580,7 +581,8 @@
     <string name="message_cache_read">Lecture du cache</string>
     <string name="message_cache_write">Écriture en cache</string>
     <string name="message_seconds">%1$d s</string>
-    <string name="message_minutes_seconds">%1$d min %2$d s</string>
+    <string name="message_minutes_seconds">%1$d min %2$02d s</string>
+    <string name="message_hours_minutes_seconds">%1$dh %2$02dmin %3$02ds</string>
     <string name="chat_closed_tabs">Conversations fermées</string>
     <string name="chat_close_tab">Fermer</string>
     <string name="chat_restore_tab">Restaurer la conversation</string>

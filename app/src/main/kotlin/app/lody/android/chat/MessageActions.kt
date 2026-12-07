@@ -36,12 +36,63 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal fun messageWorkSeconds(message: SessionMessage): Long? {
+internal fun messageStartEpochMs(message: SessionMessage): Long? =
+    message.timestamp?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: message.startedAt
+
+internal fun pairedTurnStartEpochMs(messages: List<SessionMessage>, index: Int): Long? {
+    val message = messages.getOrNull(index) ?: return null
+    if (message.role != "assistant") return messageStartEpochMs(message)
+    val explicitUserTurnId = message.userTurnId?.takeIf { it.isNotBlank() }
+    val duplicateExplicit = explicitUserTurnId != null && (0 until index).any {
+        messages[it].role == "assistant" && messages[it].userTurnId == explicitUserTurnId
+    }
+    val pairedUser = when {
+        explicitUserTurnId != null && !duplicateExplicit ->
+            messages.firstOrNull { it.role == "user" && it.id == explicitUserTurnId }
+        explicitUserTurnId != null -> null
+        else -> {
+            val userIndex = (index - 1 downTo 0).firstOrNull { messages[it].role == "user" }
+            if (userIndex != null && ((userIndex + 1) until index).none { messages[it].role == "assistant" }) {
+                messages[userIndex]
+            } else {
+                null
+            }
+        }
+    }
+    return pairedUser?.let(::messageStartEpochMs) ?: messageStartEpochMs(message)
+}
+
+internal fun messageWorkSeconds(message: SessionMessage, startOverrideMs: Long? = null): Long? {
     if (message.streaming) return null
-    val start = message.timestamp?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: message.startedAt ?: return null
+    val start = startOverrideMs ?: messageStartEpochMs(message) ?: return null
     val end = message.endedAt ?: return null
     if (end < start) return null
     return ((end - start - message.permissionWaitMs.coerceAtLeast(0)).coerceAtLeast(0)) / 1000
+}
+
+internal fun liveWorkSeconds(
+    startedAtMs: Long?,
+    permissionWaitMs: Long = 0L,
+    nowMs: Long = System.currentTimeMillis(),
+): Long? {
+    val start = startedAtMs ?: return null
+    // A device clock behind the recorded start has no trustworthy duration (iOS `ChatWorkDuration`).
+    if (nowMs < start) return null
+    return ((nowMs - start - permissionWaitMs.coerceAtLeast(0)).coerceAtLeast(0)) / 1000
+}
+
+internal fun formatWorkDuration(
+    seconds: Long,
+    secondsFormat: String,
+    minutesFormat: String,
+    hoursFormat: String,
+): String {
+    val s = seconds.coerceAtLeast(0)
+    return when {
+        s < 60 -> String.format(secondsFormat, s)
+        s < 3600 -> String.format(minutesFormat, s / 60, s % 60)
+        else -> String.format(hoursFormat, s / 3600, (s % 3600) / 60, s % 60)
+    }
 }
 
 /** Exhaustive mapping from [ForkRejectReason] to localized fallback copy (never asking to refresh). */
