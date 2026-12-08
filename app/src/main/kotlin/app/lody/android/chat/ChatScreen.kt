@@ -1048,18 +1048,16 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     )
     val running = session?.status in RunningStatuses || pending.any { it.delivery == Delivery.Sending || it.delivery == Delivery.Waiting }
     val queuedBehavior = AppPreferences.queuedMessageBehavior(appContext)
-    LaunchedEffect(scope, id, sendReady, session?.status, hasStreamingAssistant, visibleQueuedMessages.isNotEmpty(), capability?.steer, queuedBehavior) {
-        application.sessionOutbox.setForeground(
-            scope, id,
-            SessionOutbox.Foreground(
-                // Roost delivery follows send readiness, which survives a history subscription reconnect.
-                live = sendReady,
-                busy = session?.status in RunningStatuses || hasStreamingAssistant || visibleQueuedMessages.isNotEmpty(),
-                streaming = hasStreamingAssistant,
-                steerable = capability?.steer == true,
-                queuedBehavior = queuedBehavior,
-            ),
-        )
+    val foreground = SessionOutbox.Foreground(
+        // Roost delivery follows send readiness, which survives a history subscription reconnect.
+        live = sendReady,
+        busy = session?.status in RunningStatuses || hasStreamingAssistant || visibleQueuedMessages.isNotEmpty(),
+        streaming = hasStreamingAssistant,
+        steerable = capability?.steer == true,
+        queuedBehavior = queuedBehavior,
+    )
+    LaunchedEffect(scope, id, foreground) {
+        application.sessionOutbox.setForeground(scope, id, foreground)
     }
     DisposableEffect(scope, id) { onDispose { application.sessionOutbox.leaveForeground(scope, id) } }
     LaunchedEffect(outboxRecord, timingMessages, hasStreamingAssistant, session?.status, retryFailure) {
@@ -1086,6 +1084,17 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val pendingReplyStartMs = remember(timingMessages, outboxRecord, acceptedPendingReply, retryFailure, isDraftTab) {
         if (isDraftTab) null
         else pendingReplyStartEpochMs(timingMessages, outboxRecord, acceptedPendingReply, hasFailure = retryFailure != null)
+    }
+    LaunchedEffect(scope, id) {
+        var lastScrolledTurnId: String? = null
+        application.sessionOutbox.dispatches.collect { dispatched ->
+            if (dispatched.scope == scope && dispatched.sessionId == id &&
+                dispatched.scrollsToLatest && lastScrolledTurnId != dispatched.turnId
+            ) {
+                lastScrolledTurnId = dispatched.turnId
+                scrollToLatest++
+            }
+        }
     }
     // The failure a Retry turn was sent for; it stays "Retrying" until a later turn supersedes it.
     var retriedFailure by remember(scope, id) { mutableStateOf<String?>(null) }

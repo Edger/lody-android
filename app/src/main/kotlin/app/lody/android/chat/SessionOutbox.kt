@@ -85,7 +85,19 @@ class SessionOutbox internal constructor(
         val streaming: Boolean = false,
         val steerable: Boolean = false,
         val queuedBehavior: String = AppPreferences.QUEUE,
-    )
+    ) {
+        /** Sends directly into the live turn when streaming, steerable, and Guide is chosen. */
+        val sendsAsGuide: Boolean
+            get() = streaming && steerable && queuedBehavior == AppPreferences.GUIDE
+
+        /** Sends into the queue whenever the session is busy/streaming and not guiding. */
+        val sendsAsQueue: Boolean
+            get() = (busy || streaming) && !sendsAsGuide
+
+        /** Resumes tail-following and scrolls to latest on send unless the turn queues. */
+        val scrollsToLatestOnSend: Boolean
+            get() = !sendsAsQueue
+    }
 
     /** The create write a record opens, kept until the runtime answers `created` (iOS `send.creation`). */
     data class Creation(
@@ -171,12 +183,27 @@ class SessionOutbox internal constructor(
         val record: Record,
     )
 
+    /** Emitted when [deliver] resolves the final guide/queue mode and dispatches a turn. */
+    data class Dispatched(
+        val scope: RuntimeScope,
+        val sessionId: String,
+        val turnId: String,
+        val guide: Boolean,
+        val queue: Boolean,
+    ) {
+        /** Matches iOS `LodyChatView`: non-queued dispatches (idle or guide) scroll to latest. */
+        val scrollsToLatest: Boolean
+            get() = !queue
+    }
+
     private data class ReconcileState(val turnId: String, val count: Int, val waiting: Boolean)
 
     private val mutable = MutableStateFlow(loadInitial())
     val state: StateFlow<Map<String, Record>> = mutable.asStateFlow()
     private val failureEvents = MutableSharedFlow<Failure>(extraBufferCapacity = 8)
     val failures: SharedFlow<Failure> = failureEvents.asSharedFlow()
+    private val dispatchEvents = MutableSharedFlow<Dispatched>(extraBufferCapacity = 8)
+    val dispatches: SharedFlow<Dispatched> = dispatchEvents.asSharedFlow()
 
     private val foregrounds = mutableMapOf<String, Foreground>()
     private val inflight = mutableMapOf<String, Job>()
@@ -224,14 +251,15 @@ class SessionOutbox internal constructor(
         if (foregrounds.remove(key(scope, sessionId)) != null) schedule()
     }
 
-    fun submit(record: Record) {
+    fun submit(record: Record): Boolean {
         val k = key(record.scope, record.sessionId)
-        if (k in inflight) return
+        if (k in inflight) return false
         val existing = mutable.value[k]
-        if (existing != null && existing.blocksInput) return
+        if (existing != null && existing.blocksInput) return false
         clearReconcileState(k)
         put(k, record.copy(phase = "waiting", reason = null))
         schedule()
+        return true
     }
 
     /**
@@ -720,8 +748,9 @@ class SessionOutbox internal constructor(
             return
         }
         val latestFg = foregrounds[k] ?: fg
-        val guide = latestFg != null && latestFg.streaming && latestFg.steerable && latestFg.queuedBehavior == AppPreferences.GUIDE
-        val queue = latestFg != null && (latestFg.busy || latestFg.streaming) && !guide
+        val guide = latestFg?.sendsAsGuide == true
+        val queue = latestFg?.sendsAsQueue == true
+        dispatchEvents.tryEmit(Dispatched(scope, sessionId, record.turnId, guide = guide, queue = queue))
         val request = SendTextRequest(
             sessionId = sessionId,
             turnId = record.turnId,
