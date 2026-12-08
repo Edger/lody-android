@@ -231,6 +231,11 @@ object LodyOpacity {
     const val floatingSurface = 0.88f
     /** Opacity of the expanded composer card while editing or holding attachments. */
     const val floatingSurfaceExpanded = 0.94f
+    /**
+     * Overlay fill laid over a control's glass so it reads as iOS's solid frosted glass button
+     * instead of a lens; 0 keeps pure glass.
+     */
+    const val glassControlFill = 0.8f
 }
 
 object LodyMotion {

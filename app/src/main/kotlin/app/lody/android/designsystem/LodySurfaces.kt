@@ -33,8 +33,10 @@ internal fun lodyNight(): Boolean = LodyTheme.colors.bgBase.luminance() < 0.5f
  * Floating surface: the Android counterpart of iOS Liquid Glass. On API 33+ it is glass
  * (`LodyGlass.kt`), which draws its own tone, edge and shadow, so [elevation], [outline] and
  * [surfaceAlpha] apply only below API 33, where the surface is the overlay fill (optionally
- * translucent) with a drop shadow and hairline outline. [press], 0 to 1, whitens the glass as a
- * pressed iOS bar does. Apply before padding so the surface wraps the content; content is clipped
+ * translucent) with a drop shadow and hairline outline. [fillAlpha] instead lays that overlay fill
+ * over the glass itself; leave it at 0 for pure glass and raise it only for a control that, as on
+ * iOS, has to read as a solid frosted button rather than a lens. [press], 0 to 1, whitens the glass
+ * as a pressed iOS bar does. Apply before padding so the surface wraps the content; content is clipped
  * to [shape].
  */
 @Composable
@@ -43,6 +45,7 @@ fun Modifier.lodyFloatingSurface(
     elevation: LodyElevation = LodyElevations.sm,
     outline: Boolean = true,
     surfaceAlpha: Float = 1f,
+    fillAlpha: Float = 0f,
     press: Float = 0f,
     bounds: (() -> Rect)? = null,
     cornerRadiusPx: (() -> Float)? = null,
@@ -52,7 +55,11 @@ fun Modifier.lodyFloatingSurface(
     if (lodyGlassSupported) {
         val page = LocalLodyGlassPage.current ?: colors.bgBase
         val glass = lodyGlass(LocalLodyBackdrop.current, shape, page, lodyNight(), press, bounds, cornerRadiusPx, pressAmount)
-        return if (bounds == null) glass.clip(shape) else glass
+        if (bounds != null) return glass
+        val clipped = glass.clip(shape)
+        // iOS's control glass is frosted nearly opaque, while a small control's glass shows the page
+        // itself; [fillAlpha] lays the overlay fill over the glass for controls that must read solid.
+        return if (fillAlpha > 0f) clipped.background(colors.bgOverlay.copy(alpha = fillAlpha.coerceIn(0f, 1f)), shape) else clipped
     }
     val surface = dropShadow(shape, elevation.shadow())
         .clip(shape)
@@ -66,10 +73,11 @@ fun Modifier.lodyFloatingCapsule(
     elevation: LodyElevation = LodyElevations.sm,
     outline: Boolean = true,
     surfaceAlpha: Float = 1f,
+    fillAlpha: Float = 0f,
     press: Float = 0f,
     bounds: (() -> Rect)? = null,
     pressAmount: (() -> Float)? = null,
-): Modifier = lodyFloatingSurface(CircleShape, elevation, outline, surfaceAlpha, press, bounds, pressAmount = pressAmount)
+): Modifier = lodyFloatingSurface(CircleShape, elevation, outline, surfaceAlpha, fillAlpha, press, bounds, pressAmount = pressAmount)
 
 /**
  * The selection inside a floating surface (a selected tab): drawn from the glass around it on

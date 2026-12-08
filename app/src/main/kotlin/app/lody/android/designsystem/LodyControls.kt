@@ -290,6 +290,7 @@ fun LodyRoundGlassButton(
     elevation: LodyElevation = LodyElevations.sm,
     outline: Boolean = true,
     surfaceAlpha: Float = 1f,
+    fillAlpha: Float = 0f,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val glassPress = rememberLodyGlassPress(interaction)
@@ -313,6 +314,7 @@ fun LodyRoundGlassButton(
                     elevation = elevation,
                     outline = outline,
                     surfaceAlpha = surfaceAlpha,
+                    fillAlpha = fillAlpha,
                     pressAmount = { glassPress.press },
                 ),
             contentAlignment = Alignment.Center,

@@ -153,7 +153,11 @@ inner and outer lines and the drop shadow. The look moves from control to panel
 with the surface's size. A selected tab is drawn from the glass around it, and dropdown menus
 (`LodyDropdownMenu`) are glass panels whose popup samples the page they open over.
 Holding the Home tab bar lifts the selection into a clear lens (`LodyTabLens`)
-that follows the finger and selects the tab where it lifts. Below
+that follows the finger and selects the tab where it lifts. A small control's
+glass shows the page itself rather than the panels' deep blur, so the
+conversation header's round buttons lay the overlay fill over it
+(`LodyOpacity.glassControlFill`) to read as iOS's solid frosted glass buttons
+instead of lenses; leave `fillAlpha` at 0 for pure glass everywhere else. Below
 API 33 surfaces keep the flat overlay fill. See `designsystem/LodyGlass.kt` and
 the [general rules](docs/rules/general.md). The debug build's
 `StickyGroupsProbeActivity` with `--ez glass-review true` (and `--ez dark true`)
