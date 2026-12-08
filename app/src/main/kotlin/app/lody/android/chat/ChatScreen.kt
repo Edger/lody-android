@@ -1146,13 +1146,18 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             snackbar.showSnackbar(reasonText)
         }
     }
-    val sendText: (String, List<PendingAttachment>, List<MessageQuoteCard>) -> Unit = sendText@{ text, files, cards ->
-        if (!canSend || (text.isEmpty() && files.isEmpty() && cards.isEmpty()) || session == null) return@sendText
+    fun sendText(
+        text: String,
+        files: List<PendingAttachment>,
+        cards: List<MessageQuoteCard>,
+        onAccepted: () -> Unit = {},
+    ) {
+        if (!canSend || (text.isEmpty() && files.isEmpty() && cards.isEmpty()) || session == null) return
         val turnId = UUID.randomUUID().toString()
         val (shownText, shownRefs) = mentions.shown(text)
         if (isDraftTab && onSubmitDraftTab != null) {
-            val agentConfigId = resolvedAgentConfigId ?: return@sendText
-            val parentId = session.parentSessionId ?: return@sendText
+            val agentConfigId = resolvedAgentConfigId ?: return
+            val parentId = session.parentSessionId ?: return
             val baseRequest = CreateRequest(
                 sessionId = id, turnId = turnId, projectId = session.projectId, machineId = session.machineId,
                 agentConfigId = agentConfigId, text = text, branch = null, worktree = false,
@@ -1170,6 +1175,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 reasoningEffortConfigId = capability?.reasoningEffortConfigId,
             )
             if (files.isEmpty()) {
+                onAccepted()
                 onSubmitDraftTab(baseRequest)
             } else {
                 submittingDraft = true
@@ -1179,20 +1185,20 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (_: Exception) {
                         submittingDraft = false
-                        if (prompt.isEmpty() && attachments.isEmpty()) { prompt = text; attachments = files }
                         snackbar.showSnackbar(uploadFailed)
                         return@launch
                     }
                     submittingDraft = false
+                    onAccepted()
                     onSubmitDraftTab(baseRequest.copy(attachments = blocks, previews = files.map { it.preview() }))
                 }
             }
-            return@sendText
+            return
         }
         // Pictures keep their picked bytes so the waiting bubble draws them before upload ends.
         val shown = files.map { it.preview() }
         val explicit = chosen || pendingExplicit != null
-        application.sessionOutbox.submit(
+        val accepted = application.sessionOutbox.submit(
             SessionOutbox.Record(
                 scope = scope,
                 sessionId = id,
@@ -1220,10 +1226,10 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 reasoningEffortConfigId = if (explicit) capability?.reasoningEffortConfigId else null,
             ),
         )
+        if (!accepted) return
         chosen = false
         pickedMcpIds = null
-        if (!running) scrollToLatest++
-        Unit
+        onAccepted()
     }
     // Failure rows (iOS `ChatErrorCell`): Retry continues the latest recoverable failure with
     // one new turn through the ordinary send path; Sign in opens the machine's sign-in flow.
@@ -1275,10 +1281,12 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
         // Quotes are never sent as plain text to a computer that cannot read them: the draft stays.
         if (quotes.isNotEmpty() && !quotesSupported) coroutines.launch { snackbar.showSnackbar(quoteUpgrade) }
         else if (canSend && (text.isNotEmpty() || attachments.isNotEmpty() || quotes.isNotEmpty())) {
-            sendText(text, attachments, quotes)
-            prompt = ""
-            attachments = emptyList()
-            quotes = emptyList()
+            sendText(text, attachments, quotes) {
+                prompt = ""
+                attachments = emptyList()
+                quotes = emptyList()
+                dismissKeyboard()
+            }
         }
         Unit
     }
