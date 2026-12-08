@@ -3401,19 +3401,22 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
     ) {
         when (leadingAction) {
             is app.lody.android.home.ChatLeadingAction.SidebarToggle -> app.lody.android.home.SidebarToggleButton(leadingAction.action)
-            app.lody.android.home.ChatLeadingAction.Back -> LodyRoundGlassButton(LodyIcons.Back, stringResource(R.string.chat_back), visualSize = LodySize.controlMd, onClick = onBack)
+            app.lody.android.home.ChatLeadingAction.Back -> LodyRoundGlassButton(LodyIcons.Back, stringResource(R.string.chat_back), visualSize = LodySize.controlMd, fillAlpha = LodyOpacity.glassControlFill, onClick = onBack)
             app.lody.android.home.ChatLeadingAction.None -> Spacer(Modifier.width(LodySpacing.sm))
         }
         Column(Modifier.weight(1f).padding(end = BackButtonVisualInset)) {
             key(currentId) { ConversationTitle(title) }
             if (machine.isNotBlank()) MachineItem(machine, machineOnline, loadMachine)
         }
-        Row(Modifier.lodyFloatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                if (tabs.any { !it.parentSessionId.isNullOrBlank() }) IconButton(onClick = { history = false; expanded = !expanded }, modifier = Modifier.size(LodySize.controlLg)
-                    .semantics { contentDescription = title }) {
-                    Icon(LodyIcons.Sessions, contentDescription = androidx.compose.ui.res.pluralStringResource(R.plurals.chat_directory_tabs, tabs.size, tabs.size), tint = colors.iconPrimary, modifier = Modifier.size(LodyIconSize.md))
-                }
+                if (tabs.any { !it.parentSessionId.isNullOrBlank() }) LodyRoundGlassButton(
+                    icon = LodyIcons.Sessions,
+                    contentDescription = androidx.compose.ui.res.pluralStringResource(R.plurals.chat_directory_tabs, tabs.size, tabs.size),
+                    visualSize = LodySize.controlMd,
+                    fillAlpha = LodyOpacity.glassControlFill,
+                    onClick = { history = false; expanded = !expanded },
+                )
                 if (tabs.any { !it.parentSessionId.isNullOrBlank() } && DirectoryTabs.hasBackgroundUnread(tabs, currentId)) {
                     Box(Modifier.align(Alignment.BottomEnd).padding(end = LodySpacing.xs, bottom = LodySpacing.xs).size(LodyIconSize.xs + LodySpacing.xxs)
                         .background(colors.bgOverlay, CircleShape), contentAlignment = Alignment.Center) { app.lody.android.home.AttentionGlyph(app.lody.android.home.ChatAttention.Unread) }
@@ -3469,20 +3472,24 @@ internal fun BoxScope.ChatHeader(title: String, tabs: List<CatalogSession>, clos
                 page = target
             }
             Box {
-                IconButton(onClick = {
-                    when {
-                        // A second tap while the keyboard leaves cancels the pending open.
-                        openWhenKeyboardGone -> openWhenKeyboardGone = false
-                        imeInsets.getBottom(density) > 0 -> {
-                            headerFocus.clearFocus()
-                            keyboard?.hide()
-                            openWhenKeyboardGone = true
+                LodyRoundGlassButton(
+                    icon = LodyIcons.More,
+                    contentDescription = stringResource(R.string.bar_more),
+                    visualSize = LodySize.controlMd,
+                    fillAlpha = LodyOpacity.glassControlFill,
+                    onClick = {
+                        when {
+                            // A second tap while the keyboard leaves cancels the pending open.
+                            openWhenKeyboardGone -> openWhenKeyboardGone = false
+                            imeInsets.getBottom(density) > 0 -> {
+                                headerFocus.clearFocus()
+                                keyboard?.hide()
+                                openWhenKeyboardGone = true
+                            }
+                            else -> { page = MorePage.Main; more = true }
                         }
-                        else -> { page = MorePage.Main; more = true }
-                    }
-                }, modifier = Modifier.size(LodySize.controlLg)) {
-                    Icon(LodyIcons.More, stringResource(R.string.bar_more), tint = colors.iconPrimary, modifier = Modifier.size(LodyIconSize.md))
-                }
+                    },
+                )
                 DropdownMenu(
                     expanded = more,
                     onDismissRequest = { more = false; page = MorePage.Main },
