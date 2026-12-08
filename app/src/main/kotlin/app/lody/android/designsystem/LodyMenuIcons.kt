@@ -67,6 +67,9 @@ object LodyMenuIcons {
     /** Cupertino `chevron_down`. */
     val ChevronDown: ImageVector by lazy { cupertino("ChevronDown",
         "M12.0 16.9Q11.6 16.9 11.3 16.6L3.6 8.7Q3.3 8.4 3.3 8.0Q3.3 7.6 3.6 7.4Q3.8 7.1 4.2 7.1Q4.5 7.1 4.9 7.4L12.0 14.7L19.2 7.4Q19.5 7.1 19.8 7.1Q20.2 7.1 20.5 7.4Q20.7 7.6 20.7 8.0Q20.7 8.4 20.5 8.7L12.7 16.6Q12.4 16.9 12.0 16.9Z") }
+    /** Cupertino `arrow_down`, drawn as iOS's `arrow.down` scroll-to-latest glyph. */
+    val ArrowDown: ImageVector by lazy { cupertino("ArrowDown",
+        "M12.0 2.5Q12.9 2.5 12.9 3.4V16.6L12.8 18.8L15.8 15.5L18.1 13.2Q18.4 13.0 18.7 13.0Q19.1 13.0 19.4 13.2Q19.6 13.5 19.6 13.9Q19.6 14.2 19.3 14.5L12.7 21.2Q12.4 21.5 12.0 21.5Q11.6 21.5 11.3 21.2L4.7 14.5Q4.4 14.2 4.4 13.9Q4.4 13.5 4.6 13.2Q4.9 13.0 5.2 13.0Q5.6 13.0 5.9 13.2L8.2 15.5L11.2 18.8L11.1 16.6V3.4Q11.1 2.5 12.0 2.5Z") }
     /** Cupertino `checkmark`. */
     val Checkmark: ImageVector by lazy { cupertino("Checkmark",
         "M9.9 20.6Q9.3 20.6 8.8 20.0L3.6 13.4Q3.4 13.0 3.4 12.6Q3.4 11.7 4.3 11.7Q4.9 11.7 5.2 12.2L9.9 18.3L18.9 3.9Q19.2 3.4 19.8 3.4Q20.6 3.4 20.6 4.3Q20.6 4.7 20.4 5.1L10.9 20.0Q10.6 20.6 9.9 20.6Z") }

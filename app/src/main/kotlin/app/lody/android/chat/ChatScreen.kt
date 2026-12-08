@@ -24,8 +24,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -3341,22 +3339,20 @@ private fun ScopedTranscriptBottomOverlay(
                         )
                     }
                 }
-                // Web's round "scroll to latest" button, shown once the reader has scrolled up;
-                // it slides in from the trailing edge like the Chats project index.
+                // Web's round "scroll to latest" button, shown once the reader has scrolled up.
+                // iOS fades it in place (ChatOverlay's CKGlassSurface, 0.3 s ease-in-out).
                 androidx.compose.animation.AnimatedVisibility(
                     visibleState = scrollButton,
                     modifier = Modifier.align(Alignment.BottomEnd),
-                    enter = slideInHorizontally(tween(LodyMotion.baseMillis, easing = LodyMotion.emphasized)) { it } +
-                        fadeIn(tween(LodyMotion.fastMillis)),
-                    exit = slideOutHorizontally(tween(LodyMotion.fastMillis, easing = LodyMotion.accelerate)) { it } +
-                        fadeOut(tween(LodyMotion.fastMillis)),
+                    enter = fadeIn(tween(LodyMotion.slowMillis, easing = LodyMotion.softInOut)),
+                    exit = fadeOut(tween(LodyMotion.slowMillis, easing = LodyMotion.softInOut)),
                 ) {
                     LodyRoundGlassButton(
-                        icon = LodyIcons.Expand,
+                        icon = LodyMenuIcons.ArrowDown,
                         contentDescription = stringResource(R.string.chat_scroll_latest),
                         onClick = onScrollToLatest,
                         modifier = Modifier.padding(end = TranscriptMargin),
-                        visualSize = LodySize.controlLg,
+                        visualSize = LodySize.controlSm,
                         surfaceAlpha = LodyOpacity.floatingSurface,
                     )
                 }
