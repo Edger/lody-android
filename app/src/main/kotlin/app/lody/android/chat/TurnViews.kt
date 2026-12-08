@@ -673,7 +673,7 @@ private fun StepDetailCard(entryId: String, tool: TurnItem.Tool, details: StepDe
             failed -> Text(stringResource(R.string.chat_step_detail_failed), style = type.footnote, color = colors.textTertiary)
             detail == null -> app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.lg))
             detail.blocks.isEmpty() && detail.rawInput.isNullOrBlank() -> Text(stringResource(R.string.chat_step_detail_empty), style = type.footnote, color = colors.textTertiary)
-            else -> androidx.compose.foundation.text.selection.SelectionContainer {
+            else -> androidx.compose.foundation.text.selection.SelectionContainer(Modifier.excludesKeyboardTapDismiss()) {
                 androidx.compose.foundation.layout.Column(verticalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
                     for (block in detail.blocks) DetailBlock(block)
                     if (detail.blocks.isEmpty() && !detail.rawInput.isNullOrBlank()) {

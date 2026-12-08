@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import android.os.SystemClock
@@ -19,6 +23,7 @@ import app.lody.android.runtime.ProposalCard
 import app.lody.android.runtime.ScheduleRule
 import app.lody.android.runtime.TurnItem
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -413,6 +418,147 @@ class TranscriptScrollTest {
                 val drift = kotlin.math.abs((worked!!.offset + worked.size) - initialTopEdge)
                 assertTrue("Worked disclosure drifted by ${drift}px on collapse (expected <= 2px)", drift <= 2)
             }
+        }
+    }
+
+    @Test fun plainAndBlankTapsDismissKeyboardWithoutStealingSelectableTextInteractiveRowsOrSwipes() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        val tools = (1..12).map { i ->
+            TurnItem.Tool(
+                id = "tool-$i",
+                kind = "execute",
+                title = "echo step $i",
+                status = "completed",
+            )
+        }
+        val items = listOf(TurnItem.Text("intro", "Investigating the issue.")) +
+            tools +
+            listOf(TurnItem.Text("answer", "Final answer text."))
+        val assistant = ChatEntry.Assistant(
+            id = "a-tap",
+            layout = TurnLayout.build("a-tap", items, finished = true, showThoughts = false),
+            prose = mapOf(
+                "intro" to MarkdownBlocks(listOf("Investigating the issue."), streaming = false),
+                "answer" to MarkdownBlocks(listOf("Final answer text."), streaming = false),
+            ),
+            who = TurnIdentity("Agent"),
+            worked = "Worked for 12s",
+            working = false,
+        )
+        val history = (0 until 6).map { i ->
+            ChatEntry.User("u-$i", "Earlier message $i\n".repeat(3), TurnIdentity("User"), Delivery.Sent)
+        } + listOf(
+            ChatEntry.User("u-tap", "Short prompt", TurnIdentity("User"), Delivery.Sent),
+            assistant,
+        )
+        val list = LazyListState()
+        val blankDismissCount = AtomicInteger(0)
+        val bubbleDismissCount = AtomicInteger(0)
+
+        fun findNodeBounds(label: String): Rect {
+            val deadline = SystemClock.uptimeMillis() + 5_000
+            while (SystemClock.uptimeMillis() < deadline) {
+                var found: Rect? = null
+                fun visit(node: AccessibilityNodeInfo) {
+                    if (found != null) return
+                    val t = node.text?.toString().orEmpty()
+                    val d = node.contentDescription?.toString().orEmpty()
+                    if (t.contains(label) || d.contains(label)) {
+                        found = Rect().also { node.getBoundsInScreen(it) }
+                        return
+                    }
+                    for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
+                }
+                automation.windows.mapNotNull { it.root }.forEach(::visit)
+                found?.let { return it }
+                SystemClock.sleep(50)
+                instrumentation.waitForIdleSync()
+            }
+            throw AssertionError("Missing accessibility node containing: $label")
+        }
+
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            var contentRect = Rect()
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalMessageQuoter provides {}) {
+                        LodyTheme {
+                            Box(Modifier.fillMaxWidth().height(640.dp)) {
+                                ChatTranscript(
+                                    history,
+                                    state = list,
+                                    onPlainTap = { bubbleDismissCount.incrementAndGet() },
+                                    onBlankTap = { blankDismissCount.incrementAndGet() },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            SystemClock.sleep(400)
+            scenario.onActivity { activity ->
+                val contentView = activity.window.decorView.findViewById<android.view.View>(android.R.id.content)
+                val loc = IntArray(2)
+                contentView.getLocationOnScreen(loc)
+                contentRect = Rect(loc[0], loc[1], loc[0] + contentView.width, loc[1] + contentView.height)
+            }
+            fun tap(x: Int, y: Int) {
+                automation.executeShellCommand(
+                    "input tap $x $y",
+                ).use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
+                SystemClock.sleep(250)
+            }
+
+            val userBounds = findNodeBounds("Short prompt")
+            val proseBounds = findNodeBounds("Final answer text.")
+
+            val blankX = contentRect.left + (userBounds.left - contentRect.left) / 3
+            tap(blankX, userBounds.centerY())
+            assertEquals("Tapping blank transcript margin must invoke onBlankTap", 1, blankDismissCount.get())
+            assertEquals("Tapping blank margin must not invoke onPlainTap", 0, bubbleDismissCount.get())
+
+            tap(userBounds.centerX(), userBounds.centerY())
+            assertEquals("Tapping plain user bubble must invoke onPlainTap", 1, bubbleDismissCount.get())
+            assertEquals("Tapping plain user bubble must not double-fire onBlankTap", 1, blankDismissCount.get())
+
+            tap(proseBounds.centerX(), proseBounds.centerY())
+            assertEquals("Tapping selectable assistant prose must not fire onBlankTap (iOS parity)", 1, blankDismissCount.get())
+            assertEquals("Tapping selectable assistant prose must not fire onPlainTap", 1, bubbleDismissCount.get())
+
+            val workedBounds = findNodeBounds("Worked for 12s")
+            var beforeRows = 0
+            scenario.onActivity { beforeRows = list.layoutInfo.totalItemsCount }
+            tap(workedBounds.centerX(), workedBounds.centerY())
+            // The folded intro and activity group become lazy rows once the row toggles. Waiting on the
+            // list's own layout (not the accessibility tree) keeps the assertion independent of how long
+            // this slow emulator takes to publish the new semantics and draw the frame.
+            var afterRows = beforeRows
+            val expandDeadline = SystemClock.uptimeMillis() + 10_000
+            while (SystemClock.uptimeMillis() < expandDeadline) {
+                scenario.onActivity { afterRows = list.layoutInfo.totalItemsCount }
+                if (afterRows > beforeRows) break
+                SystemClock.sleep(50)
+            }
+            assertTrue("Tapping actionable disclosure row must expand it", afterRows > beforeRows)
+            assertEquals("Tapping actionable disclosure row must not fire onBlankTap", 1, blankDismissCount.get())
+            assertEquals("Tapping actionable disclosure row must not fire onPlainTap", 1, bubbleDismissCount.get())
+
+            // Start the drag on the blank left margin: a drag that begins on a clickable user bubble can
+            // be read as a tap if a move event is dropped under emulator load.
+            val swipeX = contentRect.left + 20
+            val swipeStartY = contentRect.top + (contentRect.height() * 0.35f).toInt()
+            val swipeEndY = contentRect.top + (contentRect.height() * 0.75f).toInt()
+            automation.executeShellCommand(
+                "input swipe $swipeX $swipeStartY $swipeX $swipeEndY 300",
+            ).use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
+            SystemClock.sleep(300)
+            scenario.onActivity { assertTrue("Swipe must scroll the transcript", list.canScrollBackward) }
+            assertEquals("Dragging the transcript must not trigger onBlankTap", 1, blankDismissCount.get())
+            assertEquals("Dragging the transcript must not trigger onPlainTap", 1, bubbleDismissCount.get())
         }
     }
 }

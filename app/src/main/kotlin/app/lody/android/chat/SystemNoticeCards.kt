@@ -154,7 +154,7 @@ private fun NoticeRow(
                 summary?.takeIf { it.isNotBlank() && !open }?.let {
                     Text(it, style = LodyTheme.typography.footnote, color = colors.textSecondary, maxLines = 2)
                 }
-                if (open && detail != null) SelectionContainer {
+                if (open && detail != null) SelectionContainer(Modifier.excludesKeyboardTapDismiss()) {
                     Text(detail, style = LodyTheme.typography.codeSmall, color = colors.textSecondary)
                 }
                 actions?.invoke()

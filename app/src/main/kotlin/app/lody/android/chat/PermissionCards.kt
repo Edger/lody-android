@@ -125,7 +125,7 @@ private fun PermissionSubject(entryId: String, tool: TurnItem.Tool, permission: 
         tool.path != null -> listOf(tool.path)
         else -> return
     }
-    androidx.compose.foundation.text.selection.SelectionContainer {
+    androidx.compose.foundation.text.selection.SelectionContainer(Modifier.excludesKeyboardTapDismiss()) {
         Column(
             Modifier.fillMaxWidth().background(colors.fillTertiary, RoundedCornerShape(LodyRadius.md)).padding(LodySpacing.sm),
             verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs),
