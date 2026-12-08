@@ -324,7 +324,14 @@ fun LodyAdaptiveSheet(
             when (style) {
                 is LodySheetStyle.Standard -> {
                     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = style.skipPartiallyExpanded)
-                    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = colors.bgBase) {
+                    ModalBottomSheet(
+                        onDismissRequest = onDismiss,
+                        sheetState = sheet,
+                        containerColor = colors.bgBase,
+                        // Rows scroll beneath the navigation bar; each list ends with a
+                        // NavigationBarSpacer so its last row can still clear the gesture bar.
+                        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+                    ) {
                         content(Modifier.fillMaxWidth().fillMaxHeight(0.92f))
                     }
                 }

@@ -1068,7 +1068,7 @@ private fun ChangedFilesContent(
 
 /** Rows scroll beneath the navigation bar; this keeps the last row's bottom clear of it. */
 @Composable
-private fun NavigationBarSpacer() {
+internal fun NavigationBarSpacer() {
     Spacer(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = LodySpacing.lg))
 }
 
@@ -2128,6 +2128,7 @@ internal fun TasksSheet(
                             ) { shown = task.id }
                         }
                     }
+                    item(key = "nav-inset") { NavigationBarSpacer() }
                 }
             }
         }
@@ -2239,5 +2240,6 @@ private fun TaskRun(
                 )
             }
         }
+        item(key = "nav-inset") { NavigationBarSpacer() }
     }
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -155,6 +156,7 @@ internal fun FilePreviewContent(
                             val spacing = markdownBlockSpacing(blocks, index, trailingBottomDp = 8)
                             MarkdownBlock(block, Modifier.padding(top = spacing.topDp.dp, bottom = spacing.bottomDp.dp))
                         }
+                        item(key = "nav-inset") { NavigationBarSpacer() }
                     }
                 }
             }
@@ -172,7 +174,7 @@ internal fun FilePreviewContent(
             onDecoded = onCachedImageDecoded,
         )
         is FilePreviewBody.Image -> Column(
-            modifier.verticalScroll(rememberScrollState()).padding(TranscriptMargin),
+            modifier.verticalScroll(rememberScrollState()).padding(TranscriptMargin).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
@@ -239,6 +241,7 @@ internal fun SelectableMonospaceLines(lines: List<String>, modifier: Modifier = 
             itemsIndexed(displayRows) { _, row ->
                 Text(row, style = code, color = colors.textPrimary)
             }
+            item(key = "nav-inset") { NavigationBarSpacer() }
         }
     }
 }
@@ -479,5 +482,6 @@ private fun PdfAttachmentViewer(
                 )
             }
         }
+        item(key = "nav-inset") { NavigationBarSpacer() }
     }
 }
