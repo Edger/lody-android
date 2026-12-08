@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -459,6 +460,7 @@ private fun FolderPage(path: String, listDir: suspend (String) -> DirectoryListi
                     if (notes.isNotEmpty()) Text(notes.joinToString("\n"), style = type.caption, color = colors.textTertiary,
                         modifier = Modifier.padding(horizontal = TranscriptMargin + LodySpacing.md, vertical = LodySpacing.sm))
                 }
+                item(key = "nav-inset") { NavigationBarSpacer() }
             }
         }
     }
@@ -659,7 +661,7 @@ internal fun ProjectFileImage(
         val intrinsic = painter.intrinsicSize
         val maxWidth = if (intrinsic.isSpecified) with(LocalDensity.current) { intrinsic.width.toDp() } else null
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TranscriptMargin),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TranscriptMargin).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Image(
