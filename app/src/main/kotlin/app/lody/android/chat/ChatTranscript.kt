@@ -4,6 +4,11 @@ import app.lody.android.designsystem.LodyDropdownMenu as DropdownMenu
 import app.lody.android.designsystem.LodyDropdownMenuItem as DropdownMenuItem
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.background
@@ -57,7 +62,9 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
@@ -210,6 +217,66 @@ fun rememberTranscriptListState(
 }
 
 /**
+ * Tracks pointers that began inside a selectable text surface ([QuotableSelection] or an inline
+ * `SelectionContainer`) so [Modifier.dismissesKeyboardOnTap] skips them without consuming pointer
+ * events needed by selection, links, or scrolling (iOS `!(touch.view is UITextView)`).
+ */
+@Stable
+internal class TranscriptTapExclusion {
+    private val excluded = HashSet<PointerId>()
+
+    fun exclude(pointerId: PointerId) {
+        if (excluded.size >= 16) excluded.clear()
+        excluded.add(pointerId)
+    }
+
+    fun consumeExcluded(pointerId: PointerId): Boolean = excluded.remove(pointerId)
+}
+
+internal val LocalTranscriptTapExclusion = staticCompositionLocalOf<TranscriptTapExclusion?> { null }
+
+@Composable
+internal fun Modifier.excludesKeyboardTapDismiss(): Modifier {
+    val exclusion = LocalTranscriptTapExclusion.current ?: return this
+    return pointerInput(exclusion) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            exclusion.exclude(down.id)
+        }
+    }
+}
+
+/**
+ * Invokes [onDismiss] on an unconsumed short tap inside this area so interactive children (links,
+ * buttons, disclosures, selection menus) keep priority and never shift under a closing keyboard,
+ * matching iOS `LodyChatView.handleCollectionTap` / `gestureRecognizer(_:shouldReceive:)`.
+ */
+internal fun Modifier.dismissesKeyboardOnTap(
+    onDismiss: () -> Unit,
+    exclusion: TranscriptTapExclusion? = null,
+): Modifier =
+    pointerInput(onDismiss, exclusion) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+            if (exclusion?.consumeExcluded(down.id) == true || down.isConsumed) return@awaitEachGesture
+            var tapped = false
+            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Final).changes
+                        .firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) break
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                    if (!change.pressed) {
+                        tapped = true
+                        break
+                    }
+                }
+            }
+            if (tapped) onDismiss()
+        }
+    }
+
+/**
  * The chat transcript, modeled on ChatKitCore / iOS LodyKit:
  * - Bottom-anchored (`reverseLayout = true`, `Arrangement.Top` for short conversations): when
  *   following at index `0` (`transcript-end`), streaming prose growth above trailing cards
@@ -274,6 +341,10 @@ fun ChatTranscript(
     entriesSynchronized: Boolean = true,
     /** Whether the reader left the tail: not following and more than the resume distance above it (iOS `scrollVisible`). */
     onAwayFromLatest: (Boolean) -> Unit = {},
+    /** Invoked when a plain non-actionable user turn body is tapped, to dismiss an open keyboard. */
+    onPlainTap: (() -> Unit)? = null,
+    /** Invoked on an unconsumed short tap outside selectable text surfaces, to dismiss an open keyboard. */
+    onBlankTap: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val freezeMarginPx = with(density) { TranscriptStreamDeferral.FREEZE_MARGIN_DP.dp.roundToPx() }
@@ -681,13 +752,15 @@ fun ChatTranscript(
     val primaryMarkdown = rememberLodyMarkdownStyleBundle(secondary = false)
     val secondaryMarkdown = rememberLodyMarkdownStyleBundle(secondary = true)
     val quotableEnabled = LocalMessageQuoter.current != null
+    val tapExclusion = remember { TranscriptTapExclusion() }
     CompositionLocalProvider(
         LocalLodyMarkdownBundlePrimary provides primaryMarkdown,
         LocalLodyMarkdownBundleSecondary provides secondaryMarkdown,
+        LocalTranscriptTapExclusion provides tapExclusion,
     ) {
         ProvideLodyMarkdownLocals(primaryMarkdown) {
             LazyColumn(
-                modifier = modifier.lodyVerticalScrollbar(
+                modifier = (if (onBlankTap != null) modifier.dismissesKeyboardOnTap(onBlankTap, tapExclusion) else modifier).lodyVerticalScrollbar(
                     state,
                     topPadding = contentPadding.calculateTopPadding(),
                     bottomPadding = contentPadding.calculateBottomPadding(),
@@ -718,7 +791,7 @@ fun ChatTranscript(
                         displayedEntries, open, toggle, details, openTasks, openFiles, actions, currentSessionId,
                         relatedSessions, navigateSession, onForgetPending, onRetryPending, retryablePendingIds, meId, decideProposal,
                         inspectProposal, openSchedule, proposalReads, failureActions, respondPermission, shareSelection, liveStatusLabel,
-                        quotableEnabled,
+                        quotableEnabled, onPlainTap,
                     )
                     if ((liveStatusLabel != null || pendingReplyStartMs != null) && displayedEntries.isNotEmpty() && displayedEntries.none { it is ChatEntry.Assistant && it.working }) {
                         item(key = "session#live-status", contentType = "live") {
@@ -864,6 +937,7 @@ private fun KeyRecorder.transcriptRows(
     shareSelection: TranscriptShareSelection?,
     liveStatusLabel: String?,
     quotableEnabled: Boolean,
+    onPlainTap: (() -> Unit)? = null,
 ) {
         entries.forEach { entry ->
             activeStreamingEntryId = (entry as? ChatEntry.Assistant)?.takeIf { it.working }?.id
@@ -894,6 +968,7 @@ private fun KeyRecorder.transcriptRows(
                             currentSessionId = currentSessionId,
                             relatedSessions = relatedSessions,
                             navigateSession = navigateSession,
+                            onPlainTap = onPlainTap,
                         )
                     }
                     is ChatEntry.Assistant -> {
@@ -961,6 +1036,7 @@ private fun UserTurn(
     currentSessionId: String = "",
     relatedSessions: List<app.lody.android.runtime.CatalogSession> = emptyList(),
     navigateSession: (String) -> Unit = {},
+    onPlainTap: (() -> Unit)? = null,
 ) {
     val colors = LodyTheme.colors
     var expanded by androidx.compose.runtime.saveable.rememberSaveable(entry.id) { mutableStateOf(false) }
@@ -1000,7 +1076,7 @@ private fun UserTurn(
             horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm, Alignment.End),
             verticalAlignment = Alignment.Top,
         ) {
-            Column(Modifier.weight(1f, fill = false).combinedClickable(onClick = {}, onLongClick = { menu = true }), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
+            Column(Modifier.weight(1f, fill = false).combinedClickable(onClick = { onPlainTap?.invoke() }, onLongClick = { menu = true }), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
                 Row(
                     Modifier.height(UserHeaderHeight).padding(end = LodySpacing.xs),
                     verticalAlignment = Alignment.CenterVertically,

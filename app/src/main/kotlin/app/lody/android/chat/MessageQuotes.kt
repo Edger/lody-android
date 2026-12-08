@@ -291,7 +291,9 @@ internal fun QuotableSelection(modifier: Modifier = Modifier, content: @Composab
             quote(text)
         }
     }) {
-        SelectionContainer(state) { content() }
+        Box(Modifier.excludesKeyboardTapDismiss()) {
+            SelectionContainer(state) { content() }
+        }
     }
 }
 

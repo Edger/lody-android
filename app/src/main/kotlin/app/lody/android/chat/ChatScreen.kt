@@ -310,6 +310,11 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     val mentions = rememberMentionState(id, scope)
     val appContext = LocalContext.current.applicationContext
     val coroutines = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val dismissKeyboard: () -> Unit = remember(focusManager, keyboard) {
+        { focusManager.clearFocus(); if (keyboard != null) keyboard.hide() }
+    }
     val agentName = agentLabel(context.session, context.agentConfigName, stringResource(R.string.settings_agent_kind_custom))
     val meName = context.me?.name.orEmpty()
     // Resolved in composition: the transcript is built off the main thread.
@@ -2333,7 +2338,6 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     )
 
     val colors = LodyTheme.colors
-    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val isPlaintextWorkspace = remember(scope, accountState) {
         runCatching { application.account.requirePlaintext(scope) }.isSuccess
     }
@@ -2347,6 +2351,15 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var sharePreviewOpen by remember(scope, id) { mutableStateOf(false) }
     var shareLoading by remember(scope, id) { mutableStateOf(false) }
     val selectingForShare = shareSelectionData != null
+    val latestComposerFocused by rememberUpdatedState(composerFocused)
+    val latestSelectingForShare by rememberUpdatedState(selectingForShare)
+    val dismissKeyboardOnTap: () -> Unit = remember(dismissKeyboard) {
+        {
+            if (latestComposerFocused && !latestSelectingForShare) {
+                dismissKeyboard()
+            }
+        }
+    }
     LaunchedEffect(isPlaintextWorkspace, context.session?.isTabClosed) {
         if (!isPlaintextWorkspace || context.session?.isTabClosed == true) {
             sharePreviewOpen = false
@@ -2469,7 +2482,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                     unconfirmedTurnIds = unconfirmedTurnIds,
                 ) { all ->
                     if (context.session?.isTabClosed == true || all.isEmpty()) {
-                        Box(Modifier.fillMaxSize().padding(top = top, bottom = bottomInset), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize().dismissesKeyboardOnTap(dismissKeyboardOnTap).padding(top = top, bottom = bottomInset), contentAlignment = Alignment.Center) {
                             Text(stringResource(if (context.session?.isTabClosed == true) R.string.chat_tabs_all_closed else if (isDraftTab || status == "live") R.string.chat_empty else if (status == "offline") R.string.chat_offline else R.string.chat_loading), style = LodyTheme.typography.body, color = colors.textSecondary)
                         }
                     } else {
@@ -2531,6 +2544,8 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                 initialUnreadAnchor = enteredUnread,
                                 entriesSynchronized = status == "live",
                                 onAwayFromLatest = onAwayFromLatest,
+                                onPlainTap = dismissKeyboardOnTap,
+                                onBlankTap = dismissKeyboardOnTap,
                             ) }
                     }
                 }

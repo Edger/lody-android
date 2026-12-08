@@ -5,6 +5,7 @@ import app.lody.android.runtime.PermissionOption
 import app.lody.android.runtime.SessionMessage
 import app.lody.android.runtime.ToolPermission
 import app.lody.android.runtime.TurnItem
+import androidx.compose.ui.input.pointer.PointerId
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -597,5 +598,24 @@ class TranscriptEngineTest {
         assertNull(cache.get("b"))
         assertEquals("1234", cache.get("a"))
         assertEquals("9012", cache.get("c"))
+    }
+
+    @Test
+    fun transcriptTapExclusionIsolatesPointersAndConsumesOnce() {
+        val exclusion = TranscriptTapExclusion()
+        val first = PointerId(1L)
+        val second = PointerId(2L)
+
+        assertFalse(exclusion.consumeExcluded(first))
+
+        exclusion.exclude(first)
+        assertFalse(exclusion.consumeExcluded(second))
+        assertTrue(exclusion.consumeExcluded(first))
+        assertFalse(exclusion.consumeExcluded(first))
+
+        exclusion.exclude(first)
+        exclusion.exclude(second)
+        assertTrue(exclusion.consumeExcluded(first))
+        assertTrue(exclusion.consumeExcluded(second))
     }
 }
