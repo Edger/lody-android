@@ -12,6 +12,7 @@ import app.lody.android.runtime.SessionMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -451,5 +452,148 @@ class SessionOutboxTest {
         assertFalse(reloaded.blocksInput)
         assertEquals(0, retryCalls)
         assertEquals(1, sentRequests.size)
+    }
+
+    @Test fun foregroundGuideQueueAndScrollBehavior() {
+        val idle = SessionOutbox.Foreground(live = true)
+        assertFalse(idle.sendsAsGuide)
+        assertFalse(idle.sendsAsQueue)
+        assertTrue(idle.scrollsToLatestOnSend)
+
+        val streamingGuide = SessionOutbox.Foreground(
+            live = true,
+            busy = true,
+            streaming = true,
+            steerable = true,
+            queuedBehavior = AppPreferences.GUIDE,
+        )
+        assertTrue(streamingGuide.sendsAsGuide)
+        assertFalse(streamingGuide.sendsAsQueue)
+        assertTrue(streamingGuide.scrollsToLatestOnSend)
+
+        val streamingQueue = SessionOutbox.Foreground(
+            live = true,
+            busy = true,
+            streaming = true,
+            steerable = true,
+            queuedBehavior = AppPreferences.QUEUE,
+        )
+        assertFalse(streamingQueue.sendsAsGuide)
+        assertTrue(streamingQueue.sendsAsQueue)
+        assertFalse(streamingQueue.scrollsToLatestOnSend)
+
+        val unsteerableGuide = SessionOutbox.Foreground(
+            live = true,
+            busy = true,
+            streaming = true,
+            steerable = false,
+            queuedBehavior = AppPreferences.GUIDE,
+        )
+        assertFalse(unsteerableGuide.sendsAsGuide)
+        assertTrue(unsteerableGuide.sendsAsQueue)
+        assertFalse(unsteerableGuide.scrollsToLatestOnSend)
+
+        val busyNotStreamingGuide = SessionOutbox.Foreground(
+            live = true,
+            busy = true,
+            streaming = false,
+            steerable = true,
+            queuedBehavior = AppPreferences.GUIDE,
+        )
+        assertFalse(busyNotStreamingGuide.sendsAsGuide)
+        assertTrue(busyNotStreamingGuide.sendsAsQueue)
+        assertFalse(busyNotStreamingGuide.scrollsToLatestOnSend)
+
+        // Busy (either initializing turn or non-empty queue) before streaming always queues rather than guiding.
+        val busyNotStreamingQueue = SessionOutbox.Foreground(
+            live = true,
+            busy = true,
+            streaming = false,
+            steerable = true,
+            queuedBehavior = AppPreferences.QUEUE,
+        )
+        assertFalse(busyNotStreamingQueue.sendsAsGuide)
+        assertTrue(busyNotStreamingQueue.sendsAsQueue)
+        assertFalse(busyNotStreamingQueue.scrollsToLatestOnSend)
+    }
+
+    @Test fun submitUsesForegroundGuideAndQueueDecisionsAndRejectsWhenBlocked() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val catalog = MutableStateFlow(CatalogState(workspace = Workspace("workspace", "Workspace"), phase = ConnectionPhase.LIVE))
+        val requests = mutableListOf<SendTextRequest>()
+        val dispatched = mutableListOf<SessionOutbox.Dispatched>()
+        val outbox = SessionOutbox(
+            storage = MemoryStorage(),
+            tasks = CoroutineScope(dispatcher),
+            catalog = catalog,
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, req ->
+                requests += req
+                RuntimeResult.Sent("accepted")
+            },
+            sleep = { },
+        )
+        backgroundScope.launch(dispatcher) {
+            outbox.dispatches.collect { dispatched += it }
+        }
+
+        outbox.setForeground(
+            testScope,
+            "s1",
+            SessionOutbox.Foreground(
+                live = true,
+                busy = true,
+                streaming = true,
+                steerable = true,
+                queuedBehavior = AppPreferences.GUIDE,
+            ),
+        )
+        assertTrue(outbox.submit(record("waiting", "guide-turn")))
+        assertEquals(1, requests.size)
+        assertTrue(requests[0].guide)
+        assertFalse(requests[0].queue)
+        assertEquals(
+            SessionOutbox.Dispatched(testScope, "s1", "guide-turn", guide = true, queue = false),
+            dispatched[0],
+        )
+        assertTrue(dispatched[0].scrollsToLatest)
+        outbox.forget(testScope, "s1", "guide-turn")
+
+        outbox.setForeground(
+            testScope,
+            "s1",
+            SessionOutbox.Foreground(
+                live = true,
+                busy = true,
+                streaming = true,
+                steerable = true,
+                queuedBehavior = AppPreferences.QUEUE,
+            ),
+        )
+        assertTrue(outbox.submit(record("waiting", "queue-turn")))
+        assertEquals(2, requests.size)
+        assertFalse(requests[1].guide)
+        assertTrue(requests[1].queue)
+        assertEquals(
+            SessionOutbox.Dispatched(testScope, "s1", "queue-turn", guide = false, queue = true),
+            dispatched[1],
+        )
+        assertFalse(dispatched[1].scrollsToLatest)
+
+        // Blocked unconfirmed outbox records refuse fresh submits cleanly.
+        assertTrue(outbox.submit(record("waiting", "unconfirmed-turn")))
+        outbox.forget(testScope, "s1", "unconfirmed-turn")
+        val unknownOutbox = SessionOutbox(
+            storage = MemoryStorage(),
+            tasks = CoroutineScope(dispatcher),
+            catalog = catalog,
+            turnQuota = { _, _ -> null },
+            upload = { _, _, _ -> emptyList() },
+            send = { _, _ -> RuntimeResult.Sent("unknown") },
+            sleep = { },
+        )
+        assertTrue(unknownOutbox.submit(record("waiting", "blocking-turn")))
+        assertFalse(unknownOutbox.submit(record("waiting", "second-turn")))
     }
 }
