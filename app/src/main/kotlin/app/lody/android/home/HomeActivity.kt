@@ -1466,6 +1466,10 @@ private fun chatContext(catalog: CatalogState, id: String, title: String, user: 
         agentConfigName = session?.agentConfigId?.let { config ->
             snapshot?.agentUsage?.get(session.machineId)?.configs?.firstOrNull { it.id == config }?.name?.ifBlank { null }
         },
+        quotaRecoverySupported = app.lody.android.chat.AutomationPresentation.isQuotaRecoverySupported(
+            session = session,
+            agentUsage = snapshot?.agentUsage.orEmpty(),
+        ),
         statusRow = snapshot?.let { ChatListModel.layoutRow(it, id) },
     )
 }
