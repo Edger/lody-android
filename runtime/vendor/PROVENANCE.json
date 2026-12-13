@@ -1133,5 +1133,19 @@
       "src/runtime/machine-presence.ts"
     ],
     "note": "Mirrors optional machineResources (cp/cc/mu/mt/df/dt) extraction on MachinePresence from companion lody-ios#396 cloud-runtime changes for the New Session machine overview. Dependencies and licenses are unchanged."
+  },
+  "incrementalCatalog": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "b9d9f6f99fe826ddd6caa0451aceb5ca355e106c",
+    "pullRequest": "https://github.com/LodyAI/lody-ios/pull/397",
+    "files": [
+      "contract/runtime-contract.json",
+      "src/contract/core.ts",
+      "src/contract/methods.ts",
+      "src/runtime/channel.ts",
+      "src/runtime/index.ts",
+      "src/runtime/catalog-publication.ts"
+    ],
+    "note": "Companion catalog delta contract and runtime. index.ts and the generated schema apply only the catalog hunks to the Android snapshot, excluding unrelated iOS changes. No dependency changes."
   }
 }

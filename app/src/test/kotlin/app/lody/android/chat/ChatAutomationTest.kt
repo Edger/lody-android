@@ -61,7 +61,7 @@ class ChatAutomationTest {
             ),
             parsed.autoDelivery,
         )
-        val saved = JSONObject().apply { CatalogJson.putSession(this, parsed) }
+        val saved = CatalogJson.putSession(parsed)
         assertEquals(parsed.autoDelivery, CatalogJson.session(base, saved).autoDelivery)
 
         val invalid = CatalogJson.session(base, JSONObject().put("autoDelivery", JSONObject().put("state", "bogus")))
