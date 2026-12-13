@@ -1076,6 +1076,38 @@
     ],
     "note": "Mirrors readFileChunk (512 KiB chunked file/download-chunk RPC gated on machine protocolCapabilities.fileDownload >= 1, up to 100 MiB for paid workspaces) from companion lody-ios#384 cloud-runtime changes. Dependencies and licenses are unchanged."
   },
+  "statusViewDesktopParity": {
+    "repository": "LodyAI/lody-ios",
+    "branch": "feat/status-view-desktop-parity",
+    "commits": [
+      "36f4b8b2f81c0fa621a528bffbc79f9c4d6b6d86",
+      "1de65de07dba06157e35540336758d7da6b1f66b"
+    ],
+    "files": [
+      "runtime/vendor/cloud-runtime/README.md",
+      "runtime/vendor/cloud-runtime/contract/fixtures/catalog-status-view.json",
+      "runtime/vendor/cloud-runtime/contract/runtime-contract.json",
+      "runtime/vendor/cloud-runtime/src/contract/methods.ts",
+      "runtime/vendor/cloud-runtime/src/contract/status-view.ts",
+      "runtime/vendor/cloud-runtime/src/models/catalog.ts",
+      "runtime/vendor/cloud-runtime/src/protocol/catalog.ts",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/README.md",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/provenance.json",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/status-view/command.ts",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/status-view/index.ts",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/status-view/layout.ts",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/status-view/opened-by-tree.ts",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/status-view/tiers.ts",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/status-view/vectors/commands.json",
+      "runtime/vendor/cloud-runtime/src/protocol/lody-shared/status-view/vectors/layout.json",
+      "runtime/vendor/cloud-runtime/src/runtime/handlers/status-view.ts",
+      "runtime/vendor/cloud-runtime/src/runtime/index.ts",
+      "runtime/vendor/cloud-runtime/src/runtime/status-view.ts",
+      "src/runtime/session-parent.ts"
+    ],
+    "apply": "git -C apps/mobile/ios diff 36f4b8b2^ 1de65de0 -- packages/cloud-runtime | git -C apps/mobile/android apply -p3 --directory=runtime/vendor/cloud-runtime",
+    "note": "Status view desktop parity, applied as the two lody-ios commits' cloud-runtime diff onto this snapshot (the rest of the package stays at the pinned commit), so every touched file except README.md, runtime-contract.json, contract/status-view.ts and methods.ts is byte-identical to lody-ios 1de65de0; those four carry only these hunks on older bases. 36f4b8b2 re-vendors the shared status-view modules and vectors verbatim from Lody 266d50695 (#4344, explicit settle only, StatusViewRow.idle, settled by settledAt desc, resolveStatusViewParentRowId; includes main #3976 and #4085); meta.ts is not vendored (it imports ../schema). 1de65de0 projects parentConversationId and tri-state unreadMessageAt, nests rows by resolveStatusViewParentRowId, publishes statusView.parents, and adds setParentConversation / parentConversationCandidates (session-parent.ts, a port of desktop validateSetParentConversation). Android first implemented an equivalent setParent statusViewCommand and replaced it with this lody-ios design before committing it further. Dependencies and licenses are unchanged."
+  },
   "directWebPreview": {
     "repository": "LodyAI/lody-ios",
     "commit": "5c894b7bccc83b026bd26bb8bf77be32a670f056",
