@@ -22,7 +22,7 @@ class CloudProbeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as LodyApplication
-        if (savedInstanceState == null && app.account.state.value.account == null && !app.account.state.value.busy) app.account.restore()
+        app.account.restoreIfUninitialized()
         setContent {
             val auth by app.account.state.collectAsState()
             val probe by app.cloud.state.collectAsState()
