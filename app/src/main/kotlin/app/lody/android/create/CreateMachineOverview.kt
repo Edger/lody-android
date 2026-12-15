@@ -818,7 +818,6 @@ private fun AgentQuotaRingTile(
         modifier = modifier
             .clip(shape)
             .background(colors.fillTertiary)
-            .then(if (item.active) Modifier.border(1.dp, colors.borderStrong, shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description },
     ) {
@@ -890,7 +889,6 @@ private fun SingleAgentQuotaCard(
             .fillMaxWidth()
             .clip(shape)
             .background(colors.fillTertiary)
-            .then(if (item.active) Modifier.border(1.dp, colors.borderStrong, shape) else Modifier)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = description }
             .padding(horizontal = LodySpacing.lg, vertical = 13.dp),
