@@ -180,8 +180,7 @@ class HomeActivity : ComponentActivity() {
         }
         pushIntent = intent
         val app = application as LodyApplication
-        val auth = app.account.state.value
-        if (savedInstanceState == null && auth.account == null && !auth.busy && auth.failure == null && auth.notice == null) app.account.restore()
+        app.account.restoreIfUninitialized()
         setContent {
             LodyTheme {
                 val account by app.account.state.collectAsState()

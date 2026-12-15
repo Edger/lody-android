@@ -90,6 +90,11 @@ credential UI, in contrast, is cancelled when its owning Activity is disposed.
 Logout/cancel/new login invalidate the owner epoch and clear pending authorization;
 a late uncooperative SDK/network response cannot save credentials or publish login.
 
+Home asks the application-owned account controller to restore credentials on its
+first launch in a process, even when Android supplies saved Activity state. Later
+Activity creation leaves the current account or login attempt alone. An explicit
+retry can still call `restore()`.
+
 Account verification still precedes credential persistence. Existing account
 ciphertext, Keystore alias, cached-unverified display, workspace scope checks and
 short-lived-only runtime grants are unchanged. No device-code client remains.

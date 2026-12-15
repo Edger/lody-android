@@ -193,6 +193,12 @@ class AccountController(private val api: CloudAuthApi, private val store: Creden
         }
     }
     fun cancel(): Job = operation { beforeAccountChange(); credential = null; snapshot = null; clearLocal(); mutable.value = AuthState() }
+
+    /** Android may restore Activity state into a fresh process. Any prior account operation owns this process's state. */
+    internal fun restoreIfUninitialized() {
+        if (epoch == 0L) restore()
+    }
+
     /**
      * Re-establishes the saved account. This is not an account change, so the account-change
      * teardown stays away: drafts, the outbox and picked-picture copies belong to the same account
