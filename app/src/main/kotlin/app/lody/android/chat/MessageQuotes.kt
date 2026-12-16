@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.BreakIterator
@@ -126,6 +127,32 @@ internal object MessageQuotes {
         return if (shown.length < snapshot.length) {
             shown.trimEnd { it == '\t' || it.category == CharCategory.SPACE_SEPARATOR } + "…"
         } else shown
+    }
+
+    /**
+     * Single-line collapsed excerpt for the composer's quote tile, matching iOS
+     * `ChatMessageQuote.excerpt`: takes at most [maxChars] grapheme clusters first so long
+     * passages are bounded, then collapses whitespace runs into single spaces and trims.
+     */
+    fun excerpt(snapshot: String, maxChars: Int = 240): String {
+        val prefix = snapshot.takeGraphemes(maxChars)
+        val out = StringBuilder(prefix.length)
+        var inWhitespace = true
+        for (ch in prefix) {
+            if (ch.isWhitespace()) {
+                if (!inWhitespace && out.isNotEmpty()) {
+                    out.append(' ')
+                }
+                inWhitespace = true
+            } else {
+                out.append(ch)
+                inWhitespace = false
+            }
+        }
+        if (out.isNotEmpty() && out[out.length - 1] == ' ') {
+            out.deleteCharAt(out.length - 1)
+        }
+        return out.toString()
     }
 
     /** The first [max] grapheme clusters, so an emoji pair or a base character with its accents is never split. */
@@ -660,46 +687,36 @@ internal fun QuoteSnapshotSheet(snapshot: String, onDismiss: () -> Unit) {
 }
 
 /**
- * A quote card in the composer's attachment strip: the quote glyph, a short excerpt of the
- * snapshot and the comment's first line (or "Add comment"), with a remove control. Tapping it
- * reopens the comment sheet.
+ * A quote card in the composer's attachment strip: the quote glyph, a single-line excerpt of the
+ * snapshot and the comment's first line (or "Add comment"), with a corner remove control. Tapping
+ * it reopens the comment sheet.
  */
 @Composable
-internal fun QuoteCardChip(card: MessageQuoteCard, onOpen: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = LodyTheme.colors
+internal fun QuoteCardChip(
+    card: MessageQuoteCard,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = ComposerCompactTileSide,
+    removeEnabled: Boolean = true,
+) {
     val remove = stringResource(R.string.chat_attach_remove)
     val label = stringResource(R.string.quote_action)
-    val comment = card.comment.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
-    Row(
-        modifier
-            .widthIn(max = QuoteCardMaxWidth)
-            .background(colors.fillSecondary, RoundedCornerShape(LodyRadius.md))
-            .clickable(role = Role.Button, onClick = onOpen)
-            .semantics { contentDescription = "$label: ${card.snapshot.take(80)}" }
-            .padding(start = LodySpacing.sm, top = LodySpacing.xs, bottom = LodySpacing.xs, end = LodySpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
-    ) {
-        Icon(LodyIcons.Quote, contentDescription = null, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))
-        Column(Modifier.weight(1f, fill = false)) {
-            Text(card.snapshot.replace(Regex("\\s+"), " ").trim(), style = LodyTheme.typography.footnote, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                comment ?: stringResource(R.string.quote_comment_placeholder),
-                style = LodyTheme.typography.footnote, color = if (comment != null) colors.textPrimary else colors.textPlaceholder,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Box(
-            Modifier
-                .size(LodySize.controlSm)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onRemove)
-                .semantics { contentDescription = "$remove $label" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(LodyIcons.Close, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.xs))
-        }
+    val excerpt = remember(card.snapshot) { MessageQuotes.excerpt(card.snapshot) }
+    val comment = remember(card.comment) {
+        card.comment.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
     }
+    ComposerTextTile(
+        icon = LodyIcons.Quote,
+        title = excerpt,
+        subtitle = comment ?: stringResource(R.string.quote_comment_placeholder),
+        contentDescription = "$label: ${excerpt.take(80)}",
+        clickLabel = label,
+        removeLabel = "$remove $label",
+        removeEnabled = removeEnabled,
+        onOpen = onOpen,
+        onRemove = onRemove,
+        modifier = modifier,
+        height = height,
+    )
 }
-
-private val QuoteCardMaxWidth = LodySize.controlLg * 5

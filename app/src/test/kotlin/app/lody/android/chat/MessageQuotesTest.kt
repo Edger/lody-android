@@ -216,4 +216,11 @@ class MessageQuotesTest {
             MessageQuotes.findSource(entries, beforeEntryId = "u-after", snapshot = "Keep fallback sheet for missing sources."),
         )
     }
+
+    @Test fun excerptCollapsesWhitespaceAndCapsGraphemes() {
+        assertEquals("hello world", MessageQuotes.excerpt("  hello\n\t \u00A0world \n "))
+        assertEquals("", MessageQuotes.excerpt("   \n\t  "))
+        assertEquals("😀".repeat(240), MessageQuotes.excerpt("😀".repeat(300)))
+        assertEquals("é".repeat(240), MessageQuotes.excerpt("é".repeat(300)))
+    }
 }
