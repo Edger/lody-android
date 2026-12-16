@@ -1420,6 +1420,7 @@
     <string name="workspace_mode_unconfirmed">Не удалось подтвердить статус шифрования рабочего пространства. Повторите попытку.</string>
     <string name="workspace_mode_retry">Повторить</string>
     <string name="quote_action">Цитировать</string>
+    <string name="quote_cancel">Отмена</string>
     <string name="quote_add">Добавить</string>
     <string name="quote_save">Сохранить</string>
     <string name="quote_remove">Удалить цитату</string>

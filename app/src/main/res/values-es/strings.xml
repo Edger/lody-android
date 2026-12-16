@@ -1390,6 +1390,7 @@
     <string name="workspace_mode_unconfirmed">No se pudo confirmar el cifrado del espacio de trabajo. Vuelve a intentarlo.</string>
     <string name="workspace_mode_retry">Reintentar</string>
     <string name="quote_action">Citar</string>
+    <string name="quote_cancel">Cancelar</string>
     <string name="quote_add">Agregar</string>
     <string name="quote_save">Guardar</string>
     <string name="quote_remove">Quitar cita</string>
