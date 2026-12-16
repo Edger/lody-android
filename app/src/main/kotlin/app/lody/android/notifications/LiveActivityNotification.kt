@@ -48,6 +48,26 @@ internal fun ensureLiveActivityChannel(context: Context) {
         lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     }
     manager.createNotificationChannel(channel)
+    clearOrphanedLiveActivityClone(manager)
+}
+
+/**
+ * Removes any legacy untagged `(tag=null, id=LIVE_ACTIVITY_NOTIFICATION_ID)` notification
+ * previously cloned by OneSignal's groupless handler, scoped strictly to our Live Activity channel.
+ */
+internal fun clearOrphanedLiveActivityClone(manager: NotificationManager) {
+    val hasOrphan = try {
+        manager.activeNotifications.any { sbn ->
+            sbn.id == LIVE_ACTIVITY_NOTIFICATION_ID &&
+                sbn.tag == null &&
+                sbn.notification.channelId == LIVE_ACTIVITY_CHANNEL_ID
+        }
+    } catch (_: SecurityException) {
+        false
+    }
+    if (hasOrphan) {
+        manager.cancel(LIVE_ACTIVITY_NOTIFICATION_ID)
+    }
 }
 
 internal fun isLiveActivityNotificationAuthorized(context: Context): Boolean {
@@ -64,15 +84,13 @@ internal class SystemLiveActivityPresenter(private val context: Context) : LiveA
         ensureLiveActivityChannel(context)
         val notification = buildLiveActivityNotification(context, state, userId)
         val manager = context.getSystemService(NotificationManager::class.java)
-        // Clear any orphaned untagged clone (e.g. previously re-posted by OneSignal's groupless handler).
-        manager.cancel(LIVE_ACTIVITY_NOTIFICATION_ID)
         manager.notify(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID, notification)
     }
 
     override fun cancel() {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID)
-        manager.cancel(LIVE_ACTIVITY_NOTIFICATION_ID)
+        clearOrphanedLiveActivityClone(manager)
     }
 }
 

@@ -126,19 +126,31 @@ class LiveActivityNotificationTest {
     }
 
     @Test
-    fun `presenter clears orphaned untagged duplicate notification on show and cancel`() {
+    fun `channel setup and presenter clear orphaned untagged Live Activity clone without touching other channels`() {
         val manager = context.getSystemService(NotificationManager::class.java)
         val shadowManager = shadowOf(manager)
         ensureLiveActivityChannel(context)
 
-        // Simulate a stale untagged clone previously re-posted by OneSignal's groupless handler.
+        // Simulate a stale untagged clone previously re-posted by OneSignal's groupless handler
+        // alongside an unrelated notification on the standard "lody" channel.
         val orphan = Notification.Builder(context, LIVE_ACTIVITY_CHANNEL_ID)
             .setSmallIcon(R.drawable.lody_notification)
             .setGroup("os_group_undefined")
             .build()
+        val regular = Notification.Builder(context, "lody")
+            .setSmallIcon(R.drawable.lody_notification)
+            .build()
         manager.notify(LIVE_ACTIVITY_NOTIFICATION_ID, orphan)
-        assertEquals(1, shadowManager.allNotifications.size)
+        manager.notify(999, regular)
+        assertEquals(2, shadowManager.allNotifications.size)
 
+        // Startup channel setup cleans up an orphan even when no active session exists yet.
+        ensureLiveActivityChannel(context)
+        assertNull(shadowManager.getNotification(null, LIVE_ACTIVITY_NOTIFICATION_ID))
+        assertNotNull(shadowManager.getNotification(null, 999))
+
+        // Showing and cancelling also clear any untagged Live Activity clone without affecting unrelated alerts.
+        manager.notify(LIVE_ACTIVITY_NOTIFICATION_ID, orphan)
         val presenter = SystemLiveActivityPresenter(context)
         presenter.show(sampleActiveState(permission = false), "user-1")
 
@@ -146,18 +158,26 @@ class LiveActivityNotificationTest {
         val active = shadowManager.getNotification(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID)
         assertNotNull(active)
         assertEquals(LIVE_ACTIVITY_NOTIFICATION_GROUP, active!!.group)
-        assertEquals(1, shadowManager.allNotifications.size)
-
-        // Even if an untagged duplicate reappears, cancel removes both tagged and untagged entries.
-        manager.notify(LIVE_ACTIVITY_NOTIFICATION_ID, orphan)
         assertEquals(2, shadowManager.allNotifications.size)
+
+        manager.notify(LIVE_ACTIVITY_NOTIFICATION_ID, orphan)
+        assertEquals(3, shadowManager.allNotifications.size)
         presenter.cancel()
-        assertEquals(0, shadowManager.allNotifications.size)
+        assertNull(shadowManager.getNotification(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID))
+        assertNull(shadowManager.getNotification(null, LIVE_ACTIVITY_NOTIFICATION_ID))
+        assertNotNull(shadowManager.getNotification(null, 999))
+        assertEquals(1, shadowManager.allNotifications.size)
     }
 
     @Test
     fun `collapsed and expanded layouts adapt text colors across light and night UI modes`() {
-        val state = sampleActiveState(permission = false)
+        val base = sampleActiveState(permission = true)
+        val state = base.copy(
+            items = listOf(
+                base.items[0].copy(permissionResponseState = ConversationActivityPolicy.PermissionResponseState.SENDING),
+                base.items[1],
+            ),
+        )
         val notification = buildLiveActivityNotification(context, state, "user-1", nowMs = 110_000L)
 
         val lightConfig = Configuration(context.resources.configuration).apply {
@@ -180,9 +200,26 @@ class LiveActivityNotificationTest {
 
         val lightStatusColor = lightCollapsed.findViewById<TextView>(R.id.live_activity_collapsed_status).currentTextColor
         val nightStatusColor = nightCollapsed.findViewById<TextView>(R.id.live_activity_collapsed_status).currentTextColor
-        assertEquals(lightContext.getColor(R.color.live_activity_status_running), lightStatusColor)
-        assertEquals(nightContext.getColor(R.color.live_activity_status_running), nightStatusColor)
+        assertEquals(lightContext.getColor(R.color.live_activity_status_permission), lightStatusColor)
+        assertEquals(nightContext.getColor(R.color.live_activity_status_permission), nightStatusColor)
         assertNotEquals(lightStatusColor, nightStatusColor)
+
+        val lightExpanded = notification.bigContentView!!.apply(lightContext, FrameLayout(lightContext))
+        val nightExpanded = notification.bigContentView!!.apply(nightContext, FrameLayout(nightContext))
+
+        val lightFeedbackColor = lightExpanded.findViewById<TextView>(R.id.live_activity_permission_feedback).currentTextColor
+        val nightFeedbackColor = nightExpanded.findViewById<TextView>(R.id.live_activity_permission_feedback).currentTextColor
+        assertEquals(lightContext.getColor(R.color.live_activity_status_permission), lightFeedbackColor)
+        assertEquals(nightContext.getColor(R.color.live_activity_status_permission), nightFeedbackColor)
+        assertNotEquals(lightFeedbackColor, nightFeedbackColor)
+
+        val lightRow = lightExpanded.findViewById<LinearLayout>(R.id.live_activity_rows).getChildAt(0)
+        val nightRow = nightExpanded.findViewById<LinearLayout>(R.id.live_activity_rows).getChildAt(0)
+        val lightRowStatus = lightRow.findViewById<TextView>(R.id.live_activity_row_status).currentTextColor
+        val nightRowStatus = nightRow.findViewById<TextView>(R.id.live_activity_row_status).currentTextColor
+        assertEquals(lightContext.getColor(R.color.live_activity_status_running), lightRowStatus)
+        assertEquals(nightContext.getColor(R.color.live_activity_status_running), nightRowStatus)
+        assertNotEquals(lightRowStatus, nightRowStatus)
     }
 
     @Test
