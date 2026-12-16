@@ -6,36 +6,23 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.res.Resources
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
-import android.graphics.RectF
-import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.ColorRes
 import app.lody.android.R
 import app.lody.android.home.HomeActivity
 
 internal const val LIVE_ACTIVITY_CHANNEL_ID = "lody_live_activity"
 internal const val LIVE_ACTIVITY_NOTIFICATION_TAG = "lody_live_activity"
+internal const val LIVE_ACTIVITY_NOTIFICATION_GROUP = "lody_live_activity_group"
 internal const val LIVE_ACTIVITY_NOTIFICATION_ID = 0x4C4F4459
 
 private const val REQUEST_CODE_OPEN_BASE = 0x4C10
 private const val REQUEST_CODE_ALLOW = 0x4C02
 private const val REQUEST_CODE_REJECT = 0x4C03
 private const val REQUEST_CODE_DISMISS = 0x4C04
-
-private const val COLOR_RUNNING = 0xFF45B3FF.toInt()
-private const val COLOR_PERMISSION = 0xFFFFA321.toInt()
-private const val COLOR_QUESTION = 0xFF80ADFF.toInt()
-private const val COLOR_UNREAD = 0xFF3DD680.toInt()
-private const val COLOR_FAILED = 0xFFFF6152.toInt()
-private const val COLOR_REJECTED = 0xD6FFFFFF.toInt()
 
 internal interface LiveActivityPresenter {
     fun areNotificationsEnabled(): Boolean
@@ -76,13 +63,16 @@ internal class SystemLiveActivityPresenter(private val context: Context) : LiveA
     override fun show(state: ConversationActivityPolicy.LiveActivityState, userId: String) {
         ensureLiveActivityChannel(context)
         val notification = buildLiveActivityNotification(context, state, userId)
-        context.getSystemService(NotificationManager::class.java)
-            .notify(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID, notification)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        // Clear any orphaned untagged clone (e.g. previously re-posted by OneSignal's groupless handler).
+        manager.cancel(LIVE_ACTIVITY_NOTIFICATION_ID)
+        manager.notify(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID, notification)
     }
 
     override fun cancel() {
-        context.getSystemService(NotificationManager::class.java)
-            .cancel(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID)
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(LIVE_ACTIVITY_NOTIFICATION_TAG, LIVE_ACTIVITY_NOTIFICATION_ID)
+        manager.cancel(LIVE_ACTIVITY_NOTIFICATION_ID)
     }
 }
 
@@ -130,6 +120,8 @@ internal fun buildLiveActivityNotification(
         .setSmallIcon(R.drawable.lody_notification)
         .setContentTitle(fallbackTitle)
         .setContentText(fallbackText)
+        .setGroup(LIVE_ACTIVITY_NOTIFICATION_GROUP)
+        .setStyle(Notification.DecoratedCustomViewStyle())
         .setOnlyAlertOnce(true)
         .setShowWhen(true)
         .setWhen(state.updatedAt.takeIf { it > 0L } ?: nowMs)
@@ -171,12 +163,14 @@ private fun buildCollapsedRemoteViews(
 
     val featured = visibleItems.firstOrNull()
     if (featured != null) {
+        views.setViewVisibility(R.id.live_activity_collapsed_dot, View.VISIBLE)
+        views.setViewVisibility(R.id.live_activity_collapsed_status, View.VISIBLE)
         views.setViewVisibility(R.id.live_activity_collapsed_row, View.VISIBLE)
         views.setImageViewResource(R.id.live_activity_collapsed_dot, statusDotDrawable(featured.status))
         val statusLabel = featured.permissionResponseState?.let { formatPermissionState(context, it) }
             ?: formatStatusLabel(context, featured.status)
         views.setTextViewText(R.id.live_activity_collapsed_status, statusLabel)
-        views.setTextColor(R.id.live_activity_collapsed_status, statusTextColor(featured))
+        setRemoteTextColor(context, views, R.id.live_activity_collapsed_status, statusTextColorRes(featured))
         views.setImageViewBitmap(
             R.id.live_activity_collapsed_agent,
             renderAgentBadgeBitmap(context, featured.agentLogoKind, featured.agentLogoText),
@@ -194,6 +188,8 @@ private fun buildCollapsedRemoteViews(
             buildOpenIntent(context, state, featured.id, userId, REQUEST_CODE_OPEN_BASE),
         )
     } else {
+        views.setViewVisibility(R.id.live_activity_collapsed_dot, View.GONE)
+        views.setViewVisibility(R.id.live_activity_collapsed_status, View.GONE)
         views.setViewVisibility(R.id.live_activity_collapsed_row, View.GONE)
     }
     return views
@@ -208,6 +204,7 @@ private fun buildExpandedRemoteViews(
     nowMs: Long,
 ): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.notification_live_activity_expanded)
+    views.setTextViewText(R.id.live_activity_expanded_summary, formatCountsSummary(context, state))
     views.removeAllViews(R.id.live_activity_rows)
 
     if (permissionItem != null && !permissionItem.permissionRequestId.isNullOrBlank()) {
@@ -276,7 +273,12 @@ private fun buildExpandedRemoteViews(
         if (responseState != null) {
             views.setViewVisibility(R.id.live_activity_permission_feedback, View.VISIBLE)
             views.setTextViewText(R.id.live_activity_permission_feedback, formatPermissionState(context, responseState))
-            views.setTextColor(R.id.live_activity_permission_feedback, permissionFeedbackColor(responseState))
+            setRemoteTextColor(
+                context,
+                views,
+                R.id.live_activity_permission_feedback,
+                permissionFeedbackColorRes(responseState),
+            )
             views.setInt(
                 R.id.live_activity_permission_feedback,
                 "setBackgroundResource",
@@ -305,7 +307,7 @@ private fun buildExpandedRemoteViews(
             val statusLabel = item.permissionResponseState?.let { formatPermissionState(context, it) }
                 ?: formatStatusLabel(context, item.status)
             row.setTextViewText(R.id.live_activity_row_status, statusLabel)
-            row.setTextColor(R.id.live_activity_row_status, statusTextColor(item))
+            setRemoteTextColor(context, row, R.id.live_activity_row_status, statusTextColorRes(item))
             row.setImageViewBitmap(
                 R.id.live_activity_row_agent,
                 renderAgentBadgeBitmap(context, item.agentLogoKind, item.agentLogoText),
@@ -338,85 +340,6 @@ private fun buildExpandedRemoteViews(
     return views
 }
 
-/**
- * Renders the exact iOS `LodyAgentLogo` rounded 22×18 dp badge with brand color background
- * and centered white 12×12 dp vector mark (or crisp bold fallback monogram).
- */
-internal fun renderAgentBadgeBitmap(context: Context, rawKind: String, fallbackText: String): Bitmap {
-    val density = context.resources.displayMetrics.density.coerceAtLeast(2f)
-    val widthPx = (22f * density).toInt().coerceAtLeast(1)
-    val heightPx = (18f * density).toInt().coerceAtLeast(1)
-    val radiusPx = 5f * density
-    val kind = ConversationActivityPolicy.normalizeAgentLogoKind(rawKind)
-
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-
-    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = agentBadgeBackgroundColor(kind)
-        style = Paint.Style.FILL
-    }
-    canvas.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), radiusPx, radiusPx, bgPaint)
-
-    val drawableRes = agentBadgeDrawableRes(kind)
-    if (drawableRes != null) {
-        val drawable = try {
-            context.getDrawable(drawableRes)?.mutate()
-        } catch (_: Resources.NotFoundException) {
-            // Framework vector inflation can fail for an individual mark. Keep the card usable.
-            null
-        }
-        if (drawable != null) {
-            val iconSize = (12f * density).toInt().coerceAtLeast(1)
-            val left = (widthPx - iconSize) / 2
-            val top = (heightPx - iconSize) / 2
-            drawable.setBounds(left, top, left + iconSize, top + iconSize)
-            drawable.colorFilter = PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
-            drawable.draw(canvas)
-            return bitmap
-        }
-    }
-
-    val label = if (kind == "mimo") "mi" else fallbackText.trim().ifEmpty { "AI" }.take(2).uppercase()
-    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = (if (kind == "mimo") 9f else 9.5f) * density
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
-    }
-    val metrics = textPaint.fontMetrics
-    val baseline = heightPx / 2f - (metrics.ascent + metrics.descent) / 2f
-    canvas.drawText(label, widthPx / 2f, baseline, textPaint)
-    return bitmap
-}
-
-private fun agentBadgeBackgroundColor(kind: String): Int = when (kind) {
-    "codex" -> 0xFF1C2624.toInt()
-    "claude" -> 0xFFD16E40.toInt()
-    "deepseek" -> 0xFF2966E6.toInt()
-    "mimo" -> 0xFFFF6B00.toInt()
-    "minimax" -> 0xFF3338E0.toInt()
-    else -> 0x1FFFFFFF
-}
-
-private fun agentBadgeDrawableRes(kind: String): Int? = when (kind) {
-    "codex" -> R.drawable.lody_agent_codex
-    "claude" -> R.drawable.lody_agent_claude
-    "kimi" -> R.drawable.lody_agent_kimi
-    "deepseek" -> R.drawable.lody_agent_deepseek
-    "antigravity" -> R.drawable.lody_agent_antigravity_acp
-    "devin" -> R.drawable.lody_agent_devin
-    "grok" -> R.drawable.lody_agent_grok
-    "pi" -> R.drawable.lody_agent_pi_acp
-    "bub" -> R.drawable.lody_agent_bub
-    "dimcode" -> R.drawable.lody_agent_dimcode
-    "glm" -> R.drawable.lody_agent_glm
-    "minimax" -> R.drawable.lody_agent_minimax
-    "cursor" -> R.drawable.lody_agent_cursor
-    "gemini" -> R.drawable.lody_agent_gemini
-    else -> null
-}
-
 private fun statusDotDrawable(status: ConversationActivityPolicy.ActivityStatus): Int = when (status) {
     ConversationActivityPolicy.ActivityStatus.PERMISSION -> R.drawable.bg_live_activity_dot_permission
     ConversationActivityPolicy.ActivityStatus.QUESTION -> R.drawable.bg_live_activity_dot_question
@@ -424,23 +347,38 @@ private fun statusDotDrawable(status: ConversationActivityPolicy.ActivityStatus)
     ConversationActivityPolicy.ActivityStatus.UNREAD -> R.drawable.bg_live_activity_dot_unread
 }
 
-private fun statusTextColor(item: ConversationActivityPolicy.ActivityItem): Int {
-    item.permissionResponseState?.let { return permissionFeedbackColor(it) }
-    return when (item.status) {
-        ConversationActivityPolicy.ActivityStatus.PERMISSION -> COLOR_PERMISSION
-        ConversationActivityPolicy.ActivityStatus.QUESTION -> COLOR_QUESTION
-        ConversationActivityPolicy.ActivityStatus.RUNNING -> COLOR_RUNNING
-        ConversationActivityPolicy.ActivityStatus.UNREAD -> COLOR_UNREAD
+private fun setRemoteTextColor(
+    context: Context,
+    views: RemoteViews,
+    viewId: Int,
+    @ColorRes colorResId: Int,
+) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        views.setColor(viewId, "setTextColor", colorResId)
+    } else {
+        views.setTextColor(viewId, context.getColor(colorResId))
     }
 }
 
-private fun permissionFeedbackColor(state: ConversationActivityPolicy.PermissionResponseState): Int = when (state) {
-    ConversationActivityPolicy.PermissionResponseState.SENDING -> COLOR_PERMISSION
-    ConversationActivityPolicy.PermissionResponseState.ALLOWED -> COLOR_UNREAD
-    ConversationActivityPolicy.PermissionResponseState.REJECTED -> COLOR_REJECTED
+@ColorRes
+private fun statusTextColorRes(item: ConversationActivityPolicy.ActivityItem): Int {
+    item.permissionResponseState?.let { return permissionFeedbackColorRes(it) }
+    return when (item.status) {
+        ConversationActivityPolicy.ActivityStatus.PERMISSION -> R.color.live_activity_status_permission
+        ConversationActivityPolicy.ActivityStatus.QUESTION -> R.color.live_activity_status_question
+        ConversationActivityPolicy.ActivityStatus.RUNNING -> R.color.live_activity_status_running
+        ConversationActivityPolicy.ActivityStatus.UNREAD -> R.color.live_activity_status_unread
+    }
+}
+
+@ColorRes
+private fun permissionFeedbackColorRes(state: ConversationActivityPolicy.PermissionResponseState): Int = when (state) {
+    ConversationActivityPolicy.PermissionResponseState.SENDING -> R.color.live_activity_status_permission
+    ConversationActivityPolicy.PermissionResponseState.ALLOWED -> R.color.live_activity_status_unread
+    ConversationActivityPolicy.PermissionResponseState.REJECTED -> R.color.live_activity_status_rejected
     ConversationActivityPolicy.PermissionResponseState.FAILED,
     ConversationActivityPolicy.PermissionResponseState.TIMED_OUT,
-    -> COLOR_FAILED
+    -> R.color.live_activity_status_failed
 }
 
 private fun permissionFeedbackBackground(state: ConversationActivityPolicy.PermissionResponseState): Int = when (state) {

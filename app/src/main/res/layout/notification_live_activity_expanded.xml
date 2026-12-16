@@ -2,42 +2,23 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_live_activity_card"
-    android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="14dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="14dp">
+    android:orientation="vertical">
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/live_activity_expanded_summary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:contentDescription="@null"
-            android:scaleType="fitCenter"
-            android:src="@drawable/lody_live_activity_logo" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:maxLines="1"
-            android:text="@string/app_name"
-            android:textColor="#FFFFFFFF"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/live_activity_text_secondary"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:id="@+id/live_activity_permission_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:orientation="vertical"
         android:visibility="gone">
 
@@ -49,8 +30,8 @@
 
             <ImageView
                 android:id="@+id/live_activity_permission_agent"
-                android:layout_width="22dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="16dp"
                 android:contentDescription="@null"
                 android:scaleType="fitCenter" />
 
@@ -58,11 +39,11 @@
                 android:id="@+id/live_activity_permission_title"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="7dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#FFFFFFFF"
+                android:textColor="@color/live_activity_text_primary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -71,19 +52,19 @@
             android:id="@+id/live_activity_permission_cmd_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
+            android:layout_marginTop="6dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:visibility="gone">
 
             <TextView
-                android:layout_width="22dp"
-                android:layout_height="18dp"
+                android:layout_width="20dp"
+                android:layout_height="16dp"
                 android:background="@drawable/bg_live_activity_terminal_badge"
                 android:gravity="center"
                 android:maxLines="1"
                 android:text="&gt;_"
-                android:textColor="#FFFFA321"
+                android:textColor="@color/live_activity_status_permission"
                 android:textSize="9sp"
                 android:textStyle="bold"
                 android:typeface="monospace" />
@@ -92,11 +73,11 @@
                 android:id="@+id/live_activity_permission_cmd"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="7dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:ellipsize="middle"
                 android:maxLines="1"
-                android:textColor="#E0FFFFFF"
+                android:textColor="@color/live_activity_text_command"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:typeface="monospace" />
@@ -106,7 +87,7 @@
             android:id="@+id/live_activity_permission_actions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="9dp"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal">
 
             <TextView
@@ -117,7 +98,7 @@
                 android:background="@drawable/bg_live_activity_btn_reject"
                 android:gravity="center"
                 android:maxLines="1"
-                android:textColor="#FFFFFFFF"
+                android:textColor="@color/live_activity_btn_reject_text"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -139,7 +120,7 @@
             android:id="@+id/live_activity_permission_feedback"
             android:layout_width="match_parent"
             android:layout_height="28dp"
-            android:layout_marginTop="9dp"
+            android:layout_marginTop="8dp"
             android:gravity="center_vertical"
             android:maxLines="1"
             android:paddingStart="12dp"
@@ -153,16 +134,16 @@
         android:id="@+id/live_activity_rows"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:orientation="vertical" />
 
     <TextView
         android:id="@+id/live_activity_more"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="5dp"
         android:maxLines="1"
-        android:textColor="#8AFFFFFF"
+        android:textColor="@color/live_activity_text_muted"
         android:textSize="11sp"
         android:visibility="gone" />
 </LinearLayout>

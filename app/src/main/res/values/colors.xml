@@ -2,4 +2,21 @@
 <resources>
     <color name="lody_window_background">#FFFFFF</color>
     <color name="lody_launcher_background">#0F1010</color>
+    <color name="live_activity_text_primary">#E6111113</color>
+    <color name="live_activity_text_secondary">#99111113</color>
+    <color name="live_activity_text_muted">#80111113</color>
+    <color name="live_activity_text_command">#CC111113</color>
+    <color name="live_activity_status_running">#FF0077CC</color>
+    <color name="live_activity_status_permission">#FFC26A00</color>
+    <color name="live_activity_status_question">#FF2E66D6</color>
+    <color name="live_activity_status_unread">#FF158747</color>
+    <color name="live_activity_status_failed">#FFD13426</color>
+    <color name="live_activity_status_rejected">#B3111113</color>
+    <color name="live_activity_btn_reject_bg">#14111113</color>
+    <color name="live_activity_btn_reject_stroke">#29111113</color>
+    <color name="live_activity_btn_reject_text">#E6111113</color>
+    <color name="live_activity_feedback_rejected_bg">#14111113</color>
+    <color name="live_activity_feedback_rejected_stroke">#2E111113</color>
+    <color name="live_activity_terminal_badge_bg">#1FFFA321</color>
+    <color name="live_activity_terminal_badge_stroke">#4DFFA321</color>
 </resources>
