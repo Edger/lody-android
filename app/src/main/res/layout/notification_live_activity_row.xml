@@ -17,19 +17,20 @@
 
     <TextView
         android:id="@+id/live_activity_row_status"
-        android:layout_width="54dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="5dp"
         android:ellipsize="end"
         android:maxLines="1"
+        android:maxWidth="80dp"
         android:textSize="12sp"
         android:textStyle="bold" />
 
     <ImageView
         android:id="@+id/live_activity_row_agent"
-        android:layout_width="22dp"
-        android:layout_height="18dp"
-        android:layout_marginStart="6dp"
+        android:layout_width="20dp"
+        android:layout_height="16dp"
+        android:layout_marginStart="5dp"
         android:contentDescription="@null"
         android:scaleType="fitCenter" />
 
@@ -37,11 +38,11 @@
         android:id="@+id/live_activity_row_title"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:maxLines="1"
-        android:textColor="#FFFFFFFF"
+        android:textColor="@color/live_activity_text_primary"
         android:textSize="13sp"
         android:textStyle="bold" />
 
@@ -49,11 +50,10 @@
         android:id="@+id/live_activity_row_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
+        android:layout_marginStart="6dp"
         android:fontFeatureSettings="tnum"
         android:gravity="end"
         android:maxLines="1"
-        android:minWidth="34dp"
-        android:textColor="#8FFFFFFF"
-        android:textSize="12sp" />
+        android:textColor="@color/live_activity_text_muted"
+        android:textSize="11sp" />
 </LinearLayout>
