@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +63,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
@@ -89,8 +91,13 @@ import kotlin.math.roundToInt
 
 /** Matches iOS `ChatAttachmentBar.tileSide`. */
 internal val ComposerAttachmentTileSide = 80.dp
+/** Matches iOS `ChatAttachmentBar.compactTileSide` for quote-only strips. */
+internal val ComposerCompactTileSide = 48.dp
 private val AttachmentTileRadius = 10.dp
 private val FileTileMaxWidth = 180.dp
+
+internal fun composerQuoteTileHeight(hasAttachments: Boolean): Dp =
+    if (hasAttachments) ComposerAttachmentTileSide else ComposerCompactTileSide
 
 internal fun localAttachmentThumbKey(uri: Uri): String = "local-thumb:$uri"
 
@@ -305,7 +312,8 @@ private fun openPendingFile(context: Context, item: PendingAttachment, scope: Co
 /**
  * Horizontal attachment strip in both composers (iOS `ChatAttachmentBar` / `CKAttachmentStrip`):
  * images render as 80×80 dp cropped thumbnails opening [PendingImageViewer] on tap; files render
- * as 80 dp tall tiles opening via `ACTION_VIEW`; quote cards follow in the same row.
+ * as 80 dp tall tiles opening via `ACTION_VIEW`; quote cards follow in the same row (48 dp tall
+ * when quote-only, 80 dp tall when mixed with attachments).
  */
 @Composable
 internal fun ComposerAttachmentStrip(
@@ -347,14 +355,15 @@ internal fun ComposerAttachmentStrip(
                 )
             }
         }
+        val quoteTileHeight = composerQuoteTileHeight(hasAttachments = attachments.isNotEmpty())
         items(quotes, key = { "quote:${it.id}" }) { card ->
             QuoteCardChip(
-                card,
+                card = card,
                 onOpen = { onOpenQuote(card) },
                 onRemove = { onRemoveQuote(card.id) },
-                modifier = Modifier.animateItem().then(
-                    if (attachments.isNotEmpty()) Modifier.height(ComposerAttachmentTileSide) else Modifier,
-                ),
+                modifier = Modifier.animateItem(),
+                height = quoteTileHeight,
+                removeEnabled = removeEnabled,
             )
         }
     }
@@ -458,9 +467,6 @@ private fun ComposerFileTile(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val colors = LodyTheme.colors
-    val type = LodyTheme.typography
-    val tileShape = RoundedCornerShape(AttachmentTileRadius)
     val previewLabel = stringResource(R.string.chat_attach_preview, item.name)
     val removeLabel = stringResource(R.string.chat_attach_remove_named, item.name)
 
@@ -468,14 +474,51 @@ private fun ComposerFileTile(
     val icon = SessionFiles.icon(ref)
     val detail = if (item.size > 0L) Formatter.formatShortFileSize(context, item.size) else null
 
+    ComposerTextTile(
+        icon = icon,
+        title = item.name,
+        subtitle = detail,
+        contentDescription = previewLabel,
+        clickLabel = previewLabel,
+        removeLabel = removeLabel,
+        removeEnabled = removeEnabled,
+        onOpen = onOpen,
+        onRemove = onRemove,
+        modifier = modifier,
+        height = ComposerAttachmentTileSide,
+    )
+}
+
+/**
+ * Shared compact/standard text tile for non-image items in [ComposerAttachmentStrip]
+ * (files and quote cards), matching iOS `CKAttachmentStrip.tile(_:)`.
+ */
+@Composable
+internal fun ComposerTextTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
+    contentDescription: String,
+    clickLabel: String,
+    removeLabel: String,
+    removeEnabled: Boolean,
+    onOpen: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = ComposerAttachmentTileSide,
+) {
+    val colors = LodyTheme.colors
+    val type = LodyTheme.typography
+    val tileShape = RoundedCornerShape(AttachmentTileRadius)
+
     Box(
         modifier
-            .height(ComposerAttachmentTileSide)
+            .height(height)
             .widthIn(min = ComposerAttachmentTileSide, max = FileTileMaxWidth)
             .clip(tileShape)
             .background(colors.fillSecondary)
-            .clickable(onClickLabel = previewLabel, role = Role.Button, onClick = onOpen)
-            .semantics { contentDescription = previewLabel },
+            .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onOpen)
+            .semantics { this.contentDescription = contentDescription },
     ) {
         Row(
             Modifier
@@ -492,15 +535,15 @@ private fun ComposerFileTile(
             )
             Column(Modifier.weight(1f, fill = false)) {
                 Text(
-                    item.name,
+                    title,
                     style = type.subhead,
                     color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.MiddleEllipsis,
                 )
-                if (detail != null) {
+                if (subtitle != null) {
                     Text(
-                        detail,
+                        subtitle,
                         style = type.caption,
                         color = colors.textTertiary,
                         maxLines = 1,
