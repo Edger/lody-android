@@ -11,25 +11,34 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.contextmenu.builder.item
 import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -39,7 +48,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -56,11 +64,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,7 +88,6 @@ import app.lody.android.designsystem.LodyRadius
 import app.lody.android.designsystem.LodySize
 import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodyStroke
-import app.lody.android.designsystem.LodyTextButton
 import app.lody.android.designsystem.LodyTheme
 import app.lody.android.runtime.MessageQuoteBlock
 import app.lody.android.runtime.MessageQuoteCard
@@ -606,9 +616,9 @@ private val QuoteUnderlineStroke = 1.sp
 internal val QuoteBarWidth = LodyStroke.focus + LodyStroke.default
 
 /**
- * Writes or edits a quote card's comment. The snapshot above it is read only (collapsed to a few
- * lines, expandable); the comment field takes focus at once and may stay empty. Dismissing
- * discards a new quote and leaves an edited card unchanged.
+ * Writes or edits a quote card's comment, matching iOS `ChatMessageQuote` (`quoteSheetHeader` +
+ * `ChatQuoteSnapshotView` + sunken multi-line input above the keyboard). Opens fully expanded,
+ * shrinks its body cleanly above the IME, and discards changes when dismissed.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -618,46 +628,213 @@ internal fun QuoteSheet(snapshot: String, comment: String, editing: Boolean, onD
     var expanded by remember(snapshot) { mutableStateOf(false) }
     var overflowing by remember(snapshot) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
+        sheetState = sheetState,
         containerColor = colors.bgBase,
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = LodySpacing.sm, bottom = LodySpacing.xs),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(CircleShape)
+                        .background(colors.borderStrong),
+                )
+            }
+        },
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = LodySpacing.lg).padding(bottom = LodySpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(LodySpacing.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                .padding(horizontal = LodySpacing.lg)
+                .padding(bottom = LodySpacing.md),
         ) {
-            // The keyboard comes up with the sheet; a field not yet attached just stays unfocused.
-            LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; runCatching { focus.requestFocus() } }
-            val shown = stringResource(R.string.quote_snapshot)
-            Column(Modifier.heightIn(max = QuoteSheetSnapshotMax).verticalScroll(rememberScrollState()).semantics { contentDescription = shown }) {
-                QuoteSnapshot(snapshot, maxLines = if (expanded) Int.MAX_VALUE else 4, onOverflow = { if (!expanded) overflowing = it })
+            // Focus the comment field and raise the soft keyboard once the sheet attaches.
+            LaunchedEffect(Unit) {
+                androidx.compose.runtime.withFrameNanos { }
+                runCatching { focus.requestFocus() }
+                keyboard?.show()
             }
-            if (overflowing || expanded) LodyTextButton(onClick = { expanded = !expanded }) {
-                Text(stringResource(if (expanded) R.string.message_show_less else R.string.message_show_more), color = colors.textSecondary)
-            }
-            OutlinedTextField(
-                text, { text = it },
-                placeholder = { Text(stringResource(R.string.quote_comment_placeholder), color = colors.textPlaceholder) },
-                textStyle = LodyTheme.typography.body.copy(color = colors.textPrimary),
-                minLines = 3, maxLines = 8,
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (editing) LodyTextButton(onClick = onRemove) {
-                    Text(stringResource(R.string.quote_remove), color = colors.dangerDefault)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = LodySize.touchTarget),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .heightIn(min = LodySize.touchTarget)
+                        .clip(RoundedCornerShape(LodyRadius.sm))
+                        .clickable(role = Role.Button, onClick = onDismiss)
+                        .padding(end = LodySpacing.sm),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = stringResource(R.string.quote_cancel),
+                        style = LodyTheme.typography.body,
+                        color = colors.textPrimary,
+                    )
                 }
-                Spacer(Modifier.weight(1f))
+                Text(
+                    text = stringResource(R.string.quote_action),
+                    style = LodyTheme.typography.headline,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .semantics { heading() },
+                )
                 LodyButton(
-                    onClick = { onSave(text.trim()) }, shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accentSolid, contentColor = colors.textOnAccent),
-                ) { Text(stringResource(if (editing) R.string.quote_save else R.string.quote_add)) }
+                    onClick = { onSave(text.trim()) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.bgInverse,
+                        contentColor = colors.textInverse,
+                    ),
+                    contentPadding = PaddingValues(horizontal = LodySpacing.md, vertical = LodySpacing.xs),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .defaultMinSize(minWidth = 1.dp, minHeight = LodySize.sectionHeader),
+                ) {
+                    Text(stringResource(if (editing) R.string.quote_save else R.string.quote_add))
+                }
+            }
+
+            Spacer(Modifier.height(LodySpacing.lg))
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                val snapshotMaxHeight = quoteSheetSnapshotMaxHeight(
+                    availableHeight = maxHeight,
+                    editing = editing,
+                )
+                Column(Modifier.fillMaxSize()) {
+                    val shown = stringResource(R.string.quote_snapshot)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = snapshotMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                            .semantics { contentDescription = shown },
+                    ) {
+                        QuoteSnapshot(
+                            snapshot,
+                            maxLines = if (expanded) Int.MAX_VALUE else 4,
+                            onOverflow = { if (!expanded) overflowing = it },
+                        )
+                    }
+                    if (overflowing || expanded) {
+                        Spacer(Modifier.height(LodySpacing.xs))
+                        Text(
+                            text = stringResource(if (expanded) R.string.message_show_less else R.string.message_show_more),
+                            style = LodyTheme.typography.footnote,
+                            color = colors.textSecondary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(LodyRadius.sm))
+                                .clickable(role = Role.Button) { expanded = !expanded }
+                                .padding(vertical = LodySpacing.xs, horizontal = LodySpacing.xxs),
+                        )
+                    }
+
+                    Spacer(Modifier.height(LodySpacing.md))
+
+                    val commentScroll = rememberScrollState()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .heightIn(min = QuoteSheetCommentMinHeight)
+                            .clip(RoundedCornerShape(LodyRadius.lg))
+                            .background(colors.bgSunken)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                runCatching { focus.requestFocus() }
+                                keyboard?.show()
+                            }
+                            .padding(LodySpacing.md),
+                    ) {
+                        BasicTextField(
+                            value = text,
+                            onValueChange = { text = it },
+                            textStyle = LodyTheme.typography.body.copy(color = colors.textPrimary),
+                            cursorBrush = SolidColor(colors.accentDefault),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(commentScroll)
+                                .focusRequester(focus),
+                            decorationBox = { innerTextField ->
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                                    if (text.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.quote_comment_placeholder),
+                                            style = LodyTheme.typography.body,
+                                            color = colors.textPlaceholder,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
+                    }
+
+                    if (editing) {
+                        Spacer(Modifier.height(LodySpacing.md))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = LodySize.touchTarget)
+                                .clip(RoundedCornerShape(LodyRadius.md))
+                                .clickable(role = Role.Button, onClick = onRemove),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.quote_remove),
+                                style = LodyTheme.typography.body,
+                                color = colors.dangerDefault,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-private val QuoteSheetSnapshotMax = LodySize.controlLg * 6
+internal val QuoteSheetCommentMinHeight = 88.dp
+
+/**
+ * Maximum height for the quote snapshot inside [QuoteSheet]: at most 45% of the sheet body
+ * (matching iOS `view.bounds.height * 0.45`), while reserving space for [minCommentHeight] and
+ * the remove button when [editing] so long expanded quotes never push the input off screen.
+ */
+internal fun quoteSheetSnapshotMaxHeight(
+    availableHeight: Dp,
+    editing: Boolean,
+    minCommentHeight: Dp = QuoteSheetCommentMinHeight,
+): Dp {
+    if (availableHeight <= 0.dp) return 0.dp
+    val reservedFooter = minCommentHeight + LodySpacing.md +
+        if (editing) LodySize.touchTarget + LodySpacing.md else 0.dp
+    val remaining = (availableHeight - reservedFooter).coerceAtLeast(0.dp)
+    return minOf(availableHeight * 0.45f, remaining)
+}
 
 /**
  * A quote block's full snapshot in a sheet, selectable and copyable; user messages are not quotable.

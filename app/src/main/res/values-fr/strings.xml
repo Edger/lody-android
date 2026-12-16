@@ -1339,6 +1339,7 @@
     <string name="workspace_mode_unconfirmed">Impossible de confirmer le chiffrement de l’espace de travail. Veuillez réessayer.</string>
     <string name="workspace_mode_retry">Réessayer</string>
     <string name="quote_action">Citer</string>
+    <string name="quote_cancel">Annuler</string>
     <string name="quote_add">Ajouter</string>
     <string name="quote_save">Enregistrer</string>
     <string name="quote_remove">Supprimer la citation</string>

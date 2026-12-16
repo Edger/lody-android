@@ -1282,6 +1282,7 @@
     <string name="workspace_mode_unconfirmed">ワークスペースの暗号化状態を確認できませんでした。再試行してください。</string>
     <string name="workspace_mode_retry">再試行</string>
     <string name="quote_action">引用</string>
+    <string name="quote_cancel">キャンセル</string>
     <string name="quote_add">追加</string>
     <string name="quote_save">保存</string>
     <string name="quote_remove">引用を削除</string>

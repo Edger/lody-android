@@ -1302,6 +1302,7 @@
     <string name="workspace_mode_unconfirmed">无法确认工作区加密状态，请重试。</string>
     <string name="workspace_mode_retry">重试</string>
     <string name="quote_action">引用</string>
+    <string name="quote_cancel">取消</string>
     <string name="quote_add">添加</string>
     <string name="quote_save">保存</string>
     <string name="quote_remove">删除引用</string>

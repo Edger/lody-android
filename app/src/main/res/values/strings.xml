@@ -1330,6 +1330,7 @@
     <string name="workspace_mode_unconfirmed">Unable to confirm workspace encryption. Please retry.</string>
     <string name="workspace_mode_retry">Retry</string>
     <string name="quote_action">Quote</string>
+    <string name="quote_cancel">Cancel</string>
     <string name="quote_add">Add</string>
     <string name="quote_save">Save</string>
     <string name="quote_remove">Remove quote</string>
