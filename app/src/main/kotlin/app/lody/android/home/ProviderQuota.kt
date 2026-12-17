@@ -1,20 +1,29 @@
 package app.lody.android.home
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.lody.android.R
 import app.lody.android.chat.ResetTime
 import app.lody.android.chat.usageWindowName
@@ -42,7 +51,7 @@ private fun quotaInk(window: UsageWindow): Color =
 @Composable
 private fun tabular(style: TextStyle) = style.copy(fontFeatureSettings = "tnum")
 
-/** `Remaining  5h ▬ 82%  7d ▬ 40%  +1`: the two tightest windows; tapping opens [ProviderQuotaSheet]. */
+/** Inset light-track quota strip: up to 2 equal-width windows (degrading to 1 on narrow widths), `+N` badge, and chevron; tapping opens [ProviderQuotaSheet]. */
 @Composable
 internal fun ProviderQuotaLine(quotas: List<UsageQuota>, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val windows = tightestQuotaWindows(quotas)
@@ -50,23 +59,98 @@ internal fun ProviderQuotaLine(quotas: List<UsageQuota>, onClick: () -> Unit, mo
     val colors = LodyTheme.colors
     val caption = LodyTheme.typography.caption
     val description = stringResource(R.string.settings_agent_quota_open)
-    Row(modifier.clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description }.padding(vertical = LodySpacing.xxs),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
-        Text(stringResource(R.string.settings_agent_quota_remaining), style = caption, color = colors.textSecondary)
-        windows.take(2).forEach { window ->
-            val ink = quotaInk(window)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs)) {
-                Text(window.duration?.let { usageWindowShortName(it) } ?: window.label ?: stringResource(R.string.usage_title), style = caption, color = colors.textSecondary, maxLines = 1)
-                LodyLinearProgressIndicator(
-                    progress = { (window.remaining() / 100).toFloat() },
-                    modifier = Modifier.width(LodySize.controlSm).clearAndSetSemantics {},
-                    color = ink,
-                    trackColor = colors.fillSecondary,
-                )
-                Text("${window.remaining().roundToInt()}%", style = tabular(caption), color = ink)
+    val shape = RoundedCornerShape(LodyRadius.md)
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    BoxWithConstraints(
+        modifier
+            .clip(shape)
+            .background(colors.fillTertiary)
+            .border(BorderStroke(Dp.Hairline, colors.borderSubtle.copy(alpha = 0.6f)), shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = LodySpacing.md, vertical = LodySpacing.sm),
+    ) {
+        val showTwoWindows = windows.size > 1 && maxWidth >= (190.dp * fontScale)
+        val visibleWindows = if (showTwoWindows) windows.take(2) else windows.take(1)
+        val extraCount = (windows.size - visibleWindows.size).coerceAtLeast(0)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
+        ) {
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                visibleWindows.forEachIndexed { index, window ->
+                    if (index > 0) {
+                        Box(
+                            Modifier
+                                .padding(horizontal = LodySpacing.sm)
+                                .width(Dp.Hairline)
+                                .height(22.dp)
+                                .background(colors.borderSubtle),
+                        )
+                    }
+                    val ink = quotaInk(window)
+                    val label = window.duration?.let { usageWindowShortName(it) }
+                        ?: window.label
+                        ?: stringResource(R.string.usage_title)
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(LodySpacing.xs),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
+                        ) {
+                            Text(
+                                text = label,
+                                style = caption,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${window.remaining().roundToInt()}%",
+                                style = tabular(caption),
+                                color = ink,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        LodyLinearProgressIndicator(
+                            progress = { (window.remaining() / 100).toFloat() },
+                            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                            color = ink,
+                            trackColor = colors.fillSecondary,
+                        )
+                    }
+                }
             }
+            if (extraCount > 0) {
+                Text(
+                    text = stringResource(R.string.settings_agent_quota_more, extraCount),
+                    style = tabular(caption),
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(LodyRadius.full))
+                        .background(colors.fillSecondary)
+                        .padding(horizontal = LodySpacing.xs + LodySpacing.xxs, vertical = LodySpacing.xxs),
+                )
+            }
+            Icon(
+                imageVector = LodyIcons.Forward,
+                contentDescription = null,
+                modifier = Modifier.size(LodyIconSize.xs),
+                tint = colors.iconTertiary,
+            )
         }
-        if (windows.size > 2) Text(stringResource(R.string.settings_agent_quota_more, windows.size - 2), style = tabular(caption), color = colors.textSecondary)
     }
 }
 
