@@ -715,7 +715,7 @@ internal fun providerError(code: String?): String = stringResource(when (code) {
 
 /** Rounded brand mark, name, kind/progress & quota strip, then refresh, the overflow menu and the disclosure chevron. */
 @Composable
-private fun ProviderRow(
+internal fun ProviderRow(
     provider: AgentProvider,
     catalog: List<ProviderCatalogEntry>,
     quotas: List<UsageQuota>,
@@ -729,27 +729,31 @@ private fun ProviderRow(
     val colors = LodyTheme.colors
     var menu by remember(provider.id) { mutableStateOf(false) }
     val kind = providerKind(provider, catalog).takeIf { it != provider.name }
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onEdit)
             .padding(start = LodySpacing.lg, end = LodySpacing.sm)
             .padding(vertical = LodySpacing.md / 2),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(LodyRadius.sm))
-                .background(colors.fillTertiary),
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AgentMark(provider.cliType, provider.agentType, colors.textPrimary, Modifier.size(20.dp))
-        }
-        Column(Modifier.weight(1f).padding(start = LodySpacing.md, end = LodySpacing.xs)) {
-            // Reserve the same space above any quota strip for the idle and progress states.
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(LodyRadius.sm))
+                    .background(colors.fillTertiary),
+                contentAlignment = Alignment.Center,
+            ) {
+                AgentMark(provider.cliType, provider.agentType, colors.textPrimary, Modifier.size(20.dp))
+            }
             Column(
-                Modifier.heightIn(min = LodySize.listRowTwoLine),
+                Modifier
+                    .weight(1f)
+                    .padding(start = LodySpacing.md, end = LodySpacing.xs)
+                    .heightIn(min = LodySize.listRowTwoLine),
                 verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs, Alignment.CenterVertically),
             ) {
                 Text(provider.name, style = LodyTheme.typography.body, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -764,36 +768,47 @@ private fun ProviderRow(
                     )
                 }
             }
-            if (quotas.isNotEmpty()) {
-                ProviderQuotaLine(quotas, onClick = onUsage)
-            }
-        }
-        if (actions.refreshVisible) {
-            // Same quiet trailing style as "…"; while this provider refreshes the glyph turns into
-            // progress and the secondary line names the model being read.
-            IconButton(enabled = actions.refreshEnabled, onClick = onRefresh) {
-                if (actions.refreshing) {
-                    CircularProgressIndicator(Modifier.size(LodyIconSize.sm), color = colors.iconSecondary, strokeWidth = 1.5.dp)
-                } else {
-                    Icon(
-                        LodyIcons.Refresh,
-                        stringResource(R.string.settings_agent_refresh_models),
-                        Modifier.size(LodyIconSize.sm),
-                        tint = if (actions.refreshEnabled) colors.iconSecondary else colors.iconTertiary,
-                    )
+            if (actions.refreshVisible) {
+                // Same quiet trailing style as "…"; while this provider refreshes the glyph turns into
+                // progress and the secondary line names the model being read.
+                IconButton(enabled = actions.refreshEnabled, onClick = onRefresh) {
+                    if (actions.refreshing) {
+                        CircularProgressIndicator(Modifier.size(LodyIconSize.sm), color = colors.iconSecondary, strokeWidth = 1.5.dp)
+                    } else {
+                        Icon(
+                            LodyIcons.Refresh,
+                            stringResource(R.string.settings_agent_refresh_models),
+                            Modifier.size(LodyIconSize.sm),
+                            tint = if (actions.refreshEnabled) colors.iconSecondary else colors.iconTertiary,
+                        )
+                    }
                 }
             }
-        }
-        if (actions.menuVisible) {
-            Box {
-                IconButton(enabled = actions.menuEnabled, onClick = { menu = true }) {
-                    Icon(LodyIcons.More, stringResource(R.string.settings_agent_more), Modifier.size(LodyIconSize.sm), tint = if (actions.menuEnabled) colors.iconSecondary else colors.iconTertiary)
-                }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.settings_agent_delete), color = colors.dangerDefault) }, onClick = { menu = false; onDelete() })
+            if (actions.menuVisible) {
+                Box {
+                    IconButton(enabled = actions.menuEnabled, onClick = { menu = true }) {
+                        Icon(LodyIcons.More, stringResource(R.string.settings_agent_more), Modifier.size(LodyIconSize.sm), tint = if (actions.menuEnabled) colors.iconSecondary else colors.iconTertiary)
+                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.settings_agent_delete), color = colors.dangerDefault) }, onClick = { menu = false; onDelete() })
+                    }
                 }
             }
+            Icon(LodyIcons.Forward, null, Modifier.padding(horizontal = LodySpacing.sm).size(LodyIconSize.sm), tint = colors.iconTertiary)
         }
-        Icon(LodyIcons.Forward, null, Modifier.padding(horizontal = LodySpacing.sm).size(LodyIconSize.sm), tint = colors.iconTertiary)
+        if (quotas.isNotEmpty()) {
+            ProviderQuotaLine(
+                quotas = quotas,
+                onClick = onUsage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = LodyLayout.childIndent,
+                        end = LodySpacing.sm,
+                        top = LodySpacing.xxs,
+                        bottom = LodySpacing.xs,
+                    ),
+            )
+        }
     }
 }

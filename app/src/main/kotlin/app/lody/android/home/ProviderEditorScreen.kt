@@ -444,7 +444,7 @@ private fun ProviderHeaderCard(
         }
 
         if (!draft.isNew && quotas.isNotEmpty()) {
-            ProviderQuotaLine(quotas, onClick = onQuotaTap)
+            ProviderQuotaLine(quotas, onClick = onQuotaTap, modifier = Modifier.fillMaxWidth())
         }
 
         if (!draft.isNew) {
