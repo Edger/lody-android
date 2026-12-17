@@ -59,6 +59,9 @@ import app.lody.android.today.TodayCommandOutcome
 import app.lody.android.today.TodayExtractOutput
 import app.lody.android.today.TodayFocusTarget
 import app.lody.android.today.TodayMentionRef
+import app.lody.android.today.TodayGfmTable
+import app.lody.android.today.TodayNodeKind
+import app.lody.android.today.TodayTableAlign
 import app.lody.android.today.TodayNodeRow
 import app.lody.android.today.TodayPageModel
 import app.lody.android.today.TodayPasteKind
@@ -402,6 +405,13 @@ internal class RustCloudRuntime internal constructor(
                         markdownWithAncestors = res.markdownWithAncestors,
                     ),
                 )
+            }
+            is RuntimeCommand.TodayResolveImage -> {
+                ensurePlaintextTodayAllowed()
+                val path = callNative(ioDispatcher) {
+                    client.todayResolveImage(scope.workspaceId, command.userId, command.date, command.nodeId)
+                }
+                return RuntimeResult.TodayImageFile(path)
             }
             is RuntimeCommand.TodayAppendSession -> {
                 ensurePlaintextTodayAllowed()
@@ -1782,6 +1792,26 @@ internal class RustCloudRuntime internal constructor(
             MobileTodayTodoState.TODO -> TodayTodo.Todo
             MobileTodayTodoState.DONE -> TodayTodo.Done
             null -> null
+        },
+        kind = when (row.kind) {
+            MobileTodayNodeKind.TEXT -> TodayNodeKind.Text
+            MobileTodayNodeKind.CODE -> TodayNodeKind.Code
+            MobileTodayNodeKind.TABLE -> TodayNodeKind.Table
+        },
+        lang = row.lang,
+        image = row.image?.toToday(),
+        table = row.table?.let { grid ->
+            TodayGfmTable(
+                header = grid.header,
+                alignments = grid.header.indices.map { index ->
+                    when (grid.align.getOrNull(index)) {
+                        MobileTodayTableAlign.CENTER -> TodayTableAlign.Center
+                        MobileTodayTableAlign.RIGHT -> TodayTableAlign.End
+                        MobileTodayTableAlign.LEFT, null -> TodayTableAlign.Start
+                    }
+                },
+                rows = grid.rows.map { cells -> List(grid.header.size) { index -> cells.getOrElse(index) { "" } } },
+            )
         },
     )
 
