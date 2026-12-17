@@ -130,7 +130,7 @@ private fun UsageMeter(label: String, percent: Double) {
             Text(label, style = LodyTheme.typography.caption, modifier = Modifier.weight(1f))
             Text(used, style = LodyTheme.typography.caption)
         }
-        LinearProgressIndicator(progress = { (percent / 100).toFloat() }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label: $used" }, color = LodyTheme.colors.textSecondary, trackColor = LodyTheme.colors.fillSecondary)
+        LodyLinearProgressIndicator(progress = { (percent / 100).toFloat() }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = "$label: $used" }, color = LodyTheme.colors.textSecondary, trackColor = LodyTheme.colors.fillSecondary)
     }
 }
 

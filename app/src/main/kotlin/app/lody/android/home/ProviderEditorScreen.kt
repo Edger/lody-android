@@ -511,9 +511,9 @@ private fun ProviderHeaderCard(
                 }
             }
             if (draft.refreshingModels && draft.refreshTotal > 0) {
-                LinearProgressIndicator(
+                LodyLinearProgressIndicator(
                     progress = { draft.refreshIndex.toFloat() / draft.refreshTotal.coerceAtLeast(1) },
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(LodyRadius.full)),
+                    modifier = Modifier.fillMaxWidth(),
                     color = colors.accentFg,
                     trackColor = colors.fillTertiary,
                 )
