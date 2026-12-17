@@ -3,15 +3,15 @@ package app.lody.android.chat
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.text.selection.SelectionState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,7 +46,6 @@ import androidx.compose.foundation.text.selection.rememberSelectionState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -65,6 +64,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -80,8 +80,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.BreakIterator
 import app.lody.android.R
+import app.lody.android.designsystem.LocalLodyBackdrop
+import app.lody.android.designsystem.LocalLodyGlassPage
 import app.lody.android.designsystem.LodyButton
-import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
 import app.lody.android.designsystem.LodyLayout
 import app.lody.android.designsystem.LodyRadius
@@ -145,7 +146,7 @@ internal object MessageQuotes {
      * passages are bounded, then collapses whitespace runs into single spaces and trims.
      */
     fun excerpt(snapshot: String, maxChars: Int = 240): String {
-        val prefix = snapshot.takeGraphemes(maxChars)
+        val prefix = snapshot.trimStart().takeGraphemes(maxChars)
         val out = StringBuilder(prefix.length)
         var inWhitespace = true
         for (ch in prefix) {
@@ -624,8 +625,8 @@ internal val QuoteBarWidth = LodyStroke.focus + LodyStroke.default
 @Composable
 internal fun QuoteSheet(snapshot: String, comment: String, editing: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit, onRemove: () -> Unit) {
     val colors = LodyTheme.colors
-    var text by remember(snapshot) { mutableStateOf(comment) }
-    var expanded by remember(snapshot) { mutableStateOf(false) }
+    var text by rememberSaveable(snapshot, comment) { mutableStateOf(comment) }
+    var expanded by rememberSaveable(snapshot) { mutableStateOf(false) }
     var overflowing by remember(snapshot) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -645,170 +646,145 @@ internal fun QuoteSheet(snapshot: String, comment: String, editing: Boolean, onD
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 4.dp)
+                        .size(width = QuoteSheetGrabberWidth, height = QuoteSheetGrabberHeight)
                         .clip(CircleShape)
                         .background(colors.borderStrong),
                 )
             }
         },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.92f)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                .padding(horizontal = LodySpacing.lg)
-                .padding(bottom = LodySpacing.md),
-        ) {
-            // Focus the comment field and raise the soft keyboard once the sheet attaches.
-            LaunchedEffect(Unit) {
-                androidx.compose.runtime.withFrameNanos { }
-                runCatching { focus.requestFocus() }
-                keyboard?.show()
-            }
-
-            Box(
+        CompositionLocalProvider(LocalLodyBackdrop provides null, LocalLodyGlassPage provides colors.bgBase) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = LodySize.touchTarget),
+                    .fillMaxHeight(0.92f)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                    .padding(horizontal = LodySpacing.lg)
+                    .padding(bottom = LodySpacing.md),
             ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .heightIn(min = LodySize.touchTarget)
-                        .clip(RoundedCornerShape(LodyRadius.sm))
-                        .clickable(role = Role.Button, onClick = onDismiss)
-                        .padding(end = LodySpacing.sm),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = stringResource(R.string.quote_cancel),
-                        style = LodyTheme.typography.body,
-                        color = colors.textPrimary,
-                    )
+                // Focus the comment field and raise the soft keyboard once the sheet attaches.
+                LaunchedEffect(Unit) {
+                    androidx.compose.runtime.withFrameNanos { }
+                    runCatching { focus.requestFocus() }
+                    keyboard?.show()
                 }
-                Text(
-                    text = stringResource(R.string.quote_action),
-                    style = LodyTheme.typography.headline,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .semantics { heading() },
-                )
-                LodyButton(
-                    onClick = { onSave(text.trim()) },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.bgInverse,
-                        contentColor = colors.textInverse,
-                    ),
-                    contentPadding = PaddingValues(horizontal = LodySpacing.md, vertical = LodySpacing.xs),
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .defaultMinSize(minWidth = 1.dp, minHeight = LodySize.sectionHeader),
-                ) {
-                    Text(stringResource(if (editing) R.string.quote_save else R.string.quote_add))
-                }
-            }
 
-            Spacer(Modifier.height(LodySpacing.lg))
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {
-                val snapshotMaxHeight = quoteSheetSnapshotMaxHeight(
-                    availableHeight = maxHeight,
+                QuoteSheetTopBar(
                     editing = editing,
+                    onDismiss = onDismiss,
+                    onSave = { onSave(text.trim()) },
                 )
-                Column(Modifier.fillMaxSize()) {
-                    val shown = stringResource(R.string.quote_snapshot)
+
+                Spacer(Modifier.height(LodySpacing.lg))
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                ) {
+                    val showToggle = overflowing || expanded
+                    val snapshotMaxHeight = quoteSheetSnapshotMaxHeight(
+                        availableHeight = maxHeight,
+                        editing = editing,
+                        showToggle = showToggle,
+                    )
+                    val minFooterHeight = QuoteSheetCommentMinHeight +
+                        if (editing) LodySpacing.md + LodySize.touchTarget else 0.dp
+                    val tightLandscape = maxHeight < minFooterHeight
+
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = snapshotMaxHeight)
-                            .verticalScroll(rememberScrollState())
-                            .semantics { contentDescription = shown },
+                            .fillMaxSize()
+                            .then(if (tightLandscape) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     ) {
-                        QuoteSnapshot(
-                            snapshot,
-                            maxLines = if (expanded) Int.MAX_VALUE else 4,
-                            onOverflow = { if (!expanded) overflowing = it },
-                        )
-                    }
-                    if (overflowing || expanded) {
-                        Spacer(Modifier.height(LodySpacing.xs))
-                        Text(
-                            text = stringResource(if (expanded) R.string.message_show_less else R.string.message_show_more),
-                            style = LodyTheme.typography.footnote,
-                            color = colors.textSecondary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(LodyRadius.sm))
-                                .clickable(role = Role.Button) { expanded = !expanded }
-                                .padding(vertical = LodySpacing.xs, horizontal = LodySpacing.xxs),
-                        )
-                    }
-
-                    Spacer(Modifier.height(LodySpacing.md))
-
-                    val commentScroll = rememberScrollState()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .heightIn(min = QuoteSheetCommentMinHeight)
-                            .clip(RoundedCornerShape(LodyRadius.lg))
-                            .background(colors.bgSunken)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
+                        if (snapshotMaxHeight > 0.dp) {
+                            val shown = stringResource(R.string.quote_snapshot)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = snapshotMaxHeight)
+                                    .verticalScroll(rememberScrollState())
+                                    .semantics { contentDescription = shown },
                             ) {
-                                runCatching { focus.requestFocus() }
-                                keyboard?.show()
+                                QuoteSnapshot(
+                                    snapshot,
+                                    maxLines = if (expanded) Int.MAX_VALUE else 4,
+                                    onOverflow = { if (!expanded) overflowing = it },
+                                )
                             }
-                            .padding(LodySpacing.md),
-                    ) {
-                        BasicTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            textStyle = LodyTheme.typography.body.copy(color = colors.textPrimary),
-                            cursorBrush = SolidColor(colors.accentDefault),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(commentScroll)
-                                .focusRequester(focus),
-                            decorationBox = { innerTextField ->
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-                                    if (text.isEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.quote_comment_placeholder),
-                                            style = LodyTheme.typography.body,
-                                            color = colors.textPlaceholder,
-                                        )
-                                    }
-                                    innerTextField()
-                                }
-                            },
-                        )
-                    }
+                            if (showToggle) {
+                                Spacer(Modifier.height(LodySpacing.xs))
+                                Text(
+                                    text = stringResource(if (expanded) R.string.message_show_less else R.string.message_show_more),
+                                    style = LodyTheme.typography.footnote,
+                                    color = colors.textSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(LodyRadius.sm))
+                                        .clickable(role = Role.Button) { expanded = !expanded }
+                                        .padding(vertical = LodySpacing.xs, horizontal = LodySpacing.xxs),
+                                )
+                            }
+                            Spacer(Modifier.height(LodySpacing.md))
+                        }
 
-                    if (editing) {
-                        Spacer(Modifier.height(LodySpacing.md))
+                        val commentScroll = rememberScrollState()
+                        val commentPlaceholder = stringResource(R.string.quote_comment_placeholder)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = LodySize.touchTarget)
-                                .clip(RoundedCornerShape(LodyRadius.md))
-                                .clickable(role = Role.Button, onClick = onRemove),
-                            contentAlignment = Alignment.Center,
+                                .then(
+                                    if (tightLandscape) Modifier.height(QuoteSheetCommentMinHeight)
+                                    else Modifier.weight(1f).heightIn(min = QuoteSheetCommentMinHeight),
+                                )
+                                .clip(RoundedCornerShape(LodyRadius.lg))
+                                .background(colors.bgSunken),
                         ) {
-                            Text(
-                                text = stringResource(R.string.quote_remove),
-                                style = LodyTheme.typography.body,
-                                color = colors.dangerDefault,
+                            BasicTextField(
+                                value = text,
+                                onValueChange = { text = it },
+                                textStyle = LodyTheme.typography.body.copy(color = colors.textPrimary),
+                                cursorBrush = SolidColor(colors.accentDefault),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(commentScroll)
+                                    .focusRequester(focus)
+                                    .semantics { contentDescription = commentPlaceholder },
+                                decorationBox = { innerTextField ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(LodySpacing.md),
+                                        contentAlignment = Alignment.TopStart,
+                                    ) {
+                                        if (text.isEmpty()) {
+                                            Text(
+                                                text = commentPlaceholder,
+                                                style = LodyTheme.typography.body,
+                                                color = colors.textPlaceholder,
+                                            )
+                                        }
+                                        innerTextField()
+                                    }
+                                },
                             )
+                        }
+
+                        if (editing) {
+                            Spacer(Modifier.height(LodySpacing.md))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = LodySize.touchTarget)
+                                    .clip(RoundedCornerShape(LodyRadius.md))
+                                    .clickable(role = Role.Button, onClick = onRemove),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.quote_remove),
+                                    style = LodyTheme.typography.body,
+                                    color = colors.dangerDefault,
+                                )
+                            }
                         }
                     }
                 }
@@ -817,21 +793,114 @@ internal fun QuoteSheet(snapshot: String, comment: String, editing: Boolean, onD
     }
 }
 
+/**
+ * Three-slot header for [QuoteSheet]: centers the title when room allows and constrains it cleanly
+ * between the leading Cancel and trailing Add/Save buttons on narrow screens or large font scales.
+ */
+@Composable
+private fun QuoteSheetTopBar(
+    editing: Boolean,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val colors = LodyTheme.colors
+    val gap = LodySpacing.sm
+    Layout(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = LodySize.touchTarget),
+        content = {
+            Box(
+                modifier = Modifier
+                    .heightIn(min = LodySize.touchTarget)
+                    .clip(RoundedCornerShape(LodyRadius.sm))
+                    .clickable(role = Role.Button, onClick = onDismiss)
+                    .padding(end = LodySpacing.sm),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = stringResource(R.string.quote_cancel),
+                    style = LodyTheme.typography.body,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = stringResource(R.string.quote_action),
+                style = LodyTheme.typography.headline,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            LodyButton(
+                onClick = onSave,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.bgInverse,
+                    contentColor = colors.textInverse,
+                ),
+                contentPadding = PaddingValues(horizontal = LodySpacing.md, vertical = LodySpacing.xs),
+                modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = QuoteSheetActionMinHeight),
+            ) {
+                Text(
+                    text = stringResource(if (editing) R.string.quote_save else R.string.quote_add),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val gapPx = gap.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val startPlaceable = measurables[0].measure(loose)
+        val endPlaceable = measurables[2].measure(loose)
+        val centerMaxWidth = (constraints.maxWidth - startPlaceable.width - endPlaceable.width - gapPx * 2)
+            .coerceAtLeast(0)
+        val centerPlaceable = measurables[1].measure(loose.copy(maxWidth = centerMaxWidth))
+        val height = maxOf(
+            constraints.minHeight,
+            startPlaceable.height,
+            centerPlaceable.height,
+            endPlaceable.height,
+        )
+        layout(constraints.maxWidth, height) {
+            startPlaceable.placeRelative(0, (height - startPlaceable.height) / 2)
+            endPlaceable.placeRelative(constraints.maxWidth - endPlaceable.width, (height - endPlaceable.height) / 2)
+            val minCenterX = startPlaceable.width + gapPx
+            val maxCenterX = (constraints.maxWidth - endPlaceable.width - gapPx - centerPlaceable.width)
+                .coerceAtLeast(minCenterX)
+            val centerX = ((constraints.maxWidth - centerPlaceable.width) / 2)
+                .coerceIn(minCenterX, maxCenterX)
+            centerPlaceable.placeRelative(centerX, (height - centerPlaceable.height) / 2)
+        }
+    }
+}
+
+private val QuoteSheetGrabberWidth = 36.dp
+private val QuoteSheetGrabberHeight = 4.dp
+private val QuoteSheetActionMinHeight = 36.dp
 internal val QuoteSheetCommentMinHeight = 88.dp
+internal val QuoteSheetToggleReserveHeight = 28.dp
 
 /**
  * Maximum height for the quote snapshot inside [QuoteSheet]: at most 45% of the sheet body
- * (matching iOS `view.bounds.height * 0.45`), while reserving space for [minCommentHeight] and
- * the remove button when [editing] so long expanded quotes never push the input off screen.
+ * (matching iOS `view.bounds.height * 0.45`), while reserving space for [showToggle] when visible,
+ * [minCommentHeight], and the remove button when [editing] so long expanded quotes never push the
+ * input off screen.
  */
 internal fun quoteSheetSnapshotMaxHeight(
     availableHeight: Dp,
     editing: Boolean,
+    showToggle: Boolean = false,
     minCommentHeight: Dp = QuoteSheetCommentMinHeight,
+    toggleHeight: Dp = QuoteSheetToggleReserveHeight,
 ): Dp {
     if (availableHeight <= 0.dp) return 0.dp
-    val reservedFooter = minCommentHeight + LodySpacing.md +
-        if (editing) LodySize.touchTarget + LodySpacing.md else 0.dp
+    val toggleReserve = if (showToggle) LodySpacing.xs + toggleHeight else 0.dp
+    val reservedFooter = toggleReserve + LodySpacing.md + minCommentHeight +
+        if (editing) LodySpacing.md + LodySize.touchTarget else 0.dp
     val remaining = (availableHeight - reservedFooter).coerceAtLeast(0.dp)
     return minOf(availableHeight * 0.45f, remaining)
 }
@@ -875,6 +944,7 @@ internal fun QuoteCardChip(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = ComposerCompactTileSide,
+    openEnabled: Boolean = true,
     removeEnabled: Boolean = true,
 ) {
     val remove = stringResource(R.string.chat_attach_remove)
@@ -883,11 +953,12 @@ internal fun QuoteCardChip(
     val comment = remember(card.comment) {
         card.comment.lineSequence().firstOrNull { it.isNotBlank() }?.trim()
     }
+    val subtitle = comment ?: stringResource(R.string.quote_comment_placeholder)
     ComposerTextTile(
         icon = LodyIcons.Quote,
         title = excerpt,
-        subtitle = comment ?: stringResource(R.string.quote_comment_placeholder),
-        contentDescription = "$label: ${excerpt.take(80)}",
+        subtitle = subtitle,
+        contentDescription = "$label: ${excerpt.take(80)}, $subtitle",
         clickLabel = label,
         removeLabel = "$remove $label",
         removeEnabled = removeEnabled,
@@ -895,5 +966,6 @@ internal fun QuoteCardChip(
         onRemove = onRemove,
         modifier = modifier,
         height = height,
+        openEnabled = openEnabled,
     )
 }

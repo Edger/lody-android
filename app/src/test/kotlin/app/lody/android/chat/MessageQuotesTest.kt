@@ -220,6 +220,7 @@ class MessageQuotesTest {
 
     @Test fun excerptCollapsesWhitespaceAndCapsGraphemes() {
         assertEquals("hello world", MessageQuotes.excerpt("  hello\n\t \u00A0world \n "))
+        assertEquals("hello world", MessageQuotes.excerpt(" ".repeat(260) + "hello world"))
         assertEquals("", MessageQuotes.excerpt("   \n\t  "))
         assertEquals("😀".repeat(240), MessageQuotes.excerpt("😀".repeat(300)))
         assertEquals("é".repeat(240), MessageQuotes.excerpt("é".repeat(300)))
@@ -230,9 +231,11 @@ class MessageQuotesTest {
         assertEquals(0.dp, quoteSheetSnapshotMaxHeight((-10).dp, editing = true))
         // Tall body: capped at 45% of availableHeight.
         assertEquals(180.dp, quoteSheetSnapshotMaxHeight(400.dp, editing = false))
-        assertEquals(180.dp, quoteSheetSnapshotMaxHeight(400.dp, editing = true))
-        // Tight body (e.g. IME raised): reserves 88dp comment + 12dp gap (+ 44dp + 12dp when editing).
-        assertEquals(44.dp, quoteSheetSnapshotMaxHeight(200.dp, editing = true))
-        assertEquals(90.dp, quoteSheetSnapshotMaxHeight(200.dp, editing = false))
+        assertEquals(180.dp, quoteSheetSnapshotMaxHeight(400.dp, editing = true, showToggle = true))
+        // Tight body (e.g. IME raised): reserves 88dp comment + 12dp gap (+ 44dp + 12dp when editing, + 4dp + 28dp when toggle shown).
+        assertEquals(44.dp, quoteSheetSnapshotMaxHeight(200.dp, editing = true, showToggle = false))
+        assertEquals(12.dp, quoteSheetSnapshotMaxHeight(200.dp, editing = true, showToggle = true))
+        assertEquals(90.dp, quoteSheetSnapshotMaxHeight(200.dp, editing = false, showToggle = false))
+        assertEquals(0.dp, quoteSheetSnapshotMaxHeight(140.dp, editing = true, showToggle = true))
     }
 }
