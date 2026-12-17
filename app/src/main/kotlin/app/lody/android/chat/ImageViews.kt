@@ -677,9 +677,11 @@ private interface ViewerImage {
     val declaredMime: String?
     val data: Any?
     val memoryCacheKey: String?
+    val memoryCachePolicy: CachePolicy get() = CachePolicy.ENABLED
     val placeholderMemoryCacheKey: String?
     val diskCacheKey: String?
     val diskCachePolicy: CachePolicy
+    val sourceFile: File? get() = null
     suspend fun original(context: Context, imageLoader: ImageLoader): ByteArray?
 }
 
@@ -837,7 +839,7 @@ internal fun BytesImageViewer(
                 override val autoRetry: Boolean = false
                 override val declaredMime: String? = SessionFiles.mimeType(SessionFileRef("", fileName))
                 override val data: Any = bytes
-                override val memoryCacheKey: String = cacheKey
+                override val memoryCacheKey: String = "$cacheKey#full"
                 override val placeholderMemoryCacheKey: String = cacheKey
                 override val diskCacheKey: String? = null
                 override val diskCachePolicy: CachePolicy = CachePolicy.DISABLED
@@ -847,6 +849,51 @@ internal fun BytesImageViewer(
     }
     MediaImageViewer(items, 0) { onDismiss() }
 }
+
+/** Full-screen viewer for a downloaded image file on disk, with Copy, Save and Share. */
+@Composable
+internal fun FileImageViewer(
+    file: File,
+    fileName: String,
+    mimeType: String? = null,
+    onDismiss: () -> Unit,
+) {
+    val items = remember(file, fileName, mimeType) {
+        listOf(
+            object : ViewerImage {
+                override val id: String = file.absolutePath
+                override val fileName: String = fileName
+                override val available: Boolean = true
+                override val allowSave: Boolean = true
+                override val autoRetry: Boolean = false
+                override val declaredMime: String? =
+                    mimeType?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+                        ?: SessionFiles.mimeType(SessionFileRef("", fileName))
+                override val data: Any = file
+                override val memoryCacheKey: String? = null
+                override val memoryCachePolicy: CachePolicy = CachePolicy.DISABLED
+                override val placeholderMemoryCacheKey: String? = null
+                override val diskCacheKey: String? = null
+                override val diskCachePolicy: CachePolicy = CachePolicy.DISABLED
+                override val sourceFile: File = file
+                override suspend fun original(context: Context, imageLoader: ImageLoader): ByteArray? =
+                    withContext(Dispatchers.IO) {
+                        if (!file.isFile || file.length() > MAX_ORIGINAL_BYTES) return@withContext null
+                        try {
+                            file.readBytes()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+            },
+        )
+    }
+    MediaImageViewer(items, 0) { onDismiss() }
+}
+
+private const val MAX_ORIGINAL_BYTES = 32L * 1024L * 1024L
 
 @Composable
 private fun MediaImageViewer(images: List<ViewerImage>, start: Int, onDismiss: (Int) -> Unit) {
@@ -971,6 +1018,7 @@ private fun ZoomablePage(image: ViewerImage, current: Boolean, onZoom: (Boolean)
                 .scale(Scale.FIT)
                 .apply {
                     image.memoryCacheKey?.let { memoryCacheKey(it) }
+                    memoryCachePolicy(image.memoryCachePolicy)
                     image.diskCacheKey?.let { diskCacheKey(it) }
                     diskCachePolicy(image.diskCachePolicy)
                     image.placeholderMemoryCacheKey?.let { placeholderKey ->
@@ -1111,30 +1159,81 @@ private object ImageActions {
     ) {
         if (!image.available) { toast(context, R.string.chat_image_unavailable); return }
         scope.launch {
+            val sourceFile = image.sourceFile
+            if (sourceFile != null) {
+                val valid = withContext(Dispatchers.IO) { sourceFile.isFile }
+                if (!valid) { toast(context, R.string.chat_image_unavailable); return@launch }
+                val mime = withContext(Dispatchers.IO) { mimeFromFile(sourceFile, image.fileName, image.declaredMime) }
+                when (kind) {
+                    Kind.COPY -> {
+                        val uri = copyOrShareFile(context, image.fileName, mime) { target ->
+                            sourceFile.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                        } ?: return@launch
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, image.fileName, uri))
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(context, R.string.chat_image_copied)
+                    }
+                    Kind.SAVE -> {
+                        val saved = withContext(Dispatchers.IO) {
+                            saveStream(context, image.fileName, mime) { output ->
+                                sourceFile.inputStream().use { input -> input.copyTo(output) }
+                            }
+                        }
+                        toast(context, if (saved) R.string.chat_image_saved else R.string.chat_image_save_failed)
+                    }
+                    Kind.SHARE -> {
+                        val uri = copyOrShareFile(context, image.fileName, mime) { target ->
+                            sourceFile.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output) } }
+                        } ?: return@launch
+                        shareUri(context, image.fileName, mime, uri)
+                    }
+                }
+                return@launch
+            }
             val bytes = try { image.original(context, imageLoader) } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
             if (bytes == null) { toast(context, R.string.chat_image_unavailable); return@launch }
-            val mime = mime(bytes, image.fileName, image.declaredMime)
+            val mime = withContext(Dispatchers.IO) { mime(bytes, image.fileName, image.declaredMime) }
             when (kind) {
                 Kind.COPY -> {
-                    val uri = withContext(Dispatchers.IO) { file(context, image.fileName, bytes, mime) }
+                    val uri = copyOrShareFile(context, image.fileName, mime) { target -> target.writeBytes(bytes) } ?: return@launch
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     clipboard.setPrimaryClip(ClipData.newUri(context.contentResolver, image.fileName, uri))
                     // Android 13+ confirms clipboard writes itself.
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(context, R.string.chat_image_copied)
                 }
                 Kind.SAVE -> {
-                    val saved = withContext(Dispatchers.IO) { save(context, image.fileName, bytes, mime) }
+                    val saved = withContext(Dispatchers.IO) {
+                        saveStream(context, image.fileName, mime) { output -> output.write(bytes) }
+                    }
                     toast(context, if (saved) R.string.chat_image_saved else R.string.chat_image_save_failed)
                 }
                 Kind.SHARE -> {
-                    val uri = withContext(Dispatchers.IO) { file(context, image.fileName, bytes, mime) }
-                    val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    send.clipData = ClipData.newRawUri(image.fileName, uri)
-                    context.startActivity(Intent.createChooser(send, null))
+                    val uri = copyOrShareFile(context, image.fileName, mime) { target -> target.writeBytes(bytes) } ?: return@launch
+                    shareUri(context, image.fileName, mime, uri)
                 }
             }
         }
+    }
+
+    private suspend fun copyOrShareFile(
+        context: Context,
+        fileName: String,
+        mime: String,
+        write: (File) -> Unit,
+    ): Uri? = try {
+        withContext(Dispatchers.IO) { file(context, fileName, mime, write) }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: Exception) {
+        toast(context, R.string.chat_image_unavailable)
+        null
+    }
+
+    private fun shareUri(context: Context, fileName: String, mime: String, uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(fileName, uri)
+        context.startActivity(Intent.createChooser(send, null))
     }
 
     private fun toast(context: Context, text: Int) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -1142,7 +1241,17 @@ private object ImageActions {
     private fun mime(bytes: ByteArray, fileName: String, declaredMime: String?): String {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val probed = bounds.outMimeType?.substringBefore(';')?.trim()?.lowercase()
+        return resolveMime(bounds.outMimeType, fileName, declaredMime)
+    }
+
+    private fun mimeFromFile(file: File, fileName: String, declaredMime: String?): String {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        return resolveMime(bounds.outMimeType, fileName, declaredMime)
+    }
+
+    private fun resolveMime(probedMime: String?, fileName: String, declaredMime: String?): String {
+        val probed = probedMime?.substringBefore(';')?.trim()?.lowercase()
         if (!probed.isNullOrEmpty()) return if (probed == "image/jpg") "image/jpeg" else probed
         val declared = declaredMime?.substringBefore(';')?.trim()?.lowercase()
         if (!declared.isNullOrEmpty() && declared.startsWith("image/")) {
@@ -1167,16 +1276,21 @@ private object ImageActions {
     }
 
     /** A private cache copy behind `res/xml/shared_images.xml`; replaced on every action. */
-    private fun file(context: Context, fileName: String, bytes: ByteArray, mime: String): Uri {
+    private fun file(context: Context, fileName: String, mime: String, write: (File) -> Unit): Uri {
         val directory = File(context.cacheDir, "shared-images").apply { mkdirs() }
         directory.listFiles()?.forEach { it.delete() }
         val file = File(directory, name(fileName, mime))
-        file.writeBytes(bytes)
+        write(file)
         return FileProvider.getUriForFile(context, "${context.packageName}.images", file)
     }
 
     /** Android 10+: MediaStore needs no storage permission for the app's own new images. */
-    private fun save(context: Context, fileName: String, bytes: ByteArray, mime: String): Boolean {
+    private fun saveStream(
+        context: Context,
+        fileName: String,
+        mime: String,
+        write: (java.io.OutputStream) -> Unit,
+    ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -1187,9 +1301,12 @@ private object ImageActions {
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         return try {
-            resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: throw java.io.IOException("stream")
+            resolver.openOutputStream(uri)?.use(write) ?: throw java.io.IOException("stream")
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
             true
+        } catch (error: CancellationException) {
+            resolver.delete(uri, null, null)
+            throw error
         } catch (_: Exception) {
             resolver.delete(uri, null, null)
             false

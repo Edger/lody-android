@@ -13,6 +13,7 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import app.lody.android.R
@@ -175,6 +177,7 @@ internal fun FilePreviewContent(
     uriHandler: UriHandler,
     modifier: Modifier = Modifier,
     onCachedImageDecoded: (Long) -> Unit = {},
+    onImageClick: (() -> Unit)? = null,
 ) {
     if (source && body is SourceToggleable) {
         SelectableMonospaceLines(body.lines, modifier)
@@ -212,17 +215,28 @@ internal fun FilePreviewContent(
             cacheKey = body.cacheKey,
             contentDescription = body.contentDescription,
             onDecoded = onCachedImageDecoded,
+            onClick = onImageClick,
         )
         is FilePreviewBody.Image -> Column(
             modifier.verticalScroll(rememberScrollState()).padding(TranscriptMargin).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val openLabel = stringResource(R.string.chat_image_open)
+            val clickModifier = if (onImageClick != null) {
+                Modifier.clickable(
+                    onClickLabel = openLabel,
+                    role = Role.Image,
+                    onClick = onImageClick,
+                )
+            } else {
+                Modifier
+            }
             Image(
                 body.bitmap,
                 contentDescription = body.contentDescription,
                 // Cap at the image's logical size, as web `maxWidth: 100%`: a small
                 // image is not stretched to the sheet, a large one fits its width.
-                modifier = Modifier.widthIn(max = body.bitmap.width.dp).fillMaxWidth(),
+                modifier = Modifier.widthIn(max = body.bitmap.width.dp).fillMaxWidth().then(clickModifier),
                 contentScale = ContentScale.FillWidth,
             )
         }
