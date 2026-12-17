@@ -1,10 +1,8 @@
 package app.lody.android.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -58,9 +57,12 @@ internal fun ProviderQuotaLine(quotas: List<UsageQuota>, onClick: () -> Unit, mo
             val ink = quotaInk(window)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs)) {
                 Text(window.duration?.let { usageWindowShortName(it) } ?: window.label ?: stringResource(R.string.usage_title), style = caption, color = colors.textSecondary, maxLines = 1)
-                Box(Modifier.width(LodySize.controlSm).height(LodySize.progress).background(colors.fillSecondary, CircleShape)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth((window.remaining() / 100).toFloat()).background(ink, CircleShape))
-                }
+                LodyLinearProgressIndicator(
+                    progress = { (window.remaining() / 100).toFloat() },
+                    modifier = Modifier.width(LodySize.controlSm).clearAndSetSemantics {},
+                    color = ink,
+                    trackColor = colors.fillSecondary,
+                )
                 Text("${window.remaining().roundToInt()}%", style = tabular(caption), color = ink)
             }
         }
@@ -94,7 +96,7 @@ internal fun ProviderQuotaSheet(providerName: String, quotas: List<UsageQuota>, 
                                 Text(listOfNotNull(usageWindowName(window.duration), window.label).joinToString(" · "), Modifier.weight(1f), style = LodyTheme.typography.body, color = colors.textPrimary)
                                 Text(stringResource(R.string.settings_agent_quota_left, window.remaining().roundToInt()), style = tabular(LodyTheme.typography.footnote), color = ink)
                             }
-                            LinearProgressIndicator(progress = { (window.remaining() / 100).toFloat() }, modifier = Modifier.fillMaxWidth(), color = ink, trackColor = colors.fillSecondary)
+                            LodyLinearProgressIndicator(progress = { (window.remaining() / 100).toFloat() }, modifier = Modifier.fillMaxWidth(), color = ink, trackColor = colors.fillSecondary)
                             window.resetsAt?.let { ResetTime(it) }
                         }
                     }
