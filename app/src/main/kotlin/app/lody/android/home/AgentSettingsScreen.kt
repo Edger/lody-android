@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -28,11 +31,13 @@ import app.lody.android.cloud.CloudMachineDisplayInfo
 import app.lody.android.cloud.CloudMachineDisplayState
 import app.lody.android.designsystem.*
 import app.lody.android.navigation.BackGestureContent
+import app.lody.android.navigation.handoffBackSwipeAtLeadingEdge
 import app.lody.android.navigation.pushTransition
 import app.lody.android.navigation.rememberBackGesture
 import app.lody.android.runtime.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private sealed interface AgentRoute {
@@ -407,7 +412,7 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
 }
 
 @Composable
-private fun AgentListScreen(
+internal fun AgentListScreen(
     state: AgentSettingsState?,
     home: ChatListUiState,
     machine: ProviderMachine?,
@@ -442,33 +447,33 @@ private fun AgentListScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding() + LodySpacing.xs,
-                bottom = padding.calculateBottomPadding() + LodySpacing.xxl,
-            ),
-            verticalArrangement = Arrangement.spacedBy(LodySpacing.lg),
-        ) {
-            if (state?.error != null) {
-                item(key = "error") {
-                    Text(providerError(state.error), Modifier.padding(horizontal = LodyLayout.screenPaddingX), style = LodyTheme.typography.footnote, color = colors.dangerDefault)
-                }
-            }
-            if (state?.authRequired == true) {
-                item(key = "auth-required") {
-                    ProviderCardGroup {
-                        ProviderNavRow(
-                            title = stringResource(R.string.settings_agent_auth_required),
-                            icon = LodyIcons.Key,
-                            iconTint = colors.warningDefault,
-                            showChevron = false,
-                            onClick = null,
-                        )
+        if (machine == null || machines.isEmpty()) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    top = padding.calculateTopPadding() + LodySpacing.xs,
+                    bottom = padding.calculateBottomPadding() + LodySpacing.xxl,
+                ),
+                verticalArrangement = Arrangement.spacedBy(LodySpacing.lg),
+            ) {
+                if (state?.error != null) {
+                    item(key = "error") {
+                        Text(providerError(state.error), Modifier.padding(horizontal = LodyLayout.screenPaddingX), style = LodyTheme.typography.footnote, color = colors.dangerDefault)
                     }
                 }
-            }
-            if (machine == null) {
+                if (state?.authRequired == true) {
+                    item(key = "auth-required") {
+                        ProviderCardGroup {
+                            ProviderNavRow(
+                                title = stringResource(R.string.settings_agent_auth_required),
+                                icon = LodyIcons.Key,
+                                iconTint = colors.warningDefault,
+                                showChevron = false,
+                                onClick = null,
+                            )
+                        }
+                    }
+                }
                 item(key = "no-machines") {
                     ProviderCardGroup {
                         ProviderNavRow(
@@ -479,10 +484,79 @@ private fun AgentListScreen(
                         )
                     }
                 }
-            } else {
-                // Horizontal 1-tap Machine Pill Strip (icon + presence dot + name + lock, zero prose)
-                item(key = "machine-strip") {
+            }
+        } else {
+            val selectedIndex = machines.indexOfFirst { it.id == machine.id }.coerceAtLeast(0)
+            val stripState = rememberLazyListState()
+            val pagerState = rememberPagerState(initialPage = selectedIndex) { machines.size }
+            val pagerScope = rememberCoroutineScope()
+            var pendingTargetMachineId by remember { mutableStateOf<String?>(null) }
+            var anchoringPage by remember { mutableStateOf(false) }
+            val currentMachines by rememberUpdatedState(machines)
+            val currentMachineId by rememberUpdatedState(machine.id)
+            val currentPendingId by rememberUpdatedState(pendingTargetMachineId)
+            val currentAnchoring by rememberUpdatedState(anchoringPage)
+
+            LaunchedEffect(selectedIndex) {
+                stripState.animateScrollToItem(selectedIndex)
+            }
+            LaunchedEffect(machines, machine.id) {
+                val targetIndex = machines.indexOfFirst { it.id == machine.id }
+                if (targetIndex < 0) {
+                    pendingTargetMachineId = null
+                    return@LaunchedEffect
+                }
+                if (pendingTargetMachineId != null) {
+                    if (pendingTargetMachineId == machine.id && pagerState.currentPage == targetIndex && !pagerState.isScrollInProgress) {
+                        pendingTargetMachineId = null
+                    }
+                    return@LaunchedEffect
+                }
+                if (pagerState.currentPage != targetIndex && !pagerState.isScrollInProgress) {
+                    anchoringPage = true
+                    try {
+                        pagerState.scrollToPage(targetIndex)
+                    } finally {
+                        anchoringPage = false
+                    }
+                }
+            }
+            LaunchedEffect(pagerState) {
+                snapshotFlow { pagerState.currentPage }
+                    .drop(1)
+                    .collect { page ->
+                        if (currentAnchoring || currentPendingId != null) return@collect
+                        val target = currentMachines.getOrNull(page) ?: return@collect
+                        if (target.id != currentMachineId) {
+                            onSelectMachine(target.id)
+                        }
+                    }
+            }
+
+            Column(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = padding.calculateTopPadding() + LodySpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(LodySpacing.md),
+                ) {
+                    if (state?.error != null) {
+                        Text(providerError(state.error), Modifier.padding(horizontal = LodyLayout.screenPaddingX), style = LodyTheme.typography.footnote, color = colors.dangerDefault)
+                    }
+                    if (state?.authRequired == true) {
+                        ProviderCardGroup {
+                            ProviderNavRow(
+                                title = stringResource(R.string.settings_agent_auth_required),
+                                icon = LodyIcons.Key,
+                                iconTint = colors.warningDefault,
+                                showChevron = false,
+                                onClick = null,
+                            )
+                        }
+                    }
+                    // Horizontal 1-tap Machine Pill Strip (icon + presence dot + name + lock, zero prose)
                     LazyRow(
+                        state = stripState,
                         contentPadding = PaddingValues(horizontal = LodyLayout.screenPaddingX),
                         horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
                     ) {
@@ -491,75 +565,117 @@ private fun AgentListScreen(
                                 machine = item,
                                 cloudInfo = cloudInfoMap[item.id],
                                 selected = item.id == machine.id,
-                                onClick = { onSelectMachine(item.id) },
+                                onClick = {
+                                    val clickedIndex = machines.indexOfFirst { it.id == item.id }
+                                    pendingTargetMachineId = item.id
+                                    onSelectMachine(item.id)
+                                    if (clickedIndex >= 0) {
+                                        pagerScope.launch {
+                                            try {
+                                                pagerState.animateScrollToPage(clickedIndex)
+                                            } finally {
+                                                if (pendingTargetMachineId == item.id) pendingTargetMachineId = null
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                     }
                 }
 
-                val machineCloudInfo = cloudInfoMap[machine.id]
-                if (machineCloudInfo != null && machineCloudInfo.displayState != CloudMachineDisplayState.AWAKE) {
-                    item(key = "cloud-waking-hint") {
-                        LodyFormNotice(
-                            lines = listOf(stringResource(R.string.cloud_machines_waking_agent_config_hint)),
-                            tone = LodyNoticeTone.Warning,
-                            modifier = Modifier.padding(horizontal = LodyLayout.screenPaddingX),
-                        )
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .handoffBackSwipeAtLeadingEdge(
+                            canSwipeBack = {
+                                pagerState.currentPage == 0 && pagerState.currentPageOffsetFraction <= 0f
+                            },
+                        ),
+                    key = { machines[it].id },
+                    userScrollEnabled = machines.size > 1,
+                    overscrollEffect = null,
+                    beyondViewportPageCount = 1,
+                ) { page ->
+                    val pageMachine = machines[page]
+                    val pageCloudInfo = cloudInfoMap[pageMachine.id]
+                    val pageCanChange = state?.canChange(pageMachine, readyCloudIds) == true
+                    val pageProviders = data?.providers.orEmpty().filter {
+                        it.machineId == pageMachine.id && !(it.cliType == "builtin" && it.agentType == "sorbet")
                     }
-                }
-
-                // Providers Card (unreleased Lody Agent / sorbet hidden on mobile)
-                val providers = data?.providers.orEmpty().filter {
-                    it.machineId == machine.id && !(it.cliType == "builtin" && it.agentType == "sorbet")
-                }
-                item(key = "providers-card") {
-                    ProviderCardGroup(stringResource(R.string.settings_agent_providers)) {
-                        // The machine keeps every launch field itself; say why this device may not change them.
-                        agentBlockMessage(machine)?.let { message ->
-                            ProviderNavRow(title = message, icon = LodyIcons.Lock, showChevron = false, onClick = null)
-                            ProviderCardDivider()
-                        }
-                        if (providers.isEmpty()) {
-                            ProviderNavRow(
-                                title = stringResource(R.string.settings_agent_empty),
-                                icon = if (machine.readOnly) LodyIcons.Lock else if (machine.id in cloudInfoMap) LodyIcons.Cloud else if (machine.online) LodyIcons.Plus else LodyIcons.Machine,
-                                showChevron = canChange,
-                                enabled = canChange,
-                                onClick = if (canChange) onAdd else null,
-                            )
-                        } else {
-                            providers.forEachIndexed { index, provider ->
-                                ProviderRow(
-                                    provider = provider,
-                                    catalog = data?.catalog.orEmpty(),
-                                    quotas = home.snapshot?.agentUsage?.get(machine.id)?.forProvider(provider).orEmpty(),
-                                    subtitle = if (state?.refreshing == provider.id) refreshLine(state.refreshProgress) else null,
-                                    actions = state?.rowActions(machine, provider, readyCloudIds) ?: ProviderRowActions(false, false, false, false, false),
-                                    onEdit = { onEditProvider(provider) },
-                                    onUsage = { onUsage(provider) },
-                                    onRefresh = { onRefreshProvider(provider) },
-                                    onDelete = { onDeleteProvider(provider) },
+                    val pageSetups = data?.setups.orEmpty().filter {
+                        it.machineId == pageMachine.id && it.agentType != "sorbet"
+                    }
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            top = LodySpacing.lg,
+                            bottom = padding.calculateBottomPadding() + LodySpacing.xxl,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(LodySpacing.lg),
+                    ) {
+                        if (pageCloudInfo != null && pageCloudInfo.displayState != CloudMachineDisplayState.AWAKE) {
+                            item(key = "cloud-waking-hint") {
+                                LodyFormNotice(
+                                    lines = listOf(stringResource(R.string.cloud_machines_waking_agent_config_hint)),
+                                    tone = LodyNoticeTone.Warning,
+                                    modifier = Modifier.padding(horizontal = LodyLayout.screenPaddingX),
                                 )
-                                if (index < providers.lastIndex) ProviderCardDivider()
                             }
                         }
-                    }
-                }
 
-                // Pending Setups Card
-                val setups = data?.setups.orEmpty().filter { it.machineId == machine.id && it.agentType != "sorbet" }
-                if (setups.isNotEmpty()) {
-                    item(key = "setups-card") {
-                        ProviderCardGroup(stringResource(R.string.settings_agent_setups)) {
-                            setups.forEachIndexed { index, setup ->
-                                SetupRow(
-                                    setup = setup,
-                                    canManage = canChange,
-                                    supportsSetup = machine.supportsSetup,
-                                    onRetry = { onRetrySetup(setup) },
-                                    onDelete = { onDeleteSetup(setup) },
-                                )
-                                if (index < setups.lastIndex) ProviderCardDivider()
+                        // Providers Card (unreleased Lody Agent / sorbet hidden on mobile)
+                        item(key = "providers-card") {
+                            ProviderCardGroup(stringResource(R.string.settings_agent_providers)) {
+                                // The machine keeps every launch field itself; say why this device may not change them.
+                                agentBlockMessage(pageMachine)?.let { message ->
+                                    ProviderNavRow(title = message, icon = LodyIcons.Lock, showChevron = false, onClick = null)
+                                    ProviderCardDivider()
+                                }
+                                if (pageProviders.isEmpty()) {
+                                    ProviderNavRow(
+                                        title = stringResource(R.string.settings_agent_empty),
+                                        icon = if (pageMachine.readOnly) LodyIcons.Lock else if (pageMachine.id in cloudInfoMap) LodyIcons.Cloud else if (pageMachine.online) LodyIcons.Plus else LodyIcons.Machine,
+                                        showChevron = pageCanChange,
+                                        enabled = pageCanChange,
+                                        onClick = if (pageCanChange) onAdd else null,
+                                    )
+                                } else {
+                                    pageProviders.forEachIndexed { index, provider ->
+                                        ProviderRow(
+                                            provider = provider,
+                                            catalog = data?.catalog.orEmpty(),
+                                            quotas = home.snapshot?.agentUsage?.get(pageMachine.id)?.forProvider(provider).orEmpty(),
+                                            subtitle = if (state?.refreshing == provider.id) refreshLine(state.refreshProgress) else null,
+                                            actions = state?.rowActions(pageMachine, provider, readyCloudIds) ?: ProviderRowActions(false, false, false, false, false),
+                                            onEdit = { onEditProvider(provider) },
+                                            onUsage = { onUsage(provider) },
+                                            onRefresh = { onRefreshProvider(provider) },
+                                            onDelete = { onDeleteProvider(provider) },
+                                        )
+                                        if (index < pageProviders.lastIndex) ProviderCardDivider()
+                                    }
+                                }
+                            }
+                        }
+
+                        // Pending Setups Card
+                        if (pageSetups.isNotEmpty()) {
+                            item(key = "setups-card") {
+                                ProviderCardGroup(stringResource(R.string.settings_agent_setups)) {
+                                    pageSetups.forEachIndexed { index, setup ->
+                                        SetupRow(
+                                            setup = setup,
+                                            canManage = pageCanChange,
+                                            supportsSetup = pageMachine.supportsSetup,
+                                            onRetry = { onRetrySetup(setup) },
+                                            onDelete = { onDeleteSetup(setup) },
+                                        )
+                                        if (index < pageSetups.lastIndex) ProviderCardDivider()
+                                    }
+                                }
                             }
                         }
                     }
