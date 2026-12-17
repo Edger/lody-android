@@ -78,6 +78,7 @@ import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
 import app.lody.android.designsystem.LodyLoadingIndicator
 import app.lody.android.designsystem.LodyRadius
+import app.lody.android.designsystem.LodyScrollingFadingText
 import app.lody.android.designsystem.LodySize
 import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodyTheme
@@ -400,9 +401,24 @@ private fun PageHeader(title: String, subtitle: String, back: (() -> Unit)?, tra
         if (back != null) IconButton(onClick = back) {
             Icon(LodyIcons.Back, contentDescription = stringResource(R.string.chat_files_back), tint = colors.iconPrimary, modifier = Modifier.size(LodyIconSize.md))
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = type.headline, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-            if (subtitle.isNotEmpty()) Text(subtitle, style = type.caption, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+        Column(
+            Modifier.weight(1f).padding(end = LodySpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs),
+        ) {
+            LodyScrollingFadingText(
+                text = title,
+                style = type.headline,
+                color = colors.textPrimary,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (subtitle.isNotEmpty()) {
+                LodyScrollingFadingText(
+                    text = subtitle,
+                    style = type.caption,
+                    color = colors.textTertiary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         trailing()
     }
@@ -741,6 +757,12 @@ private fun FilePage(
     }
     var decodedImageVersion by remember(path) { mutableStateOf<Long?>(null) }
     var showImageUpdated by remember(path) { mutableStateOf(false) }
+    var imageViewerOpen by remember(path, imageCachePrefix) { mutableStateOf(false) }
+    LaunchedEffect(loaded.state) {
+        val ready = (loaded.state as? AutoRefreshState.Ready<LoadedProjectFile>)?.value
+        val canOpenImage = ready != null && (ready.body is FilePreviewBody.CachedImage || (ready.body is FilePreviewBody.Image && ready.diskFile != null))
+        if (!canOpenImage) imageViewerOpen = false
+    }
     LaunchedEffect(decodedImageVersion) {
         showImageUpdated = false
         if (ProjectFiles.imageReplaced(cachedImage?.version, decodedImageVersion)) {
@@ -792,13 +814,35 @@ private fun FilePage(
     when (val current = loaded.state) {
         AutoRefreshState.Loading -> Centered { LodyLoadingIndicator(Modifier.size(LodySize.controlLg)) }
         is AutoRefreshState.Failed -> Notice(stringResource(current.error))
-        is AutoRefreshState.Ready -> FilePreviewContent(
-            current.value.body,
-            source,
-            links,
-            Modifier.fillMaxSize(),
-            onCachedImageDecoded = { decodedImageVersion = it },
-        )
+        is AutoRefreshState.Ready -> {
+            val ready = current.value
+            val body = ready.body
+            val canOpenImage = body is FilePreviewBody.CachedImage || (body is FilePreviewBody.Image && ready.diskFile != null)
+            FilePreviewContent(
+                body,
+                source,
+                links,
+                Modifier.fillMaxSize(),
+                onCachedImageDecoded = { decodedImageVersion = it },
+                onImageClick = if (canOpenImage) ({ imageViewerOpen = true }) else null,
+            )
+            if (imageViewerOpen) {
+                when {
+                    body is FilePreviewBody.CachedImage -> BytesImageViewer(
+                        bytes = body.image.bytes,
+                        fileName = body.contentDescription,
+                        cacheKey = "${body.cacheKey}#${body.image.version}",
+                        onDismiss = { imageViewerOpen = false },
+                    )
+                    body is FilePreviewBody.Image && ready.diskFile != null -> FileImageViewer(
+                        file = ready.diskFile,
+                        fileName = fileName,
+                        mimeType = ready.mimeType,
+                        onDismiss = { imageViewerOpen = false },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -844,6 +888,7 @@ internal fun ProjectFileImage(
     cacheKey: String,
     contentDescription: String,
     onDecoded: (Long) -> Unit,
+    onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val imageLoader = lodyImageLoader()
@@ -887,6 +932,18 @@ internal fun ProjectFileImage(
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val intrinsic = painter.intrinsicSize
         val maxWidth = if (intrinsic.isSpecified) with(LocalDensity.current) { intrinsic.width.toDp() } else null
+        val openLabel = stringResource(R.string.chat_image_open)
+        val canClick = painterState is AsyncImagePainter.State.Success || painterState.painter != null
+        val clickModifier = if (onClick != null) {
+            Modifier.clickable(
+                enabled = canClick,
+                onClickLabel = openLabel,
+                role = Role.Image,
+                onClick = onClick,
+            )
+        } else {
+            Modifier
+        }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(TranscriptMargin).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -898,7 +955,8 @@ internal fun ProjectFileImage(
                 // stretched to the sheet, a large one fits its width.
                 modifier = (if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier)
                     .fillMaxWidth()
-                    .then(sizeResolver),
+                    .then(sizeResolver)
+                    .then(clickModifier),
                 contentScale = ContentScale.FillWidth,
             )
         }

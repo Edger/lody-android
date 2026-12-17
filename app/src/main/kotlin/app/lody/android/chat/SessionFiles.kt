@@ -39,12 +39,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.FileProvider
 import app.lody.android.R
 import app.lody.android.designsystem.LodyIconSize
 import app.lody.android.designsystem.LodyIcons
 import app.lody.android.designsystem.LodyLoadingIndicator
+import app.lody.android.designsystem.LodyScrollingFadingText
 import app.lody.android.designsystem.LodySize
 import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodyTheme
@@ -579,6 +579,7 @@ internal fun SessionFileAttachmentSheet(
 
     val loadedValue = (loaded.state as? AutoRefreshState.Ready)?.value
     val readyBody = (loadedValue?.preview as? AttachmentPreviewResult.Ready)?.body
+    var imageViewerOpen by remember(target) { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(SessionFiles.mimeType(file))) { uri ->
         val sourceFile = loadedValue?.file ?: return@rememberLauncherForActivityResult
         if (uri == null) return@rememberLauncherForActivityResult
@@ -601,7 +602,12 @@ internal fun SessionFileAttachmentSheet(
     val body: @Composable (Modifier) -> Unit = { bodyModifier ->
         Column(bodyModifier) {
             Row(Modifier.fillMaxWidth().padding(start = TranscriptMargin, end = LodySpacing.sm, bottom = LodySpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                Text(file.fileName, style = type.headline, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+                LodyScrollingFadingText(
+                    text = file.fileName,
+                    style = type.headline,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f).padding(end = LodySpacing.xs),
+                )
                 if (readyBody is SourceToggleable) {
                     TextButton(onClick = { source = !source }) {
                         Text(stringResource(if (source) R.string.files_preview else R.string.files_source))
@@ -630,12 +636,16 @@ internal fun SessionFileAttachmentSheet(
                 is AutoRefreshState.Failed -> AttachmentErrorNotice(current.error)
                 is AutoRefreshState.Ready -> when (val preview = current.value.preview) {
                     is AttachmentPreviewResult.Unavailable -> AttachmentErrorNotice(preview.error)
-                    is AttachmentPreviewResult.Ready -> FilePreviewContent(
-                        body = preview.body,
-                        source = source,
-                        uriHandler = externalLinks,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    is AttachmentPreviewResult.Ready -> {
+                        val canOpenImage = preview.body is FilePreviewBody.Image
+                        FilePreviewContent(
+                            body = preview.body,
+                            source = source,
+                            uriHandler = externalLinks,
+                            modifier = Modifier.fillMaxSize(),
+                            onImageClick = if (canOpenImage) ({ imageViewerOpen = true }) else null,
+                        )
+                    }
                 }
             }
         }
@@ -645,6 +655,15 @@ internal fun SessionFileAttachmentSheet(
         onDismiss = onDismiss,
         style = app.lody.android.home.LodySheetStyle.Standard(skipPartiallyExpanded = true),
     ) { body(it) }
+
+    if (imageViewerOpen && readyBody is FilePreviewBody.Image && loadedValue != null) {
+        FileImageViewer(
+            file = loadedValue.file,
+            fileName = file.fileName,
+            mimeType = SessionFiles.mimeType(file),
+            onDismiss = { imageViewerOpen = false },
+        )
+    }
 }
 
 @Composable
