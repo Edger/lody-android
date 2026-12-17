@@ -18,8 +18,7 @@ class UserDeliveryBannerTest {
             isRecovering = false,
         )
         assertNotNull(state)
-        assertEquals(UserDeliveryBannerTone.Neutral, state!!.tone)
-        assertEquals(R.string.chat_delivery_unknown, state.statusRes)
+        assertEquals(R.string.chat_delivery_unknown, state!!.statusRes)
         assertEquals(
             UserDeliveryPrimaryAction(
                 labelRes = R.string.chat_recover_action,
@@ -39,14 +38,13 @@ class UserDeliveryBannerTest {
             isRecovering = true,
         )
         assertNotNull(state)
-        assertEquals(UserDeliveryBannerTone.Neutral, state!!.tone)
-        assertEquals(R.string.chat_recover_checking, state.statusRes)
+        assertEquals(R.string.chat_recover_checking, state!!.statusRes)
         assertNull(state.primaryAction)
         assertFalse(state.showMoreMenu)
         assertTrue(state.inProgress)
     }
 
-    @Test fun failedDeliveryShowsDangerBannerWithoutMoreMenu() {
+    @Test fun failedDeliveryShowsBannerWithoutMoreMenu() {
         val state = resolveUserDeliveryBanner(
             delivery = Delivery.Failed,
             guideDelivery = null,
@@ -55,8 +53,7 @@ class UserDeliveryBannerTest {
             isRecovering = false,
         )
         assertNotNull(state)
-        assertEquals(UserDeliveryBannerTone.Danger, state!!.tone)
-        assertEquals(R.string.chat_delivery_failed, state.statusRes)
+        assertEquals(R.string.chat_delivery_failed, state!!.statusRes)
         assertEquals(
             UserDeliveryPrimaryAction(
                 labelRes = R.string.chat_retry,
@@ -67,7 +64,7 @@ class UserDeliveryBannerTest {
         assertFalse(state.inProgress)
     }
 
-    @Test fun failedDeliveryWhileRecoveringShowsInProgressDangerBanner() {
+    @Test fun failedDeliveryWhileRecoveringShowsInProgressBanner() {
         val state = resolveUserDeliveryBanner(
             delivery = Delivery.Failed,
             guideDelivery = null,
@@ -76,8 +73,7 @@ class UserDeliveryBannerTest {
             isRecovering = true,
         )
         assertNotNull(state)
-        assertEquals(UserDeliveryBannerTone.Danger, state!!.tone)
-        assertEquals(R.string.chat_error_retrying, state.statusRes)
+        assertEquals(R.string.chat_error_retrying, state!!.statusRes)
         assertNull(state.primaryAction)
         assertFalse(state.showMoreMenu)
         assertTrue(state.inProgress)

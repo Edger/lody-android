@@ -1817,14 +1817,11 @@ internal fun AttachmentChip(name: String, image: Boolean, modifier: Modifier = M
     }
 }
 
-internal enum class UserDeliveryBannerTone { Neutral, Danger }
-
 internal data class UserDeliveryPrimaryAction(
     val labelRes: Int,
 )
 
 internal data class UserDeliveryBannerState(
-    val tone: UserDeliveryBannerTone,
     val statusRes: Int,
     val primaryAction: UserDeliveryPrimaryAction?,
     val showMoreMenu: Boolean,
@@ -1847,7 +1844,6 @@ internal fun resolveUserDeliveryBanner(
     return when (delivery) {
         Delivery.Unknown -> if (recovering) {
             UserDeliveryBannerState(
-                tone = UserDeliveryBannerTone.Neutral,
                 statusRes = R.string.chat_recover_checking,
                 primaryAction = null,
                 showMoreMenu = false,
@@ -1855,7 +1851,6 @@ internal fun resolveUserDeliveryBanner(
             )
         } else {
             UserDeliveryBannerState(
-                tone = UserDeliveryBannerTone.Neutral,
                 statusRes = R.string.chat_delivery_unknown,
                 primaryAction = if (canRetry) {
                     UserDeliveryPrimaryAction(labelRes = R.string.chat_recover_action)
@@ -1868,7 +1863,6 @@ internal fun resolveUserDeliveryBanner(
         }
         Delivery.Failed -> if (recovering) {
             UserDeliveryBannerState(
-                tone = UserDeliveryBannerTone.Danger,
                 statusRes = R.string.chat_error_retrying,
                 primaryAction = null,
                 showMoreMenu = false,
@@ -1876,7 +1870,6 @@ internal fun resolveUserDeliveryBanner(
             )
         } else {
             UserDeliveryBannerState(
-                tone = UserDeliveryBannerTone.Danger,
                 statusRes = R.string.chat_delivery_failed,
                 primaryAction = if (canRetry) {
                     UserDeliveryPrimaryAction(labelRes = R.string.chat_retry)
@@ -1903,22 +1896,10 @@ private fun UserDeliveryBanner(
     onForget: (() -> Unit)?,
 ) {
     val colors = LodyTheme.colors
-    val background = when (banner.tone) {
-        UserDeliveryBannerTone.Neutral -> colors.fillTertiary
-        UserDeliveryBannerTone.Danger -> colors.dangerSubtle
-    }
-    val statusIconTint = when (banner.tone) {
-        UserDeliveryBannerTone.Neutral -> colors.iconSecondary
-        UserDeliveryBannerTone.Danger -> colors.dangerDefault
-    }
-    val statusTextColor = when (banner.tone) {
-        UserDeliveryBannerTone.Neutral -> colors.textSecondary
-        UserDeliveryBannerTone.Danger -> colors.dangerDefault
-    }
-    val actionColor = when (banner.tone) {
-        UserDeliveryBannerTone.Neutral -> colors.accentFg
-        UserDeliveryBannerTone.Danger -> colors.dangerDefault
-    }
+    val background = colors.fillTertiary
+    val statusIconTint = colors.iconSecondary
+    val statusTextColor = colors.textSecondary
+    val actionColor = colors.accentFg
     val action = banner.primaryAction?.takeIf { onRetry != null }
     val showMore = banner.showMoreMenu && onForget != null
     var moreMenu by remember { mutableStateOf(false) }
@@ -1960,7 +1941,7 @@ private fun UserDeliveryBanner(
                     Text(
                         stringResource(banner.statusRes),
                         style = LodyTheme.typography.caption,
-                        color = if (banner.tone == UserDeliveryBannerTone.Neutral) colors.textPrimary else colors.dangerDefault,
+                        color = colors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2110,7 +2091,7 @@ internal fun DeliveryMark(delivery: Delivery) {
         )
         Delivery.Seen -> Icon(LodyIcons.StateDone, contentDescription = label, tint = colors.accentDefault, modifier = Modifier.size(size))
         Delivery.Unknown -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
-        Delivery.Failed -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.dangerDefault, modifier = Modifier.size(size))
+        Delivery.Failed -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
         Delivery.Queued -> Icon(LodyIcons.StateWaiting, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
         Delivery.Sent -> Box(mark.padding(LodySpacing.xxs).border(1.dp, colors.iconTertiary, CircleShape))
     }
