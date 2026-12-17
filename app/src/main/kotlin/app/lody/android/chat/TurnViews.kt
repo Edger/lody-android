@@ -2131,6 +2131,10 @@ internal fun TasksSheet(
     val both = tasks.any { it.group == "tasks" } && tasks.any { it.group != "tasks" }
     var group by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(if (tasks.all { it.group == "tasks" }) "tasks" else "subagents") }
     var shown by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val activeTask = shown?.let { wanted -> tasks.firstOrNull { it.id == wanted } }
+    LaunchedEffect(shown, activeTask) {
+        if (shown != null && activeTask == null) shown = null
+    }
     val hasLiveTimer = tasks.any { it.needsLiveTimer }
     var nowEpochSeconds by remember { mutableStateOf(System.currentTimeMillis() / 1000.0) }
     LaunchedEffect(hasLiveTimer) {
@@ -2143,12 +2147,15 @@ internal fun TasksSheet(
     app.lody.android.home.LodyAdaptiveSheet(
         onDismiss = onDismiss,
         style = app.lody.android.home.LodySheetStyle.Standard(skipPartiallyExpanded = true),
+        // Disable ModalBottomSheet's own back-to-dismiss while a task detail is open so the
+        // inner BackHandler pops back to the task list instead of closing the sheet.
+        shouldDismissOnBackPress = activeTask == null,
     ) { listModifier ->
         // Register inside the panel body so nested Back pops a task run before InspectorPaneHost
         // dismisses the whole Inspector column.
-        androidx.activity.compose.BackHandler(enabled = shown != null) { shown = null }
+        androidx.activity.compose.BackHandler(enabled = activeTask != null) { shown = null }
         androidx.compose.animation.AnimatedContent(
-            targetState = shown,
+            targetState = activeTask?.id,
             transitionSpec = {
                 val forward = targetState != null
                 (androidx.compose.animation.slideInHorizontally { width -> if (forward) width / 3 else -width / 3 } + androidx.compose.animation.fadeIn())
