@@ -47,6 +47,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -309,15 +310,22 @@ sealed interface LodySheetStyle {
  * High-level detail panel wrapper shared by conversation sheets: renders inside the side-by-side
  * Inspector column on `Wide`/`Book` (with `Modifier.fillMaxSize()`), or inside a styled
  * `ModalBottomSheet` on `Compact`.
+ *
+ * @param shouldDismissOnBackPress Controls only the `Compact` `ModalBottomSheet`'s built-in
+ *   back-to-dismiss behavior (`ModalBottomSheetProperties.shouldDismissOnBackPress`) so inner
+ *   `BackHandler`s inside `content` can intercept Back first. On `Wide`/`Book`, `InspectorPaneHost`
+ *   relies on nested `BackHandler` LIFO priority inside `content` per `docs/rules/home.md`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LodyAdaptiveSheet(
     onDismiss: () -> Unit,
     style: LodySheetStyle = LodySheetStyle.Standard(),
+    shouldDismissOnBackPress: Boolean = true,
     content: @Composable (Modifier) -> Unit,
 ) {
     val colors = LodyTheme.colors
+    val sheetProperties = ModalBottomSheetProperties(shouldDismissOnBackPress = shouldDismissOnBackPress)
     LodyDetailPanel(
         onDismiss = onDismiss,
         sheetContent = {
@@ -328,6 +336,7 @@ fun LodyAdaptiveSheet(
                         onDismissRequest = onDismiss,
                         sheetState = sheet,
                         containerColor = colors.bgBase,
+                        properties = sheetProperties,
                         // Rows scroll beneath the navigation bar; each list ends with a
                         // NavigationBarSpacer so its last row can still clear the gesture bar.
                         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
@@ -343,6 +352,7 @@ fun LodyAdaptiveSheet(
                         onDismissRequest = onDismiss,
                         sheetState = sheet,
                         containerColor = colors.bgBase,
+                        properties = sheetProperties,
                         // The 640 dp default would leave side margins on a landscape phone.
                         sheetMaxWidth = Dp.Infinity,
                         dragHandle = { AdaptiveSheetGrabber() },
@@ -352,7 +362,11 @@ fun LodyAdaptiveSheet(
                     }
                 }
                 LodySheetStyle.WrapContent -> {
-                    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.bgBase) {
+                    ModalBottomSheet(
+                        onDismissRequest = onDismiss,
+                        containerColor = colors.bgBase,
+                        properties = sheetProperties,
+                    ) {
                         content(Modifier.fillMaxWidth())
                     }
                 }
