@@ -594,12 +594,12 @@ internal fun AgentListScreen(
                                 pagerState.currentPage == 0 && pagerState.currentPageOffsetFraction <= 0f
                             },
                         ),
-                    key = { machines[it].id },
+                    key = { index -> machines.getOrNull(index)?.id ?: "missing-$index" },
                     userScrollEnabled = machines.size > 1,
                     overscrollEffect = null,
                     beyondViewportPageCount = 1,
                 ) { page ->
-                    val pageMachine = machines[page]
+                    val pageMachine = machines.getOrNull(page) ?: return@HorizontalPager
                     val pageCloudInfo = cloudInfoMap[pageMachine.id]
                     val pageCanChange = state?.canChange(pageMachine, readyCloudIds) == true
                     val pageProviders = data?.providers.orEmpty().filter {
