@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -363,6 +364,7 @@ internal fun ComposerAttachmentStrip(
                 onRemove = { onRemoveQuote(card.id) },
                 modifier = Modifier.animateItem(),
                 height = quoteTileHeight,
+                openEnabled = removeEnabled,
                 removeEnabled = removeEnabled,
             )
         }
@@ -506,6 +508,7 @@ internal fun ComposerTextTile(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = ComposerAttachmentTileSide,
+    openEnabled: Boolean = true,
 ) {
     val colors = LodyTheme.colors
     val type = LodyTheme.typography
@@ -513,17 +516,18 @@ internal fun ComposerTextTile(
 
     Box(
         modifier
-            .height(height)
+            .heightIn(min = height)
             .widthIn(min = ComposerAttachmentTileSide, max = FileTileMaxWidth)
             .clip(tileShape)
             .background(colors.fillSecondary)
-            .clickable(onClickLabel = clickLabel, role = Role.Button, onClick = onOpen)
+            .clickable(enabled = openEnabled, onClickLabel = clickLabel, role = Role.Button, onClick = onOpen)
             .semantics { this.contentDescription = contentDescription },
     ) {
         Row(
             Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 10.dp, end = 28.dp),
+                .padding(start = 10.dp, end = LodySize.controlSm)
+                .clearAndSetSemantics {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
         ) {
