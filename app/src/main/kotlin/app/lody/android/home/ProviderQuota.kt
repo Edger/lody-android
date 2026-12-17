@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.lody.android.R
 import app.lody.android.chat.ResetTime
 import app.lody.android.chat.usageWindowName
@@ -65,12 +64,12 @@ internal fun ProviderQuotaLine(quotas: List<UsageQuota>, onClick: () -> Unit, mo
         modifier
             .clip(shape)
             .background(colors.fillTertiary)
-            .border(BorderStroke(Dp.Hairline, colors.borderSubtle.copy(alpha = 0.6f)), shape)
+            .border(BorderStroke(Dp.Hairline, colors.borderSubtle.copy(alpha = LodyOpacity.subtleBorder)), shape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = LodySpacing.md, vertical = LodySpacing.sm),
     ) {
-        val showTwoWindows = windows.size > 1 && maxWidth >= (190.dp * fontScale)
+        val showTwoWindows = windows.size > 1 && maxWidth >= (LodyLayout.quotaTwoColumnMinWidth * fontScale)
         val visibleWindows = if (showTwoWindows) windows.take(2) else windows.take(1)
         val extraCount = (windows.size - visibleWindows.size).coerceAtLeast(0)
         Row(
@@ -88,7 +87,7 @@ internal fun ProviderQuotaLine(quotas: List<UsageQuota>, onClick: () -> Unit, mo
                             Modifier
                                 .padding(horizontal = LodySpacing.sm)
                                 .width(Dp.Hairline)
-                                .height(22.dp)
+                                .height(LodySize.quotaDivider)
                                 .background(colors.borderSubtle),
                         )
                     }
