@@ -345,6 +345,43 @@ class AgentSettingsPagerTest {
         compose.onNodeWithText("Codex One").assertIsDisplayed()
     }
 
+    @Test fun removingSelectedMachineAnchorsToRemainingMachineWithoutCrash() {
+        val m1 = ProviderMachine("m1", "MacBook", "darwin", false, true, true)
+        val m2 = ProviderMachine("m2", "Linux Box", "linux", false, true, true)
+        val m3 = ProviderMachine("m3", "Cloud Dev", "linux", false, true, true)
+        val p1 = AgentProvider("p1", "m1", "Codex One", "", "builtin", "codex", "", emptyList(), false)
+        val p2 = AgentProvider("p2", "m2", "Codex Two", "", "builtin", "codex", "", emptyList(), false)
+        val p3 = AgentProvider("p3", "m3", "Codex Three", "", "builtin", "codex", "", emptyList(), false)
+        var updateSnapshot: ((AgentProviders) -> Unit)? = null
+
+        val (selectedId, _) = hostPager(
+            initialMachines = listOf(m1, m2, m3),
+            initialProviders = listOf(p1, p2, p3),
+            onBack = {},
+            onStateReady = { _, setter -> updateSnapshot = setter },
+        )
+
+        compose.onNodeWithText("Cloud Dev").performClick()
+        compose.waitForIdle()
+        assertEquals("m3", selectedId())
+        compose.onNodeWithText("Codex Three").assertIsDisplayed()
+
+        // Background refresh removes the selected machine (page 2 of 3): page count shrinks to 2.
+        compose.runOnIdle {
+            updateSnapshot?.invoke(
+                AgentProviders(
+                    machines = listOf(m1, m2),
+                    providers = listOf(p1, p2),
+                    setups = emptyList(),
+                    catalog = catalog,
+                ),
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Codex One").assertIsDisplayed()
+        compose.onNodeWithText("Codex Three").assertDoesNotExist()
+    }
+
     @Test fun nestedBackGestureContentPreservesOuterHandoffForAgentListRoot() {
         val m1 = ProviderMachine("m1", "MacBook", "darwin", false, true, true)
         val m2 = ProviderMachine("m2", "Linux Box", "linux", false, true, true)
