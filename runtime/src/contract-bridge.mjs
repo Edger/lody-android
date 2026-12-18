@@ -1,7 +1,7 @@
 // Translate Android's native command surface to the shared runtime envelope contract.
 export function contractBridge(runtime, emit) {
  const pending=new Map(), grants=new Map(), tokens=new Map(), localGrants=new Set(), reserves=new Map(); let serial=0, workspace='', user='', cachedGrant=null, prefetchedGrant=null;
- const tokenOperations=new Set(['previewToken','automationToken']);
+ const tokenOperations=new Set(['previewToken','automationToken','rpcContext','rpcIdentity']);
  const receive=envelope=>runtime.receive(JSON.stringify(envelope));
  function contractError(code){
   const normalized=typeof code==='string'&&code?code:'runtime_error';
@@ -47,7 +47,7 @@ export function contractBridge(runtime, emit) {
  function machineToken(requestId,reply){
   const item=tokens.get(requestId);if(!item)return false;tokens.delete(requestId);clearTimeout(item.timer);
   const e=item.e, value=reply && typeof reply==='object' ? reply.value : undefined;
-  const valid=(typeof value==='string' && value.length>0 && value.length<=8192) || (value && typeof value==='object' && Number.isInteger(value.status));
+  const valid=(typeof value==='string' && value.length>0 && value.length<=(e.payload.operation==='rpcContext'?262144:8192)) || (value && typeof value==='object' && Number.isInteger(value.status));
   if(valid)receive({...e,kind:'result',payload:{value:typeof value==='string'?value:{status:value.status}}});
   else receive({...e,kind:'error',payload:undefined,error:{code:'machine_token_unavailable',retryable:false}});
   return true;

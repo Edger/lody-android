@@ -435,3 +435,14 @@ The `readFileChunkDownload` update ([lody-ios#384](https://github.com/LodyAI/lod
 The `forkToNewWorktree` update at `79da855e` ([lody-ios#390](https://github.com/LodyAI/lody-ios/pull/390)) mirrors `contract/runtime-contract.json`, `src/contract/sessions.ts`, and `src/runtime/fork-session.ts` verbatim—plus selective `flushPublish` and `forkSession` worktree hunks in `src/runtime/handlers/context.ts`, `src/runtime/handlers/sessions.ts`, and `src/runtime/index.ts`—from the companion `lody-ios` change: extends `forkSession` with `destination` (`shared` / `new_worktree`), `acknowledgeDirtySource`, `worktreeAvailable` on `ready`, `confirmation_required` (`source_worktree_dirty`) without locking `targetSessionId`, typed `worktree_unavailable` / `worktree_failed` rejections, `local-project/git-state` probing when local project `git` is absent from Machine Flock, async settlement racing `:meta` publication against `:s:<target>` `forkOperation` failure receipts, and synchronous `flushPublish` before resolving `created`. Dependencies and licenses are unchanged.
 
 The `sessionAutomationStatus` update mirrors `contract/runtime-contract.json`, `src/contract/{automation,methods,sharing}.ts`, `src/models/catalog.ts`, `src/protocol/catalog.ts`, `src/runtime/{automation,machine-control,preview,rpc-secret,archive-session}.ts`, and `src/runtime/handlers/{automation,context,sharing}.ts` verbatim—plus the `registerAutomation` and `clearMachineControlNonceCaches` hooks in `src/runtime/index.ts` and `src/runtime/handlers/lifecycle.ts`—from the companion `lody-ios` change: projects `SessionMeta.autoDelivery` onto catalog sessions and adds `sessionAutomation` (`list`, `settings`, `configure`, `cancel` over `machine/automation-control` + sealed/X-Wing `session/automation-control`, plaintext workspaces and `remoteAutomationControl >= 1` machines only). Android extends `contract-bridge.mjs`, `MachineRequestTokens.kt`, and `ReadOnlyCloudRuntime.kt` to broker `automationToken` against `${site}/api/session-automation/request-token` alongside `previewToken`, using the existing Machine RPC streams with no network-gate expansions. Dependencies and licenses are unchanged.
+
+The `codeCollabV3Streams` snapshot at `f7058886` and the directory update at `2844f981` include the iOS outbox update and
+ordinary Code Collab reads. The Android native bridge returns only a verified
+owner's machine directory and a short-lived RPC identity. The runtime shares
+the directory for 120 seconds within one login and workspace. Failed checks block
+the read. Only an owner row without an advertisement selects the legacy path.
+
+The `codeCollabV3CursorGuard` snapshot at `ca8e33e1` binds page cursors to
+the account, session owner, root and generation. The native broker preserves
+HTTP 401 and 403 when loading the machine directory or issuing an identity
+so the runtime can signal `permission_denied` and clear the old pages.

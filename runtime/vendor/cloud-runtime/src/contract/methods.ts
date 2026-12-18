@@ -185,6 +185,8 @@ import {
   TodayListDatesResult,
   TodayOpenPageParams,
   TodayPageSnapshotPayload,
+  TodayResolveImageParams,
+  TodayResolveImageResult,
   TodaySubtreePayload,
 } from './today.ts';
 import {
@@ -203,6 +205,7 @@ import {
   ForkSessionParams,
   ForkSessionResult,
   ForgetPendingInputParams,
+  RetryPendingInputParams,
   RetryPendingInputResult,
   CreateSessionResult,
   DeleteSessionParams,
@@ -552,7 +555,7 @@ export const runtimeCalls = {
     timeoutMs: 130_000,
   },
   retryPendingInput: {
-    params: ForgetPendingInputParams,
+    params: RetryPendingInputParams,
     result: RetryPendingInputResult,
     timeoutMs: 60_000,
   },
@@ -629,6 +632,11 @@ export const runtimeCalls = {
   todayAppendSession: {
     params: TodayAppendSessionParams,
     result: TodayAppendSessionResult,
+    timeoutMs: 30_000,
+  },
+  todayResolveImage: {
+    params: TodayResolveImageParams,
+    result: TodayResolveImageResult,
     timeoutMs: 30_000,
   },
   e2eeStatus: {
