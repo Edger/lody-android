@@ -23,6 +23,14 @@ for (const variant of Object.keys(documents)) {
     loader:{'.wasm':'binary'},
     plugins:[{name:'inline-loro-wasm',setup(b){
       if (pilot && variant === 'network') {
+        // read-access already sets Android headers after authorizing the request.
+        // Retain byte metering without adding iOS headers or preflighting GET /ds/ws.
+        b.onLoad({filter:/vendor\/cloud-runtime\/src\/runtime\/index\.ts$/},async ({path:file})=>{
+          const source=await readFile(file,'utf8');
+          const anchor='installFetchIngressMeter(networkIngress, streamsOrigins);';
+          if(source.split(anchor).length!==2)throw Error('Unexpected network ingress hook');
+          return {contents:source.replace(anchor,'installFetchIngressMeter(networkIngress);'),loader:'ts'};
+        });
         b.onLoad({filter:/streams-routes\.ts$/},async ({path:file})=>({
           contents:"import { rawFetch as fetch, RawSocket as WebSocket } from 'lody:raw-network';\n"+await readFile(file,'utf8'),loader:'ts'
         }));
