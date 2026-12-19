@@ -510,21 +510,41 @@ internal class RustCloudRuntime internal constructor(
     }
 
     override suspend fun submitPairingCode(code: String): E2eePairingSubmitResult {
+        // Preview only: never call `pair_approve` here, and never fall back to the workspace
+        // ledger checksum (`securityCode.payload`) or an unrelated pending request.
+        // Note: the locked Rust SDK (`mobile-uniffi-70d99b12e03b-1`) only exposes `executeJson`
+        // with the 22 core actions and does not provide a pairing-preview RPC or `pendingApprovals`
+        // on `get_state`. Surface an explicit error instead of returning a blank preview that
+        // leaves the Review screen permanently unapprovable.
         val targetWs = scope.workspaceId
-        val payload = JSONObject().put("pairingCode", code)
-        val data = executeE2eeAction("pair_approve", targetWs, payload)
+        val data = executeE2eeAction("get_state", targetWs)
+        projectStateResponse(targetWs, data)
         val resolvedWs = data.optString("workspaceId", targetWs).ifBlank { targetWs }
-        data.optJSONObject("state")?.let { projectStateResponse(resolvedWs, it) }
-        val approvedDev = data.optString("approvedDeviceId")
-            .ifBlank { data.optString("requestId") }
-            .ifBlank { null }
-        val safetyNumber = (data.opt("safetyNumber") as? String)?.ifBlank { null }
-        recordSecurityEvent(resolvedWs, "device_approved", "Pairing request approved")
+        val pendingArr = data.optJSONArray("pendingApprovals") ?: JSONArray()
+        var matchedRequestId: String? = null
+        var matchedSafety: String? = null
+        for (idx in 0 until pendingArr.length()) {
+            val obj = pendingArr.optJSONObject(idx) ?: continue
+            val reqId = obj.optString("requestId").ifBlank { obj.optString("deviceId") }
+            val devId = obj.optString("deviceId")
+            val candidateCode = obj.optString("pairingCode")
+            if (reqId == code || devId == code || candidateCode == code) {
+                matchedRequestId = reqId.ifBlank { null }
+                matchedSafety = (obj.opt("safetyNumber") as? String)?.ifBlank { null }
+                break
+            }
+        }
+        if (matchedRequestId.isNullOrBlank() || matchedSafety.isNullOrBlank()) {
+            throw E2eeCommandFailure(
+                "e2ee_pairing_preview_unavailable",
+                "Pairing preview with request-bound safety number is unavailable on this runtime version",
+            )
+        }
         return E2eePairingSubmitResult(
             workspaceId = resolvedWs,
-            requestId = approvedDev,
-            safetyNumber = safetyNumber,
-            completed = data.optBoolean("completed", approvedDev != null),
+            requestId = matchedRequestId,
+            safetyNumber = matchedSafety,
+            completed = false,
         )
     }
 
@@ -536,8 +556,8 @@ internal class RustCloudRuntime internal constructor(
 
     override suspend fun cancelPairing(workspaceId: String) {
         val state = syncWorkspaceState(workspaceId)
-        if (!state.isReady) {
-            e2eeStore.applyState(state.copy(kind = E2eeWorkspaceStateKind.LOCKED, lookupId = null, requestId = null))
+        if (!state.isReady && (state.lookupId != null || state.requestId != null)) {
+            e2eeStore.applyState(state.copy(lookupId = null, requestId = null))
         }
     }
 
@@ -690,12 +710,15 @@ internal class RustCloudRuntime internal constructor(
         verified: Boolean,
     ) {
         if (approve) {
+            if (!verified) {
+                throw E2eeCommandFailure("safety_number_not_verified")
+            }
             val data = executeE2eeAction(
                 action = "pair_approve",
                 workspaceId = workspaceId,
                 payload = JSONObject()
                     .put("pairingCode", requestId)
-                    .put("verified", verified),
+                    .put("verified", true),
             )
             data.optJSONObject("state")?.let { projectStateResponse(workspaceId, it) }
             recordSecurityEvent(workspaceId, "device_approved", "Pending device approved")
@@ -845,7 +868,7 @@ internal class RustCloudRuntime internal constructor(
                     machineId = deviceId,
                     name = machineId,
                     status = "approved",
-                    fingerprint = deviceId.take(12),
+                    fingerprint = (obj.opt("fingerprint") as? String)?.ifBlank { null },
                 )
             }
         } else {
@@ -1224,24 +1247,60 @@ internal class RustCloudRuntime internal constructor(
     }
 
     override suspend fun submitMachineOfferCode(workspaceId: String, offerCode: String): E2eeMachineOffer {
+        // Preview only: never call `pair_approve` before the user compares a real request-bound
+        // fingerprint and confirms, and never fabricate a fingerprint from the input code or
+        // `securityCode.payload`.
+        // Note: the locked Rust SDK (`mobile-uniffi-70d99b12e03b-1`) does not expose a machine-offer
+        // preview RPC or `pendingApprovals`/`offers` on `get_state`. Fail explicitly instead of
+        // opening a permanently disabled authorize sheet.
         val cleanCode = offerCode.substringAfter("code=").substringBefore('&').trim().ifBlank { offerCode.trim() }
-        val data = executeE2eeAction(
-            action = "pair_approve",
-            workspaceId = workspaceId,
-            payload = JSONObject().put("pairingCode", cleanCode),
-        )
-        data.optJSONObject("state")?.let { projectStateResponse(workspaceId, it) }
-        val deviceId = data.optString("approvedDeviceId").ifBlank { cleanCode.take(12) }
+        val data = executeE2eeAction("get_state", workspaceId)
+        projectStateResponse(workspaceId, data)
+        val pendingArr = data.optJSONArray("pendingApprovals") ?: JSONArray()
+        var matchedName: String? = null
+        var matchedId: String? = null
+        var matchedFingerprint: String? = null
+        for (idx in 0 until pendingArr.length()) {
+            val obj = pendingArr.optJSONObject(idx) ?: continue
+            val devId = obj.optString("deviceId").ifBlank { obj.optString("requestId") }
+            val pairingCode = obj.optString("pairingCode")
+            if (devId == cleanCode || pairingCode == cleanCode) {
+                matchedId = devId.ifBlank { null }
+                matchedName = (obj.opt("deviceName") as? String)?.ifBlank { null }
+                matchedFingerprint = (obj.opt("fingerprint") as? String)?.ifBlank { null }
+                    ?: (obj.opt("safetyNumber") as? String)?.ifBlank { null }
+                break
+            }
+        }
+        if (matchedId == null) {
+            val offersArr = data.optJSONArray("offers") ?: JSONArray()
+            for (idx in 0 until offersArr.length()) {
+                val obj = offersArr.optJSONObject(idx) ?: continue
+                val mId = obj.optString("machineId")
+                val offerToken = obj.optString("offerCode").ifBlank { obj.optString("pairingCode") }
+                if (mId == cleanCode || offerToken == cleanCode) {
+                    matchedId = mId.ifBlank { null }
+                    matchedName = (obj.opt("name") as? String)?.ifBlank { null }
+                    matchedFingerprint = (obj.opt("fingerprint") as? String)?.ifBlank { null }
+                    break
+                }
+            }
+        }
+        if (matchedId.isNullOrBlank() || matchedFingerprint.isNullOrBlank()) {
+            throw E2eeCommandFailure(
+                "e2ee_machine_offer_preview_unavailable",
+                "Machine offer preview with request-bound fingerprint is unavailable on this runtime version",
+            )
+        }
         val offer = E2eeMachineOffer(
-            machineId = deviceId,
-            name = data.optString("name").ifBlank { "CLI Machine (${deviceId.take(6)})" },
-            status = "approved",
-            fingerprint = deviceId.take(12),
+            machineId = matchedId,
+            name = matchedName ?: "CLI Machine (${matchedId.take(6)})",
+            status = "pending",
+            fingerprint = matchedFingerprint,
             createdAtMs = System.currentTimeMillis(),
         )
         cachedMachineOffersByWorkspace[workspaceId] =
-            cachedMachineOffersByWorkspace[workspaceId].orEmpty().filterNot { it.machineId == deviceId } + offer
-        recordSecurityEvent(workspaceId, "machine_paired", "CLI machine offer approved")
+            cachedMachineOffersByWorkspace[workspaceId].orEmpty().filterNot { it.machineId == matchedId } + offer
         return offer
     }
 

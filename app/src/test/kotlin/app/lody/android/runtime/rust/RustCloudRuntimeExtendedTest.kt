@@ -103,9 +103,29 @@ class RustCloudRuntimeExtendedTest {
         runtime.revokeInvite("ws-enc", "tok-9")
         assertTrue(runtime.verifySafetyNumber("ws-enc", null, "dev-1", "a".repeat(64)))
 
+        // Locked Rust SDK without request-bound offers/pendingApprovals fails explicitly (never fabricates fingerprint).
+        var offerPreviewUnavailable = false
+        try {
+            runtime.submitMachineOfferCode("ws-enc", "MOFF-123")
+        } catch (ex: E2eeCommandFailure) {
+            offerPreviewUnavailable = ex.code == "e2ee_machine_offer_preview_unavailable"
+        }
+        assertTrue(offerPreviewUnavailable)
+
+        // When runtime returns a matching offer with a real request-bound fingerprint, preview succeeds without pair_approve.
+        fakeNative.offersJson = JSONArray().put(
+            JSONObject()
+                .put("machineId", "dev-9")
+                .put("name", "Mac")
+                .put("offerCode", "MOFF-123")
+                .put("status", "pending")
+                .put("fingerprint", "AB12-CD34-EF56"),
+        )
         val offer = runtime.submitMachineOfferCode("ws-enc", "MOFF-123")
         assertEquals("dev-9", offer.machineId)
-        assertTrue(offer.fingerprint != null)
+        assertEquals("pending", offer.status)
+        assertEquals("AB12-CD34-EF56", offer.fingerprint)
+        runtime.decideMachineOffer("ws-enc", offer.machineId, approve = true)
 
         val policy = runtime.getMachineSharingPolicy("ws-enc")
         assertEquals(4, policy.version)
@@ -193,6 +213,7 @@ class RustCloudRuntimeExtendedTest {
     private class FakeExtendedNativeClient(
         private val failOnAction: String? = null,
     ) : NativeLodyClient {
+        var offersJson: JSONArray? = null
         override fun start(
             authBridge: MobileAuthBridge,
             kekCustody: MobileKekCustodyBridge?,
@@ -241,6 +262,9 @@ class RustCloudRuntimeExtendedTest {
                     )
                     .put("version", 4)
                     .put("defaultAccess", "private")
+                    .apply {
+                        offersJson?.let { put("offers", it) }
+                    }
                 "vault_create" -> {
                     if (payload.optString("kind") == "file") {
                         JSONObject().put("vaultId", "v-1").put("recoveryFileB64", "AQIDBA==")
