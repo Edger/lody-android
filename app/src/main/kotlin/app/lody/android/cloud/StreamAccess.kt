@@ -4,7 +4,7 @@ import java.net.URI
 import java.net.URLDecoder
 
 /** Only a successful official grant response may construct this permission. */
-internal class StreamAccess(val workspaceId: String, gateway: String, rawShardHostSuffix: String? = null) {
+internal class StreamAccess(val workspaceId: String, gateway: String, rawShardHostSuffix: String? = null, private val pilot: Boolean = false) {
     val origin: String
     val shardHostSuffix: String?
     private val shardOrigins: Set<String>
@@ -35,12 +35,25 @@ internal class StreamAccess(val workspaceId: String, gateway: String, rawShardHo
         }
         allowedOrigins = setOf(origin) + shardOrigins
     }
+    private val pilotOrigins: Set<String>
+        get() = if (pilot && origin == "https://api.streams-api-x.loro.dev")
+            setOf("https://tokyo-streams.lody.ai", "https://streams-api.loro.dev") else emptySet()
+
+    fun allowsHealth(url: String, method: String, headers: Map<String, String>): Boolean =
+        method == "GET" && pilotOrigins.isNotEmpty() &&
+            (pilotOrigins + origin).any { url == "$it/readyz" } &&
+            headers.keys.none { it.equals("Authorization", true) || it.equals("Cookie", true) }
+
     /** CSP sources from the validated HTTPS grant, including its WebSocket counterpart and shard origins. */
     val connectSources: String
         get() = buildList {
             add(origin)
             add("wss://${URI(origin).rawAuthority}")
             addAll(shardOrigins)
+            for (base in pilotOrigins) {
+                add(base)
+                add(base.replace("https:", "wss:"))
+            }
         }.joinToString(" ")
     fun allows(url: String, method: String): Boolean = try {
         val uri = URI(url)
@@ -74,16 +87,17 @@ internal class StreamAccess(val workspaceId: String, gateway: String, rawShardHo
             else -> false
         }
         baseValid && when (parts.getOrNull(2)) {
-            "lody" -> requestOrigin in allowedOrigins && permitted &&
+            "lody" -> (requestOrigin in allowedOrigins || requestOrigin in pilotOrigins) && permitted &&
                 (parts.size == 4 || (parts.size == 5 && parts[4] == "bootstrap" && read && !isRoostHistory))
             else -> false
         }
 
     } catch (_: Exception) { false }
 
-    /** The credential-free `loro-ds-v1` capability probe: exactly `GET <grant origin>/ds/ws`. */
+    /** The credential-free `loro-ds-v1` capability probe: exactly `GET /ds/ws` on a trusted origin. */
     fun allowsWebSocketProbe(url: String, method: String, headers: Map<String, String>): Boolean =
-        method == "GET" && url == "$origin/ds/ws" && headers.keys.none { it.equals("Authorization", ignoreCase = true) }
+        method == "GET" && (pilotOrigins + origin).any { url == "$it/ds/ws" } &&
+            headers.keys.none { it.equals("Authorization", true) || it.equals("Cookie", true) }
 }
 
 /**

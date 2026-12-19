@@ -18,7 +18,7 @@ internal class ReadOnlyCloudRuntime(
     /** The member's workspace is read-only (a viewer role): the runtime then offers no Status view writes. */
     private val workspaceReadOnly: suspend (RuntimeScope) -> Boolean = { false },
 ) : CloudRuntime {
-    private val access = StreamAccess(scope.workspaceId, initialGrant.gatewayBaseUrl, initialGrant.shardHostSuffix)
+    private val access = StreamAccess(scope.workspaceId, initialGrant.gatewayBaseUrl, initialGrant.shardHostSuffix, app.lody.android.BuildConfig.STREAMS_PILOT)
     private val runtime = WebViewRuntime(scope, WebViewCloudRuntime(context, "NetworkRuntime.html", access))
     override val state = runtime.state
     private val mutableEvents = MutableSharedFlow<RuntimeEmission>()

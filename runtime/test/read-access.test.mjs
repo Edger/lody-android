@@ -473,3 +473,20 @@ test('only admitted Streams traffic gets mobile diagnostics',async(t)=>{
  assert.match(requests[3].headers.get('X-Loro-Context'),/;instance=[a-f0-9]{16}$/);
  assert.notEqual(requests[3].headers.get('X-Loro-Context'),context);
 });
+
+test('pilot routes only authorized requests and preserves the append body',async()=>{
+ const sent=[];
+ const routes={
+  reset(){},configure(){},setForeground(){},
+  fetch(send,url){return send('https://tokyo-streams.lody.ai'+url.pathname);}
+ };
+ const access=createReadAccess(async request=>{
+  sent.push([request.url,request.credentials,request.redirect,await request.text()]);
+  return new Response(null,{status:204});
+ },undefined,{routes});
+ access.configure(config);
+ const append=id=>access.fetch(config.gatewayBaseUrl+'/ds/lody/'+id+':meta',{method:'POST',body:'bytes'});
+ await assert.rejects(append('other'),/network_denied/);
+ await append('workspace');
+ assert.deepEqual(sent,[['https://tokyo-streams.lody.ai/ds/lody/workspace:meta','omit','error','bytes']]);
+});
