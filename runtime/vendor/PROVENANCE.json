@@ -1300,5 +1300,23 @@
       "src/protocol/catalog.ts"
     ],
     "note": "Mirrors the companion lody-ios fix in protocol/catalog.ts: projectRows skips deleted local projects (cmd/deleteLocalProject) and non-standalone local projects (standaloneVisible === false) in machine catalogs and legacy metadata. Dependencies and licenses are unchanged."
+  },
+  "sessionPresence": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "af4eb4635bc104ca65ecfcbf311693717f3ed212",
+    "files": [
+      "src/runtime/index.ts",
+      "src/runtime/session.ts",
+      "src/runtime/machine-presence.ts"
+    ],
+    "note": "Only fresh session heartbeats establish live activity. Clear the reader on disconnect and ignore durable initialization after a crash. Dependencies and licenses are unchanged."
+  },
+  "interruptAndSend": {
+    "repository": "LodyAI/lody-ios",
+    "commit": "8c2359a0f0a7d262b92eb9dc511e48a0ad2f5d33",
+    "files": [
+      "src/runtime/session.ts"
+    ],
+    "note": "Preserve queued input on interrupt and bound the retry indicator even when the old turn never ends. Dependencies and licenses are unchanged."
   }
 }
