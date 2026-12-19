@@ -180,6 +180,22 @@ android {
         getByName("main") {
             kotlin.directories.add("build/generated/uniffi/kotlin")
         }
+        // Scope the pinned SDK to the requested build type. Local Rust builds use main.
+        for (variant in listOf("debug", "release")) {
+            val pinnedSdk = providers.gradleProperty("lody.${variant}RustSdk")
+            // A removed temporary source root can leave generated classes in incremental
+            // Kotlin output. Switching SDK mode must recompile this variant from scratch.
+            val compileTask = "compile${variant.replaceFirstChar { it.uppercase() }}Kotlin"
+            tasks.configureEach {
+                if (name == compileTask) inputs.property("pinnedRustSdk", pinnedSdk.isPresent)
+            }
+            pinnedSdk.orNull?.let { sdk ->
+                getByName(variant) {
+                    kotlin.directories.add("$sdk/uniffi")
+                    jniLibs.directories.add("$sdk/jniLibs")
+                }
+            }
+        }
     }
 }
 
