@@ -6,11 +6,12 @@ export function cloudCommands(runtime, access, stopSessions) {
    if(userId!==undefined && (typeof userId!=='string' || !userId.trim() || userId.length>128))throw Error('invalid_identity');
    // The dispatcher appends an AbortSignal after the declared arguments; only a string is a shard suffix.
    const suffix=typeof shardHostSuffix==='string' && shardHostSuffix.trim() ? shardHostSuffix : undefined;
-   access.configure({workspaceId,gatewayBaseUrl,...(suffix ? {shardHostSuffix:suffix} : {})});
+   const startup=access.configure({workspaceId,gatewayBaseUrl,...(suffix ? {shardHostSuffix:suffix} : {})});
    connected=true;
    // The verified native identity enables presence for creation; offline probes omit it.
    // A read-only member (viewer) is offered no Status view, pin or section writes by the runtime.
-   return runtime.start(workspaceId,userId,Boolean(userId),workspaceReadOnly===true);
+   const start=()=>runtime.start(workspaceId,userId,Boolean(userId),workspaceReadOnly===true);
+   return startup?.then ? startup.then(start) : start();
   },
   watchSession(id,historyStart,historyAnchorId,_signal) {
    if(!connected)throw Error('not_connected');

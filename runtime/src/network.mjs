@@ -34,7 +34,11 @@ const emit=message=>globalThis.webkit.messageHandlers.dataRuntime.postMessage(me
 // The Status view clock reads the worker's /api/time (build-time backend config, as on iOS).
 const streamsWebSocket=typeof LODY_MOBILE_STREAMS_WS!=='undefined' && LODY_MOBILE_STREAMS_WS===true;
 const NativeWebSocket=streamsWebSocket ? globalThis.WebSocket : undefined;
-const access=createReadAccess(globalThis.fetch.bind(globalThis),emit,{timeUrl:`${LODY_MOBILE_WORKER_URL}/api/time`,NativeWebSocket});
+import { StreamsRoutes, managedGatewayFor } from '../vendor/cloud-runtime/src/runtime/streams-routes.ts';
+import { watchPath } from './streams-pilot.mjs';
+const routes=typeof LODY_ANDROID_STREAMS_PILOT!=='undefined' && LODY_ANDROID_STREAMS_PILOT ? new StreamsRoutes() : undefined;
+if(routes) watchPath(routes);
+const access=createReadAccess(globalThis.fetch.bind(globalThis),emit,{timeUrl:`${LODY_MOBILE_WORKER_URL}/api/time`,NativeWebSocket,routes,managedGatewayFor});
 globalThis.fetch=access.fetch;
 // Bundled Streams uses fetch (and the gated socket when the build switch is on). Other outbound APIs have no permission in this host.
 globalThis.XMLHttpRequest=undefined;globalThis.WebSocket=access.WebSocket;globalThis.EventSource=undefined;

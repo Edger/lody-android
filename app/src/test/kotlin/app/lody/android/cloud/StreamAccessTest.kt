@@ -2,6 +2,26 @@ package app.lody.android.cloud
 import org.junit.Assert.*
 import org.junit.Test
 class StreamAccessTest {
+ @Test fun pilotRequiresOfficialGatewayAndAuthorizedScope() {
+  val gateway = "https://api.streams-api-x.loro.dev"
+  val proxy = "https://tokyo-streams.lody.ai"
+  val url = "$proxy/ds/lody/workspace:meta"
+  val access = StreamAccess("workspace", gateway, pilot = true)
+  assertTrue(access.allows(url, "POST"))
+  assertFalse(access.allows("$proxy/ds/lody/other:meta", "POST"))
+  assertFalse(StreamAccess("workspace", gateway).allows(url, "POST"))
+  assertFalse(StreamAccess("workspace", "https://example.org", pilot = true).allows(url, "POST"))
+  assertTrue(access.allowsHealth("$proxy/readyz", "GET", emptyMap()))
+  assertFalse(access.allowsHealth("$proxy/readyz", "GET", mapOf("Authorization" to "test")))
+  assertTrue(access.allowsWebSocketProbe("$proxy/ds/ws", "GET", emptyMap()))
+  assertFalse(access.allowsWebSocketProbe("$proxy/ds/ws", "GET", mapOf("Cookie" to "test")))
+  assertTrue(access.connectSources.contains(proxy))
+  val disabled = StreamAccess("workspace", gateway)
+  assertFalse(disabled.allowsWebSocketProbe("$proxy/ds/ws", "GET", emptyMap()))
+  assertFalse(disabled.allows(url, "GET"))
+  assertFalse(disabled.connectSources.contains(proxy))
+ }
+
  @Test fun cspSourcesIncludeOnlyTheValidatedGrantAndItsSecureWebSocketOrigin() {
   assertEquals("https://api.streams-api-x.loro.dev wss://api.streams-api-x.loro.dev",
    StreamAccess("workspace", "https://API.streams-api-x.loro.dev/").connectSources)

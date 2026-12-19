@@ -3,6 +3,7 @@ import { buildMarkdownRepair } from './src/markdown-repair.mjs';
 import { buildMermaidRender } from './src/mermaid-render.mjs';
 import { loadBackendConfig } from '../../backend-config.mjs';
 await verifySnapshot();
+import { observeReceipts } from './src/streams-hooks.mjs';
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, readdir, copyFile, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const backends = loadBackendConfig();
+const pilot = process.env.LODY_STREAMS_PILOT === '1' && backends.STORAGE_SUFFIX === '';
 const output = path.resolve(root,'../app/build/generated/runtime');
 const preludeBuild = await build({entryPoints:[path.join(root,'src/prelude.mjs')],bundle:true,format:'iife',platform:'browser',target:'chrome100',write:false});
 const prelude = preludeBuild.outputFiles[0].text;
@@ -17,9 +19,18 @@ const documents={main:'DataRuntime.html',debug:'DebugRuntime.html',network:'Netw
 for (const variant of Object.keys(documents)) {
   const result = await build({entryPoints:[path.join(root,`src/${variant}.mjs`)], bundle:true,format:'esm',platform:'browser',target:'chrome100',write:false,
     // The worker origin the runtime's server clock reads (`/api/time`), from the shared backend config.
-    define:{LODY_MOBILE_VERSION:JSON.stringify(process.env.LODY_MOBILE_VERSION ?? ''),LODY_MOBILE_STORAGE_SUFFIX:JSON.stringify(backends.STORAGE_SUFFIX),LODY_MOBILE_WORKER_URL:JSON.stringify(backends.CF_WORKER_URL),LODY_MOBILE_STREAMS_WS:JSON.stringify(backends.LORO_STREAMS_WS_ENABLED==='1')},
+    define:{LODY_ANDROID_STREAMS_PILOT:JSON.stringify(pilot),LODY_MOBILE_VERSION:JSON.stringify(process.env.LODY_MOBILE_VERSION ?? ''),LODY_MOBILE_STORAGE_SUFFIX:JSON.stringify(backends.STORAGE_SUFFIX),LODY_MOBILE_WORKER_URL:JSON.stringify(backends.CF_WORKER_URL),LODY_MOBILE_STREAMS_WS:JSON.stringify(backends.LORO_STREAMS_WS_ENABLED==='1')},
     loader:{'.wasm':'binary'},
     plugins:[{name:'inline-loro-wasm',setup(b){
+      if (pilot && variant === 'network') {
+        b.onLoad({filter:/streams-routes\.ts$/},async ({path:file})=>({
+          contents:"import { rawFetch as fetch, RawSocket as WebSocket } from 'lody:raw-network';\n"+await readFile(file,'utf8'),loader:'ts'
+        }));
+        b.onResolve({filter:/^lody:raw-network$/},()=>({path:path.join(root,'src/streams-pilot.mjs')}));
+        b.onLoad({filter:/streams-client\/dist\/ws-multiplexer-[^/]+\.js$/},async ({path:file})=>({
+          contents:observeReceipts(await readFile(file,'utf8')),loader:'js'
+        }));
+      }
       b.onResolve({filter:/^loro-crdt(?:\/base64)?$/},()=>({path:path.join(root,'src/loro-wasm.mjs')}));
       b.onResolve({filter:/^@loro-dev\/flock-wasm$/},()=>b.resolve('@loro-dev/flock-wasm/base64',{resolveDir:root,kind:'import-statement'}));
     }}]});

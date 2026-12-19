@@ -50,7 +50,7 @@ function shardOriginsFor(suffix) {
  * carries exactly the reads and appends HTTP may make, plus read-only workspace presence and
  * prompt-suggestions channels.
  */
-export function createReadAccess(fetch, emit=()=>{}, {timeUrl,NativeWebSocket}={}) {
+export function createReadAccess(fetch, emit=()=>{}, {timeUrl,NativeWebSocket,routes,managedGatewayFor}={}) {
  let config, active=true;
  const time=timeUrl ? new URL(timeUrl) : undefined;
  if(time && (time.protocol!=='https:' || time.username || time.password || time.search || time.hash || time.port || time.pathname!=='/api/time')) throw Error('network_denied');
@@ -62,8 +62,18 @@ export function createReadAccess(fetch, emit=()=>{}, {timeUrl,NativeWebSocket}={
   const streamPath=gateway.pathname.replace(/\/$/, '')+'/ds/';
   const allowedOrigins=new Set([gateway.origin,...shardOriginsFor(value.shardHostSuffix)]);
   config={origin:gateway.origin,allowedOrigins,prefix:streamPath+'lody/',workspace:value.workspaceId};
+  let startup;
+  if(routes && managedGatewayFor) {
+   routes.reset();
+   if(gateway.pathname==='/' && managedGatewayFor(gateway.origin)===gateway.origin) {
+    const shards = value.shardHostSuffix==='streams-api-x.loro.dev' ? allowedOrigins : new Set();
+    const decision=routes.configure(gateway.href,undefined,Infinity,shards,{gateway:gateway.origin});
+    if(decision)startup=routes.waitForStartup(decision);
+   }
+  }
   // A socket authenticated for the previous scope never serves the next one.
   for(const socket of [...sockets]) socket.close(4000,'scope_changed');
+  return startup;
  }
  function allowed(request) {
   const url=new URL(request.url);
@@ -96,6 +106,7 @@ export function createReadAccess(fetch, emit=()=>{}, {timeUrl,NativeWebSocket}={
  }
  function setActive(value) {
   active=value;
+  routes?.setForeground(value);
   // Distinguish host suspension from a transport AbortError after SDK wrapping.
   if(!active) for(const controller of requests) controller.abort(new DOMException('runtime_suspended','AbortError'));
   if(!active) for(const socket of [...sockets]) socket.close(4000,'runtime_suspended');
@@ -134,7 +145,14 @@ export function createReadAccess(fetch, emit=()=>{}, {timeUrl,NativeWebSocket}={
    request.headers.set('X-Loro-Context','entry=shared;action=sync;phase='+phase+instanceField());
   }
   try {
-   const response=await fetch(request);
+   // Retain the authorized request for direct reads. Only materialize a body when
+   // forwarding a write (Chromium does not support streaming uploads on every path).
+   const response=routes ? await routes.fetch(async target=>{
+    if(String(target)===request.url)return fetch(request);
+    const body=request.body===null ? undefined : await request.arrayBuffer();
+    return fetch(new Request(target,{method:request.method,headers:request.headers,body,
+     credentials:'omit',redirect:'error',signal:request.signal}));
+   },url,request.url,{method:request.method,signal:request.signal}) : await fetch(request);
    // A write-blocked 403 (`space_read_only`, etc.) rejects mutations while keeping workspace reads live.
    const errorCode=response.status===403 ? parseStreamErrorCode(response.headers.get('stream-error-code')) : undefined;
    if(response.status===401 || (response.status===403 && !WRITE_BLOCKED_ERROR_CODES.has(errorCode??'')))emit({type:'networkStatus',status:'authorization_required'});
@@ -215,13 +233,16 @@ export function createReadAccess(fetch, emit=()=>{}, {timeUrl,NativeWebSocket}={
    const target=new URL(url);
    if(target.protocol!=='wss:' || target.host!==new URL(config.origin).host || target.pathname!=='/ds/ws' || target.search || target.hash || target.username || target.password)throw Error('network_denied');
    if(sockets.size>=4)throw Error('network_busy');
-   const socket=new NativeWebSocket(target.href,protocols);
+   const socket=routes ? routes.webSocketFactory(target.href,{protocols:typeof protocols==='string'?[protocols]:protocols??[]})
+    : new NativeWebSocket(target.href,protocols);
    this.#socket=socket;sockets.add(this);
    socket.onopen=event=>this.onopen?.(event);
    socket.onmessage=event=>this.onmessage?.(event);
    socket.onerror=event=>this.onerror?.(event);
    socket.onclose=event=>{sockets.delete(this);this.onclose?.(event);};
   }
+  lodyWriteObserver(){return this.#socket.lodyWriteObserver?.();}
+  lodySyncSample(signal){this.#socket.lodySyncSample?.(signal);}
   get protocol(){return this.#socket.protocol;}
   get readyState(){return this.#socket.readyState;}
   get binaryType(){return this.#socket.binaryType;}
