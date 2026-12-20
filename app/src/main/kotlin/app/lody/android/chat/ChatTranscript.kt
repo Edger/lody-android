@@ -734,12 +734,15 @@ fun ChatTranscript(
             .map { it.key }
             .toList()
     }
-    LaunchedEffect(pendingSignal) {
+    val hasInlinePlanApproval = remember(displayedEntries) {
+        PendingPermissionExtractor.hasInlinePlanApproval(displayedEntries)
+    }
+    LaunchedEffect(pendingSignal, hasInlinePlanApproval) {
         if (pendingSignal.isEmpty()) return@LaunchedEffect
         withFrameNanos { }
         val fresh = keys.pending.firstOrNull { it !in announced } ?: return@LaunchedEffect
         announced.addAll(keys.pending)
-        if (unreadAnchor.consumeInitialPermissionSuppression()) return@LaunchedEffect
+        if (unreadAnchor.consumeInitialPermissionSuppression(hasInlinePlanApproval)) return@LaunchedEffect
         val index = keys.indexOf(fresh)
         if (index < 0) return@LaunchedEffect
         val layout = state.layoutInfo

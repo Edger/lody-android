@@ -169,6 +169,58 @@ class PermissionAndPlanDecisionTest {
         assertEquals(false, out["plan_mode"])
     }
 
+    @Test fun unreadAnchorAllowsInlinePlanApprovalJump() {
+        val trackerWithoutPlan = UnreadEntryAnchorTracker(initiallyUnread = true)
+        assertTrue(trackerWithoutPlan.consumeInitialPermissionSuppression(hasInlinePlanApproval = false))
+
+        val trackerWithPlan = UnreadEntryAnchorTracker(initiallyUnread = true)
+        assertFalse(trackerWithPlan.consumeInitialPermissionSuppression(hasInlinePlanApproval = true))
+        assertFalse(trackerWithPlan.active)
+    }
+
+    @Test fun inlinePlanApprovalRequiresCarriedOrSeparatePlan() {
+        val bareSwitchMode = TurnItem.Tool(
+            id = "sw-bare",
+            kind = "switch_mode",
+            title = "Switch mode",
+            status = "pending",
+            plan = null,
+            permission = ToolPermission("req-bare", pending = true, options = emptyList()),
+        )
+        val bareEntry = ChatEntry.Assistant(
+            id = "a-bare",
+            layout = TurnLayout.build("a-bare", listOf(bareSwitchMode), finished = false),
+            prose = emptyMap(),
+            who = TurnIdentity("Codex"),
+            worked = "",
+        )
+        assertFalse(PendingPermissionExtractor.hasInlinePlanApproval(listOf(bareEntry)))
+        assertFalse(
+            PendingPermissionExtractor.first(
+                listOf(SessionMessage(id = "a-bare", role = "assistant", text = "", streaming = false, items = listOf(bareSwitchMode))),
+            )!!.showsPlan,
+        )
+
+        val carriedSwitchMode = bareSwitchMode.copy(id = "sw-carried", plan = "## Plan")
+        val carriedEntry = ChatEntry.Assistant(
+            id = "a-carried",
+            layout = TurnLayout.build("a-carried", listOf(carriedSwitchMode), finished = false),
+            prose = emptyMap(),
+            who = TurnIdentity("Claude"),
+            worked = "",
+        )
+        assertTrue(PendingPermissionExtractor.hasInlinePlanApproval(listOf(carriedEntry)))
+
+        val separateEntry = ChatEntry.Assistant(
+            id = "a-sep",
+            layout = TurnLayout.build("a-sep", listOf(TurnItem.ProposedPlan("p-1", "## Plan"), bareSwitchMode), finished = false),
+            prose = emptyMap(),
+            who = TurnIdentity("Codex"),
+            worked = "",
+        )
+        assertTrue(PendingPermissionExtractor.hasInlinePlanApproval(listOf(separateEntry)))
+    }
+
     @Test fun codexPlanUnknownPhaseKeepsTargetUntilAnsweredTurnArrives() {
         val target = CodexPlanTarget("a-1", "p-1", "turn-1")
         val state = CodexPlanDecisionState()
