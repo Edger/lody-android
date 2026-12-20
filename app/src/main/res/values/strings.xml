@@ -370,6 +370,10 @@
     <string name="chat_question_custom">Your answer</string>
     <string name="chat_question_other">Other…</string>
     <string name="chat_question_submit">Submit answers</string>
+    <string name="chat_permission_title">Permission Request</string>
+    <string name="chat_question_title">Questions</string>
+    <string name="chat_question_next">Next</string>
+    <string name="chat_question_done">Done</string>
     <string name="chat_proposed_plan_execute">Execute plan</string>
     <string name="chat_proposed_plan_execute_compact">Execute</string>
     <string name="chat_proposed_plan_discuss">Continue discussing</string>

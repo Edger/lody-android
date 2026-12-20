@@ -354,6 +354,10 @@
     <string name="chat_question_custom">Ваш ответ</string>
     <string name="chat_question_other">Другое…</string>
     <string name="chat_question_submit">Отправить ответы</string>
+    <string name="chat_permission_title">Запрос разрешения</string>
+    <string name="chat_question_title">Вопросы</string>
+    <string name="chat_question_next">Далее</string>
+    <string name="chat_question_done">Готово</string>
     <string name="chat_proposed_plan_execute">Выполнить план</string>
     <string name="chat_proposed_plan_execute_compact">Выполнить</string>
     <string name="chat_proposed_plan_discuss">Продолжить обсуждение</string>

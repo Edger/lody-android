@@ -2459,6 +2459,20 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     var sharePreviewOpen by remember(scope, id) { mutableStateOf(false) }
     var shareLoading by remember(scope, id) { mutableStateOf(false) }
     val selectingForShare = shareSelectionData != null
+    PermissionSheetHost(
+        scope = scope,
+        sessionId = id,
+        tabClosed = context.session?.isTabClosed == true,
+        selectingForShare = selectingForShare,
+        controlReady = controlReady,
+        holders = decisionHolders,
+        awaitingUserSince = session?.awaitingUserSince,
+        loadDetail = { entryId, itemId -> repository.detail(scope, id, entryId, itemId) },
+        respond = { entryId, itemId, requestId, optionId, answers ->
+            cloudRepo?.ensureAwakeForExplicitAction(scope, session?.machineId)
+            repository.respondPermission(scope, id, entryId, itemId, requestId, optionId, answers)
+        },
+    )
     val findController = remember(scope, id, initialFindQuery) { ChatFindController(initialFindQuery) }
     var findBarHeightPx by remember(scope, id) { mutableIntStateOf(0) }
     LaunchedEffect(findController.open) { if (!findController.open) findBarHeightPx = 0 }
@@ -2640,7 +2654,23 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                 onToggle = { entryId -> shareSelectedIds = ChatMessageSelection.toggle(shareSelectedIds, entryId) },
                             )
                         }
-                        CompositionLocalProvider(androidx.compose.ui.platform.LocalUriHandler provides transcriptLinks, LocalSessionImageContext provides sessionImageContext, LocalSessionFiles provides sessionFiles, LocalTranscriptMediaHost provides transcriptMediaHost, LocalMessageQuoter provides quoter.takeIf { context.session?.isTabClosed != true && !selectingForShare }, LocalTranscriptSelection provides transcriptSelection) { ChatTranscript(
+                        CompositionLocalProvider(
+                            androidx.compose.ui.platform.LocalUriHandler provides transcriptLinks,
+                            LocalSessionImageContext provides sessionImageContext,
+                            LocalSessionFiles provides sessionFiles,
+                            LocalTranscriptMediaHost provides transcriptMediaHost,
+                            LocalMessageQuoter provides quoter.takeIf { context.session?.isTabClosed != true && !selectingForShare },
+                            LocalTranscriptSelection provides transcriptSelection,
+                            LocalAnsweredPermissionIds provides decisionHolders.permissionGate.answeredRequestIds,
+                            LocalOnPermissionAnswered provides { reqId ->
+                                val gate = decisionHolders.permissionGate
+                                decisionHolders.permissionGate = if (gate.open && decisionHolders.pendingPermissionTarget?.requestId == reqId) {
+                                    gate.closed(answeredRequestId = reqId)
+                                } else {
+                                    gate.markAnswered(reqId)
+                                }
+                            },
+                        ) { ChatTranscript(
                             all, Modifier.fillMaxSize().clearsTranscriptSelection(transcriptSelection), contentPadding = PaddingValues(top = top + if (creationNotice != null) LodySize.controlLg else LodySpacing.none, bottom = bottomInset), state = listState, scrollToLatest = scrollToLatest,
                                 historyHasMore = historyHasMore, historyLoading = historyLoading,
                                 loadEarlier = { repository.loadOlder(scope, id) },

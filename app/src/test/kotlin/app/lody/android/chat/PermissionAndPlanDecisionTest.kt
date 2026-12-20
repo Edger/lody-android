@@ -24,6 +24,74 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PermissionAndPlanDecisionTest {
+    @Test fun extractorFindsThinkAskUserQuestionAndDetectsShowsPlan() {
+        val thinkQuestion = TurnItem.Tool(
+            id = "q-1",
+            kind = "think",
+            title = "Need input",
+            status = "pending",
+            permission = ToolPermission("req-1", pending = true, options = emptyList(), question = true),
+        )
+        val extracted = PendingPermissionExtractor.first(
+            listOf(SessionMessage(id = "a-1", role = "assistant", text = "", streaming = false, items = listOf(thinkQuestion))),
+        )
+        assertNotNull(extracted)
+        assertEquals("ask_user_question", extracted!!.kind)
+        assertFalse(extracted.showsPlan)
+
+        val switchWithCarriedPlan = TurnItem.Tool(
+            id = "sw-1",
+            kind = "switch_mode",
+            title = "Approve plan",
+            status = "pending",
+            plan = "## Plan",
+            permission = ToolPermission("req-2", pending = true, options = emptyList()),
+        )
+        assertTrue(
+            PendingPermissionExtractor.first(
+                listOf(SessionMessage(id = "a-2", role = "assistant", text = "", streaming = false, items = listOf(switchWithCarriedPlan))),
+            )!!.showsPlan,
+        )
+
+        val switchWithProposedPlan = TurnItem.Tool(
+            id = "sw-2",
+            kind = "switch_mode",
+            title = "Approve plan",
+            status = "pending",
+            plan = null,
+            permission = ToolPermission("req-3", pending = true, options = emptyList()),
+        )
+        assertTrue(
+            PendingPermissionExtractor.first(
+                listOf(
+                    SessionMessage(
+                        id = "a-3",
+                        role = "assistant",
+                        text = "",
+                        streaming = false,
+                        items = listOf(TurnItem.ProposedPlan("p-1", "## Plan"), switchWithProposedPlan),
+                    ),
+                ),
+            )!!.showsPlan,
+        )
+    }
+
+    @Test fun permissionGateSuppressesDismissedRequestIdButAllowsNewRequestId() {
+        var gate = SessionPermissionGate(scopeKey = "scope-1")
+        assertTrue(gate.shouldAutoOpen("req-1"))
+
+        gate = gate.opened(automatically = true, requestId = "req-1", scope = "scope-1")
+        assertFalse(gate.shouldAutoOpen("req-1"))
+
+        gate = gate.closed(cancelled = true, currentRequestId = "req-1")
+        assertFalse("Dismissed requestId stays suppressed for this visit", gate.shouldAutoOpen("req-1"))
+        assertTrue("New requestId can still auto-open", gate.shouldAutoOpen("req-2"))
+
+        gate = gate.opened(automatically = true, requestId = "req-2", scope = "scope-1")
+        gate = gate.closed(answeredRequestId = "req-2")
+        assertFalse("Answered requestId stays suppressed", gate.shouldAutoOpen("req-2"))
+    }
+
     @Test fun codexPlanExtractorAndDecisionStateMachine() {
         val plan = TurnItem.ProposedPlan(
             id = "p-1",

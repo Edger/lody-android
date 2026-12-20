@@ -352,6 +352,10 @@
     <string name="chat_question_custom">Votre réponse</string>
     <string name="chat_question_other">Autre…</string>
     <string name="chat_question_submit">Envoyer les réponses</string>
+    <string name="chat_permission_title">Demande d’autorisation</string>
+    <string name="chat_question_title">Questions</string>
+    <string name="chat_question_next">Suivant</string>
+    <string name="chat_question_done">Terminé</string>
     <string name="chat_proposed_plan_execute">Exécuter le plan</string>
     <string name="chat_proposed_plan_execute_compact">Exécuter</string>
     <string name="chat_proposed_plan_discuss">Poursuivre la discussion</string>
