@@ -370,6 +370,13 @@
     <string name="chat_question_custom">Your answer</string>
     <string name="chat_question_other">Other…</string>
     <string name="chat_question_submit">Submit answers</string>
+    <string name="chat_proposed_plan_execute">Execute plan</string>
+    <string name="chat_proposed_plan_execute_compact">Execute</string>
+    <string name="chat_proposed_plan_discuss">Continue discussing</string>
+    <string name="chat_proposed_plan_execute_prompt">Implement the plan</string>
+    <string name="chat_proposed_plan_sending">Sending…</string>
+    <string name="chat_proposed_plan_failed">The plan was not sent. Try again.</string>
+    <string name="chat_proposed_plan_unknown">Delivery is unconfirmed. Check the conversation before sending again.</string>
     <plurals name="chat_activity_commands">
         <item quantity="one">Ran %d command</item>
         <item quantity="other">Ran %d commands</item>

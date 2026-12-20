@@ -352,6 +352,13 @@
     <string name="chat_question_custom">Votre réponse</string>
     <string name="chat_question_other">Autre…</string>
     <string name="chat_question_submit">Envoyer les réponses</string>
+    <string name="chat_proposed_plan_execute">Exécuter le plan</string>
+    <string name="chat_proposed_plan_execute_compact">Exécuter</string>
+    <string name="chat_proposed_plan_discuss">Poursuivre la discussion</string>
+    <string name="chat_proposed_plan_execute_prompt">Implémenter le plan</string>
+    <string name="chat_proposed_plan_sending">Envoi…</string>
+    <string name="chat_proposed_plan_failed">Le plan n’a pas été envoyé. Réessayez.</string>
+    <string name="chat_proposed_plan_unknown">L’envoi n’est pas confirmé. Vérifiez la conversation avant de renvoyer.</string>
     <plurals name="chat_activity_commands">
         <item quantity="one">%d commande exécutée</item>
         <item quantity="many">%d commandes exécutées</item>

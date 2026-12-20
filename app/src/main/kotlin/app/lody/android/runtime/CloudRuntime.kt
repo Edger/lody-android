@@ -796,7 +796,14 @@ sealed interface TurnItem {
         val active: Boolean get() = status == "pending" || status == "in_progress"
     }
     /** A proposed plan (Markdown); never folded. [streaming] while the agent still writes it. */
-    data class ProposedPlan(override val id: String, val markdown: String, val streaming: Boolean = false) : TurnItem
+    data class ProposedPlan(
+        override val id: String,
+        val markdown: String,
+        val streaming: Boolean = false,
+        val status: String = if (streaming) "delta" else "completed",
+        val isLatest: Boolean? = null,
+        val turnId: String? = null,
+    ) : TurnItem
     /** The agent's checklist (`plan`); never folded. */
     data class Checklist(override val id: String, val entries: List<Pair<String, String>>) : TurnItem
     /**
