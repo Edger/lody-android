@@ -348,6 +348,10 @@
     <string name="chat_question_custom">내 답변</string>
     <string name="chat_question_other">기타…</string>
     <string name="chat_question_submit">답변 제출</string>
+    <string name="chat_permission_title">권한 요청</string>
+    <string name="chat_question_title">질문</string>
+    <string name="chat_question_next">다음</string>
+    <string name="chat_question_done">완료</string>
     <string name="chat_proposed_plan_execute">계획 실행</string>
     <string name="chat_proposed_plan_execute_compact">실행</string>
     <string name="chat_proposed_plan_discuss">계속 논의하기</string>

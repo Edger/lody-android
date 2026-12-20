@@ -368,6 +368,10 @@
     <string name="chat_question_custom">你的答案</string>
     <string name="chat_question_other">其他…</string>
     <string name="chat_question_submit">提交答案</string>
+    <string name="chat_permission_title">权限请求</string>
+    <string name="chat_question_title">回答问题</string>
+    <string name="chat_question_next">下一题</string>
+    <string name="chat_question_done">完成</string>
     <string name="chat_proposed_plan_execute">执行计划</string>
     <string name="chat_proposed_plan_execute_compact">执行</string>
     <string name="chat_proposed_plan_discuss">继续讨论</string>

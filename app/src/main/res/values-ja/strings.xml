@@ -348,6 +348,10 @@
     <string name="chat_question_custom">回答</string>
     <string name="chat_question_other">その他…</string>
     <string name="chat_question_submit">回答を送信</string>
+    <string name="chat_permission_title">許可リクエスト</string>
+    <string name="chat_question_title">質問</string>
+    <string name="chat_question_next">次へ</string>
+    <string name="chat_question_done">完了</string>
     <string name="chat_proposed_plan_execute">プランを実行</string>
     <string name="chat_proposed_plan_execute_compact">実行</string>
     <string name="chat_proposed_plan_discuss">相談を続ける</string>

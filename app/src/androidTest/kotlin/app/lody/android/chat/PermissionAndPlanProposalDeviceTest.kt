@@ -284,6 +284,612 @@ class PermissionAndPlanProposalDeviceTest {
         )
     }
 
+    @Composable
+    private fun PermissionFixture(
+        holders: ChatDecisionHolders,
+        messages: List<SessionMessage>,
+        entries: List<ChatEntry>,
+        controlReady: Boolean = true,
+        awaitingUserSince: Long? = null,
+        loadDetail: (suspend (entryId: String, itemId: String) -> StepDetail)? = null,
+        respond: PermissionResponder? = null,
+    ) {
+        LaunchedEffect(messages) { holders.updateFromMessages(messages) }
+        Box(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(
+                LocalAnsweredPermissionIds provides holders.permissionGate.answeredRequestIds,
+                LocalOnPermissionAnswered provides { reqId ->
+                    val gate = holders.permissionGate
+                    holders.permissionGate = if (gate.open && holders.pendingPermissionTarget?.requestId == reqId) {
+                        gate.closed(answeredRequestId = reqId)
+                    } else {
+                        gate.markAnswered(reqId)
+                    }
+                },
+            ) {
+                ChatTranscript(entries, Modifier.fillMaxSize(), respondPermission = respond)
+            }
+        }
+        PermissionSheetHost(
+            scope = scope,
+            sessionId = "session-1",
+            tabClosed = false,
+            selectingForShare = false,
+            controlReady = controlReady,
+            holders = holders,
+            awaitingUserSince = awaitingUserSince,
+            loadDetail = loadDetail ?: { _, _ -> StepDetail(emptyList()) },
+            respond = respond,
+        )
+    }
+
+    // ---------------------------------------------------------------- 1. PermissionSheet
+
+    @Test fun thinkPermissionWithQuestionRendersInTranscriptAndAutoOpensGlassSheet() {
+        val meta = QuestionMeta(
+            allowCustomAnswer = false,
+            questions = listOf(
+                QuestionMeta.Question(
+                    id = "scope",
+                    header = "Scope",
+                    question = "Which module?",
+                    options = listOf(QuestionMeta.Option("Android", description = "Kotlin app", preview = "app/src/main")),
+                    multiSelect = false,
+                ),
+            ),
+        )
+        val tool = TurnItem.Tool(
+            id = "q-1",
+            kind = "think",
+            title = "Clarify target",
+            status = "pending",
+            awaitingPermission = true,
+            permission = ToolPermission(
+                requestId = "req-think",
+                pending = true,
+                options = listOf(PermissionOption("allow", "Submit answers", "allow_once")),
+                question = true,
+                questions = meta,
+            ),
+        )
+        val message = SessionMessage(
+            id = "a-think",
+            role = "assistant",
+            text = "",
+            streaming = false,
+            items = listOf(TurnItem.Text("ans", "One question before I continue."), tool),
+        )
+        val layout = TurnLayout.build(message.id, message.items, finished = false)
+        val group = layout.blocks.filterIsInstance<TurnLayout.Activity>().firstOrNull { block ->
+            block.items.any { (it as? TurnItem.Tool)?.id == "q-1" }
+        }
+        assertNotNull("A think step carrying a pending permission must survive TurnLayout", group)
+        assertTrue("Pending permission group stays open (attention)", group!!.attention)
+        assertTrue("Pending permission group stays visible", group in layout.visible)
+        val holders = ChatDecisionHolders(scope)
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        PermissionFixture(
+                            holders = holders,
+                            messages = listOf(message),
+                            entries = listOf(assistantEntry(message, finished = false)),
+                            respond = { _, _, _, _, _ -> "accepted" },
+                        )
+                    }
+                }
+            }
+            // The step reaches the conversation and auto-opens the Glass question sheet.
+            waitForLabel("Questions")
+            waitForLabel("Which module?")
+            waitForLabel("Android", substring = true)
+            waitForLabel("Choose one answer")
+            assertSheetCloseAtEnd("Questions")
+            capture("01-think-question-sheet")
+            assertTrue("Opening a question sheet must not auto-open a plan sheet", !hasLabel("Permission Request"))
+            click("Close")
+            waitForNode("question sheet dismissed") { !hasLabel("Questions") }
+            // Once the modal sheet is dismissed the step itself is rendered inline in the transcript.
+            waitForLabel("Clarify target", substring = true)
+            waitForLabel("Awaiting approval")
+            waitForLabel("Which module?")
+            capture("01b-think-transcript-inline")
+            SystemClock.sleep(300)
+            assertFalse("Dismissed question sheet must not reopen", hasLabel("Questions"))
+        }
+    }
+
+    @Test fun inlineQuestionFreeTextFieldUsesGlassFormStyleAndSubmits() {
+        val meta = QuestionMeta(
+            allowCustomAnswer = true,
+            questions = listOf(
+                QuestionMeta.Question(
+                    id = "scope",
+                    header = "Scope",
+                    question = "Where should it go?",
+                    options = listOf(
+                        QuestionMeta.Option("Android", description = "Kotlin app"),
+                        QuestionMeta.Option("Kotlin", description = "Shared module"),
+                    ),
+                    multiSelect = false,
+                ),
+            ),
+        )
+        val tool = TurnItem.Tool(
+            id = "q-inline",
+            kind = "think",
+            title = "Clarify target",
+            status = "pending",
+            awaitingPermission = true,
+            permission = ToolPermission(
+                requestId = "req-inline",
+                pending = true,
+                options = listOf(
+                    PermissionOption("q-allow", "Submit answers", "allow_once"),
+                    PermissionOption("q-decline", "Decline", "reject_once"),
+                ),
+                question = true,
+                questions = meta,
+            ),
+        )
+        val message = SessionMessage(
+            id = "a-inline",
+            role = "assistant",
+            text = "",
+            streaming = false,
+            items = listOf(tool),
+        )
+        val calls = mutableListOf<RespondCall>()
+        val respond: PermissionResponder = { entryId, itemId, requestId, optionId, answers ->
+            calls += RespondCall(entryId, itemId, requestId, optionId, answers)
+            "accepted"
+        }
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        // Inline card only (no PermissionSheetHost): the free-text field must be
+                        // usable directly inside the transcript card.
+                        ChatTranscript(
+                            listOf(assistantEntry(message, finished = false)),
+                            Modifier.fillMaxSize(),
+                            respondPermission = respond,
+                        )
+                    }
+                }
+            }
+            waitForLabel("Where should it go?")
+            waitForLabel("Other…")
+            waitForLabel("Android", substring = true)
+            waitForLabel("Kotlin", substring = true)
+            assertTrue("Inline form has no inline text field", allNodes().none { it.isEditable })
+            capture("17-inline-question-form")
+            // The Other… row opens the shared Glass answer dialog instead of an inline field.
+            click("Other…")
+            waitForLabel("Scope")
+            waitForLabel("Where should it go?")
+            waitForLabel("Done")
+            waitForLabel("Cancel")
+            val cancelRect = android.graphics.Rect().also { clickable("Cancel").getBoundsInScreen(it) }
+            val doneRect = android.graphics.Rect().also { clickable("Done").getBoundsInScreen(it) }
+            assertTrue("Cancel must sit left of Done: cancel=$cancelRect done=$doneRect", cancelRect.right <= doneRect.left)
+            assertTrue(
+                "Cancel and Done must share the row equally: cancel=$cancelRect done=$doneRect",
+                kotlin.math.abs(cancelRect.width() - doneRect.width()) <= 1,
+            )
+            setField("Other…", "Inline note")
+            capture("18-question-custom-dialog")
+            click("Done")
+            waitForNode("custom dialog closed") { !hasLabel("Done") }
+            waitForNode("entered custom answer is the row title") { hasLabel("Inline note") }
+            waitForNode("custom row selected") { selected("Inline note") }
+            waitForNode("Submit enabled after inline answer") { clickable("Submit answers").isEnabled }
+            capture("17-inline-question-custom-row")
+            click("Submit answers")
+            waitForNode("inline respond callback") { calls.size == 1 }
+            assertEquals(RespondCall("a-inline", "q-inline", "req-inline", "q-allow", mapOf("scope" to "Inline note")), calls.single())
+        }
+    }
+
+    @Test fun pendingPermissionSheetShowsSubjectOptionsAndSendsExactResponse() {
+        val tool = TurnItem.Tool(
+            id = "cmd-1",
+            kind = "execute",
+            title = "Run command",
+            status = "pending",
+            path = "build/tmp",
+            awaitingPermission = true,
+            hasDetail = true,
+            permission = ToolPermission(
+                requestId = "req-cmd-1",
+                pending = true,
+                options = listOf(
+                    PermissionOption("allow-once", "Allow once", "allow_once"),
+                    PermissionOption("allow-always", "Always allow", "allow_always"),
+                    PermissionOption("reject", "Deny", "reject_once"),
+                ),
+            ),
+        )
+        val message = SessionMessage(
+            id = "a-perm",
+            role = "assistant",
+            text = "",
+            streaming = false,
+            items = listOf(tool),
+        )
+        val calls = mutableListOf<RespondCall>()
+        val respond: PermissionResponder = { entryId, itemId, requestId, optionId, answers ->
+            calls += RespondCall(entryId, itemId, requestId, optionId, answers)
+            "accepted"
+        }
+        val detail = StepDetail(listOf(StepBlock.Command("rm -rf build/tmp", "/workspace/project")))
+        val holders = ChatDecisionHolders(scope)
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        PermissionFixture(
+                            holders = holders,
+                            messages = listOf(message),
+                            entries = listOf(assistantEntry(message, finished = false)),
+                            loadDetail = { entryId, itemId ->
+                                assertEquals("a-perm", entryId)
+                                assertEquals("cmd-1", itemId)
+                                detail
+                            },
+                            respond = respond,
+                        )
+                    }
+                }
+            }
+            waitForLabel("Permission Request")
+            waitForLabel("Run command")
+            waitForLabel("\$ rm -rf build/tmp")
+            waitForLabel("/workspace/project")
+            waitForLabel("Allow once")
+            waitForLabel("Always allow")
+            waitForLabel("Deny")
+            assertSheetCloseAtEnd("Permission Request")
+            capture("02-permission-sheet")
+            click("Allow once")
+            waitForNode("respond callback") { calls.size == 1 }
+            assertEquals(
+                RespondCall("a-perm", "cmd-1", "req-cmd-1", "allow-once", null),
+                calls.single(),
+            )
+            // answered closes the sheet; the inline card shares the answered-request state.
+            waitForNode("sheet closed") { !hasLabel("Permission Request") }
+            waitForLabel("Permission Approved")
+            SystemClock.sleep(400)
+            assertFalse("Answered request must not reopen", hasLabel("Permission Request"))
+            scenario.onActivity { assertFalse(holders.permissionGate.open) }
+            capture("03-permission-answered-inline")
+        }
+    }
+
+    @Test fun askUserQuestionSheetCoversSingleMultiCustomSecretAndStepNavigation() {
+        val meta = QuestionMeta(
+            allowCustomAnswer = false,
+            questions = listOf(
+                QuestionMeta.Question(
+                    id = "scope",
+                    header = "Scope",
+                    question = "Which module?",
+                    options = listOf(
+                        QuestionMeta.Option("Android", description = "Kotlin app", preview = "app/src/main"),
+                        QuestionMeta.Option("iOS"),
+                    ),
+                    multiSelect = false,
+                ),
+                QuestionMeta.Question(
+                    id = "checks",
+                    header = "Checks",
+                    question = "Which checks?",
+                    options = listOf(QuestionMeta.Option("Tests"), QuestionMeta.Option("Lint")),
+                    multiSelect = true,
+                    allowCustomAnswer = true,
+                ),
+                QuestionMeta.Question(
+                    id = "summary",
+                    header = "Summary",
+                    question = "Describe the change",
+                    options = emptyList(),
+                    multiSelect = false,
+                ),
+                QuestionMeta.Question(
+                    id = "token",
+                    header = "Token",
+                    question = "API token",
+                    options = emptyList(),
+                    multiSelect = false,
+                    isSecret = true,
+                ),
+            ),
+        )
+        val tool = TurnItem.Tool(
+            id = "q-1",
+            kind = "think",
+            title = "Gather requirements",
+            status = "pending",
+            awaitingPermission = true,
+            permission = ToolPermission(
+                requestId = "req-q",
+                pending = true,
+                options = listOf(
+                    PermissionOption("q-allow", "Submit answers", "allow_once"),
+                    PermissionOption("q-decline", "Decline", "reject_once"),
+                ),
+                question = true,
+                questions = meta,
+            ),
+        )
+        val message = SessionMessage(
+            id = "a-q",
+            role = "assistant",
+            text = "",
+            streaming = false,
+            items = listOf(tool),
+        )
+        val calls = mutableListOf<RespondCall>()
+        val respond: PermissionResponder = { entryId, itemId, requestId, optionId, answers ->
+            calls += RespondCall(entryId, itemId, requestId, optionId, answers)
+            "accepted"
+        }
+        val holders = ChatDecisionHolders(scope)
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        PermissionFixture(
+                            holders = holders,
+                            messages = listOf(message),
+                            entries = listOf(assistantEntry(message, finished = false)),
+                            respond = respond,
+                        )
+                    }
+                }
+            }
+            waitForLabel("Questions")
+            // Step 1: single choice; the clickable row shows a trailing checkmark (selected).
+            waitForLabel("Which module?")
+            assertSheetCloseAtEnd("Questions")
+            waitForLabel("app/src/main", substring = true)
+            waitForLabel("Decline")
+            assertFalse("Next must be disabled with an unanswered page", clickable("Next").isEnabled)
+            click("Android", substring = true)
+            waitForNode("Android row selected with checkmark") { selected("Android", substring = true) }
+            waitForNode("Next enabled after single choice") { clickable("Next").isEnabled }
+            capture("04-question-single")
+            click("Next")
+
+            // Step 2: multi-select rows plus the custom answer row/dialog; accepting text replaces
+            // the choices and choosing a choice clears the custom text.
+            waitForLabel("Which checks?")
+            waitForLabel("Choose one or more answers")
+            click("Other…")
+            waitForLabel("Checks")
+            waitForLabel("Which checks?")
+            waitForLabel("Done")
+            waitForLabel("Cancel")
+            setField("Other…", "  Custom note  ")
+            click("Done")
+            waitForNode("custom dialog closed") { !hasLabel("Done") }
+            waitForNode("trimmed custom answer is the row title") { hasLabel("Custom note") }
+            waitForNode("custom row selected") { selected("Custom note") }
+            waitForNode("custom text enables Next") { clickable("Next").isEnabled }
+            click("Tests")
+            waitForNode("choosing an option clears the custom text") { !hasLabel("Custom note") && !selected("Other…") }
+            waitForNode("Tests row selected") { selected("Tests") }
+            click("Lint")
+            waitForNode("multi-select rows selected") { selected("Tests") && selected("Lint") }
+            click("Tests")
+            waitForNode("clicking a selected multi row deselects it") { !selected("Tests") && selected("Lint") }
+            click("Tests")
+            waitForNode("re-selecting restores both") { selected("Tests") && selected("Lint") }
+            assertTrue("Next enabled for multi-select", clickable("Next").isEnabled)
+            capture("05-question-multi")
+            click("Next")
+
+            // Step 3: free-text question uses the `Your answer` row and the Glass dialog.
+            waitForLabel("Describe the change")
+            waitForLabel("Type your answer")
+            click("Your answer")
+            waitForLabel("Summary")
+            waitForLabel("Describe the change")
+            setField("Your answer", "Fix the sheet")
+            click("Done")
+            waitForNode("entered free text is the row title") { hasLabel("Fix the sheet") && selected("Fix the sheet") }
+            waitForNode("typed text enables Next") { clickable("Next").isEnabled }
+            click("Next")
+
+            // Step 4: secret free text; the dialog masks input and the row shows the mask, not the
+            // plaintext, while the submitted answers carry the plaintext.
+            waitForLabel("API token")
+            waitForLabel("Submit answers")
+            click("Your answer")
+            waitForLabel("Token")
+            waitForLabel("API token")
+            setField("Your answer", "s3cr3t")
+            waitForNode("secret field does not expose plaintext") {
+                allNodes().none { node -> nodeLabels(node).any { it.contains("s3cr3t") } }
+            }
+            capture("06-question-secret-dialog")
+            click("Done")
+            waitForNode("secret dialog closed") { !hasLabel("Done") }
+            waitForNode("secret row shows mask and checkmark") { hasLabel("••••••••") && selected("••••••••") }
+            assertFalse("Secret row must not leak plaintext", hasLabel("s3cr3t", substring = true))
+            waitForNode("secret answer enables Submit") { clickable("Submit answers").isEnabled }
+            capture("06-question-secret")
+            click("Submit answers")
+
+            waitForNode("respond callback") { calls.size == 1 }
+            val call = calls.single()
+            assertEquals("a-q", call.entryId)
+            assertEquals("q-1", call.itemId)
+            assertEquals("req-q", call.requestId)
+            assertEquals("q-allow", call.optionId)
+            assertEquals("Android", call.answers?.get("scope"))
+            assertEquals(setOf("Tests", "Lint"), (call.answers?.get("checks") as List<*>).toSet())
+            assertEquals("Fix the sheet", call.answers?.get("summary"))
+            assertEquals("s3cr3t", call.answers?.get("token"))
+            waitForNode("sheet closed after submit") { !hasLabel("Questions") }
+            waitForLabel("Permission Approved")
+        }
+    }
+
+    @Test fun switchModePlanApprovalStaysInlineAndDoesNotAutoOpenModalSheet() {
+        val tool = TurnItem.Tool(
+            id = "sw-1",
+            kind = "switch_mode",
+            title = "Approve plan",
+            status = "pending",
+            awaitingPermission = true,
+            plan = "## Plan\n\n1. Ship the change",
+            permission = ToolPermission(
+                requestId = "req-plan",
+                pending = true,
+                options = listOf(
+                    PermissionOption("approve", "Approve plan", "allow_once"),
+                    PermissionOption("reject", "Reject", "reject_once"),
+                ),
+            ),
+        )
+        val message = SessionMessage(
+            id = "a-switch",
+            role = "assistant",
+            text = "",
+            streaming = false,
+            items = listOf(tool),
+        )
+        assertEquals("switch_mode with a carried plan is an inline approval", true, PendingPermissionExtractor.first(listOf(message))?.showsPlan)
+        val calls = mutableListOf<RespondCall>()
+        val holders = ChatDecisionHolders(scope)
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        PermissionFixture(
+                            holders = holders,
+                            messages = listOf(message),
+                            entries = listOf(assistantEntry(message, finished = true)),
+                            respond = { entryId, itemId, requestId, optionId, answers ->
+                                calls += RespondCall(entryId, itemId, requestId, optionId, answers)
+                                "accepted"
+                            },
+                        )
+                    }
+                }
+            }
+            waitForLabel("Proposed Plan")
+            waitForLabel("Ship the change", substring = true)
+            waitForLabel("Approve plan")
+            waitForLabel("Reject")
+            SystemClock.sleep(600)
+            assertFalse("Plan approval must stay inline, not open the modal sheet", hasLabel("Permission Request"))
+            scenario.onActivity { assertFalse(holders.permissionGate.open) }
+            capture("07-switch-mode-inline-plan")
+            click("Approve plan")
+            waitForNode("inline respond callback") { calls.size == 1 }
+            assertEquals(RespondCall("a-switch", "sw-1", "req-plan", "approve", null), calls.single())
+            waitForNode("Decline option disappears after answer") { !hasLabel("Reject") }
+            assertFalse("Plan approval must still never open the modal sheet", hasLabel("Permission Request"))
+        }
+    }
+
+    @Test fun dismissedRequestIdStaysSuppressedWhileANewRequestIdAutoOpens() {
+        fun message(requestId: String, title: String) = SessionMessage(
+            id = "a-dismiss",
+            role = "assistant",
+            text = "",
+            streaming = false,
+            items = listOf(
+                TurnItem.Tool(
+                    id = "cmd-$requestId",
+                    kind = "execute",
+                    title = title,
+                    status = "pending",
+                    awaitingPermission = true,
+                    permission = ToolPermission(
+                        requestId = requestId,
+                        pending = true,
+                        options = listOf(
+                            PermissionOption("allow", "Allow once", "allow_once"),
+                            PermissionOption("deny", "Deny", "reject_once"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val messages = mutableStateOf(listOf(message("req-1", "Run command")))
+        val holders = ChatDecisionHolders(scope)
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        val current = messages.value
+                        PermissionFixture(
+                            holders = holders,
+                            messages = current,
+                            entries = current.map { assistantEntry(it, finished = false) },
+                            respond = { _, _, _, _, _ -> "accepted" },
+                        )
+                    }
+                }
+            }
+            waitForLabel("Permission Request")
+            click("Close")
+            waitForNode("sheet dismissed") { !hasLabel("Permission Request") }
+            scenario.onActivity {
+                assertFalse(holders.permissionGate.open)
+                assertTrue("req-1 recorded as dismissed", "req-1" in holders.permissionGate.dismissedRequestIds)
+            }
+            // Re-deliver the same requestId (even with a new title/target instance): stays suppressed.
+            scenario.onActivity { messages.value = listOf(message("req-1", "Run command again")) }
+            SystemClock.sleep(700)
+            assertFalse("Dismissed requestId must not automatically reopen", hasLabel("Permission Request"))
+            scenario.onActivity { assertFalse(holders.permissionGate.open) }
+            // A new requestId auto-opens again.
+            scenario.onActivity { messages.value = listOf(message("req-2", "Run another command")) }
+            waitForLabel("Permission Request")
+            waitForLabel("Run another command")
+            scenario.onActivity {
+                assertTrue(holders.permissionGate.open)
+                assertTrue("New request opened automatically", holders.permissionGate.openedAutomatically)
+                assertEquals("req-2", holders.pendingPermissionTarget?.requestId)
+            }
+            capture("08-new-request-reopened")
+        }
+    }
+
+    @Test fun permissionSheetShowsWaitingStateBeforeControlReady() {
+        val holders = ChatDecisionHolders(scope)
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        Box(Modifier.fillMaxSize()) {
+                            PermissionSheetHost(
+                                scope = scope,
+                                sessionId = "session-wait",
+                                tabClosed = false,
+                                selectingForShare = false,
+                                controlReady = false,
+                                holders = holders,
+                                awaitingUserSince = 1_000L,
+                                loadDetail = { _, _ -> StepDetail(emptyList()) },
+                                respond = null,
+                            )
+                        }
+                    }
+                }
+            }
+            waitForLabel("Permission Request")
+            waitForLabel("Waiting for your answer")
+            capture("09-permission-waiting")
+        }
+    }
+
     // ---------------------------------------------------------------- 2. Codex proposed_plan decision
 
     private fun codexPlanMarkdown(): String = buildString {
