@@ -16,8 +16,10 @@ import app.lody.android.e2ee.join.E2eeCheckpointReplaceStep
 import app.lody.android.e2ee.join.E2eeInviteJoinController
 import app.lody.android.e2ee.join.E2eeInviteJoinScreen
 import app.lody.android.e2ee.join.E2eeInviteJoinStep
+import app.lody.android.e2ee.join.E2eeInviteLinks
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,6 +69,26 @@ class E2eeJoinAndCheckpointTest {
     }
 
     @Test
+    fun slugOnlyInviteLinkNeverPassesSlugAsWorkspaceId() = runTest {
+        val store = E2eeSessionStore(WorkspaceModePins())
+        val gateway = FakeJoinGateway(store)
+        store.commandGateway = gateway
+
+        val parsed = E2eeInviteLinks.parse("https://lody.ai/acme-org/invite/inv_303#s=slug-secret")!!
+        assertEquals("acme-org", parsed.workspaceSlug)
+        val controller = E2eeInviteJoinController(
+            store = store,
+            initialInvite = parsed.toPendingInvite(),
+            workspaceLabel = "Acme",
+        )
+        controller.submitJoinRequest()
+
+        // The gateway receives no workspace id (so the runtime fails closed with
+        // `invalid_invite_workspace`), never the untrusted slug.
+        assertNull(gateway.acceptedInvites.single().workspaceId)
+    }
+
+    @Test
     fun inviteJoinUiShowsSummarySubmitsExplicitlyAndRendersApprovalWaitingWithSafetyNumber() {
         val store = E2eeSessionStore(WorkspaceModePins())
         val gateway = FakeJoinGateway(store)
@@ -86,9 +108,11 @@ class E2eeJoinAndCheckpointTest {
             }
         }
 
-        composeRule.onNodeWithText("Acme Encrypted").assertIsDisplayed()
+        composeRule.onNodeWithText("Encrypted workspace").assertIsDisplayed()
+        composeRule.onNodeWithText("ws-invite").assertIsDisplayed()
         composeRule.onNodeWithText("inv-202").assertIsDisplayed()
-        composeRule.onNodeWithText("Alice").assertIsDisplayed()
+        composeRule.onNodeWithText("Acme Encrypted").assertDoesNotExist()
+        composeRule.onNodeWithText("Alice").assertDoesNotExist()
         // Submit has NOT happened automatically.
         assertEquals(0, gateway.acceptedInvites.size)
 
