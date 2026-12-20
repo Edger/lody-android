@@ -1124,4 +1124,184 @@ class PermissionAndPlanProposalDeviceTest {
         }
     }
 
+    // ---------------------------------------------------------------- 3. assistant system_notice proposal
+
+    @Test fun assistantSystemNoticeProposalsParseRenderNeverFoldAndApply() {
+        fun proposalItem(id: String, proposal: JSONObject) = JSONObject()
+            .put("itemId", id)
+            .put("type", "system_notice")
+            .put("proposal", proposal)
+
+        val items = JSONArray()
+            .put(JSONObject().put("itemId", "th-1").put("type", "thought").put("text", "Working on proposals."))
+            .put(JSONObject().put("itemId", "ans").put("type", "text").put("text", "Here is what I propose."))
+            .put(
+                proposalItem(
+                    "notice-role",
+                    JSONObject()
+                        .put("kind", "agent_role")
+                        .put("action", "create")
+                        .put("requesterUserId", "me")
+                        .put(
+                            "fields",
+                            JSONObject()
+                                .put("name", "Release Notes")
+                                .put("description", "Write concise release notes")
+                                .put("promptPrefix", "Be brief."),
+                        ),
+                ),
+            )
+            .put(
+                proposalItem(
+                    "notice-schedule",
+                    JSONObject()
+                        .put("kind", "schedule")
+                        .put("title", "Nightly check")
+                        .put("prompt", "Run the checks and summarize.")
+                        .put("rule", JSONObject().put("kind", "daily").put("hour", 9).put("minute", 0).put("timeZone", "UTC"))
+                        .put("destination", "new_session"),
+                ),
+            )
+            .put(
+                proposalItem(
+                    "notice-edit",
+                    JSONObject()
+                        .put("kind", "schedule_edit")
+                        .put("title", "Daily review")
+                        .put("scheduleId", "daily-review")
+                        .put(
+                            "patch",
+                            JSONObject()
+                                .put("title", "Morning review")
+                                .put("prompt", "Summarize open tasks.\nPost with owners.")
+                                .put("rule", JSONObject().put("kind", "weekdays").put("hour", 8).put("minute", 30)),
+                        ),
+                ),
+            )
+        val entryJson = JSONObject().put("id", "a-prop").put("role", "assistant").put("finished", true).put("items", items)
+        val sessionJson = JSONObject()
+            .put("v", 1)
+            .put("sessionId", "s-prop")
+            .put("status", "live")
+            .put("entries", JSONArray().put(entryJson))
+        val event = RuntimeProtocol.event(
+            JSONObject()
+                .put("type", "session")
+                .put("sessionId", "s-prop")
+                .put("session", sessionJson.toString()),
+        ) as RuntimeEvent.SessionUpdated
+        val message = event.snapshot.messages.single()
+        assertEquals("assistant", message.role)
+        val proposals = message.items.filterIsInstance<TurnItem.Proposal>()
+        assertEquals(listOf("notice-role", "notice-schedule", "notice-edit"), proposals.map { it.id })
+        assertTrue(proposals.all { it.proposal.entryId == "a-prop" })
+        assertEquals("agent_role", proposals[0].proposal.kind)
+        assertEquals("schedule", proposals[1].proposal.kind)
+        assertEquals("schedule_edit", proposals[2].proposal.kind)
+        assertEquals("Release Notes", proposals[0].proposal.fields.name)
+        assertEquals("daily-review", proposals[2].proposal.scheduleId)
+
+        val layout = TurnLayout.build("a-prop", message.items, finished = true)
+        assertTrue("The turn folds its earlier thought behind the answer", layout.folded)
+        val visibleKeys = layout.visible.map { it.key }
+        assertTrue(
+            "Answer and every proposal stay visible outside the fold: $visibleKeys",
+            visibleKeys.containsAll(
+                listOf(
+                    "a-prop:content:ans",
+                    "a-prop:content:notice-role",
+                    "a-prop:content:notice-schedule",
+                    "a-prop:content:notice-edit",
+                ),
+            ),
+        )
+        assertTrue("Thought activity is folded", layout.folding.any { it.key.startsWith("a-prop:activity:") })
+
+        val entry = ChatEntry.Assistant(
+            id = "a-prop",
+            layout = layout,
+            prose = mapOf(
+                "th-1" to MarkdownBlocks(listOf("Working on proposals."), streaming = false),
+                "ans" to MarkdownBlocks(listOf("Here is what I propose."), streaming = false),
+            ),
+            who = TurnIdentity("Codex"),
+            worked = "Worked for 2s",
+            working = false,
+        )
+        val decisions = mutableListOf<Pair<String, Boolean>>()
+        val opened = mutableListOf<String>()
+        val inspections = mutableListOf<String>()
+        ActivityScenario.launch(CreateSessionProbeActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    LodyTheme {
+                        ChatTranscript(
+                            listOf(entry),
+                            Modifier.fillMaxSize(),
+                            meId = "me",
+                            decideProposal = { card, accept -> decisions += card.itemId to accept },
+                            inspectProposal = { card ->
+                                inspections += card.itemId
+                                ProposalInspection(
+                                    state = "ready",
+                                    isOwner = true,
+                                    currentTitle = "Daily review",
+                                    currentRule = ScheduleRule("daily", hour = 9, minute = 0, timeZone = "UTC"),
+                                    timeZone = "UTC",
+                                    promptDiff = listOf(
+                                        PromptDiffLine("same", "Summarize open tasks."),
+                                        PromptDiffLine("del", "Post in chat."),
+                                        PromptDiffLine("add", "Post with owners."),
+                                    ),
+                                )
+                            },
+                            openSchedule = { opened += it },
+                        )
+                    }
+                }
+            }
+            waitForLabel("Release Notes")
+            waitForLabel("Write concise release notes")
+            waitForLabel("Be brief.")
+            waitForLabel("Create scheduled task?")
+            waitForLabel("Nightly check")
+            waitForLabel("Run the checks and summarize.")
+            waitForLabel("Update this scheduled task?")
+            waitForLabel("Morning review")
+            waitForNode("edit inspection ran") { inspections.contains("notice-edit") }
+            waitForLabel("+ Post with owners.", substring = true)
+            waitForNode("Apply enabled for the ready edit") { clickable("Apply").isEnabled }
+            capture("15-assistant-proposal-cards")
+
+            click("Save")
+            waitForNode("role Save") { decisions.contains("notice-role" to true) }
+            click("Create")
+            waitForNode("schedule Create") { decisions.contains("notice-schedule" to true) }
+            click("Open")
+            waitForNode("edit Open") { opened == listOf("daily-review") }
+            click("Dismiss")
+            waitForNode("Dismiss") { decisions.size == 3 }
+            assertEquals("Dismiss sends reject", false, decisions.last().second)
+            assertTrue("Dismiss targets one of the proposals", decisions.last().first in setOf("notice-role", "notice-schedule", "notice-edit"))
+            click("Apply")
+            waitForNode("edit Apply") { decisions.contains("notice-edit" to true) }
+            assertEquals("Save/Create/Apply all accepted", 3, decisions.count { it.second })
+
+            // The work folds behind "Worked for …", while the answer and every proposal stay
+            // outside the fold: reaching the top shows the fold row and the answer, never the thought.
+            var topVisible = false
+            for (attempt in 0 until 4) {
+                if (hasLabel("Worked for 2s") && hasLabel("Here is what I propose.") && hasLabel("Create Agent Role?")) {
+                    topVisible = true
+                    break
+                }
+                swipe(540, 500, 540, 1700, 350)
+                SystemClock.sleep(350)
+            }
+            assertTrue("Top of the turn should be reachable by scrolling", topVisible)
+            SystemClock.sleep(300)
+            assertFalse("Folded thought is hidden until Worked row opens", hasLabel("Working on proposals.", substring = true))
+            capture("16-assistant-proposal-folded-work")
+        }
+    }
 }

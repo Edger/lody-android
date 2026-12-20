@@ -610,7 +610,7 @@ internal object RuntimeProtocol {
             "subagent_task" -> {
                 if (item.optBoolean("skipTranscript")) return null
                 val run = item.optJSONObject("run")
-                val steps = run?.optJSONArray("items")?.objects().orEmpty().mapNotNull(::turnItem)
+                val steps = run?.optJSONArray("items")?.objects().orEmpty().mapNotNull { turnItem(it, entryId) }
                 // The run's own state can say cancelled or unknown; the legacy status cannot (web).
                 val state = run?.optString("state")?.takeIf { it.isNotBlank() } ?: when (item.optString("status")) {
                     "in_progress" -> "running"
@@ -672,11 +672,16 @@ internal object RuntimeProtocol {
                 )
             }
             "system_notice" -> {
-                // A notice folded into a turn reads as one line; web renders no unknown, unnamed or proposal notice there.
-                when (val notice = SystemNoticeEvents.parse(item)) {
-                    is SystemNotice.Failure -> TurnItem.Notice(id, notice.message ?: notice.reason ?: "chat_failed", failure = true)
-                    is SystemNotice.Warning -> TurnItem.Notice(id, notice.message, failure = false)
-                    else -> null
+                val proposal = entryId.takeIf { it.isNotEmpty() }?.let { ProposalEvents.parse(it, item) }
+                if (proposal != null) {
+                    TurnItem.Proposal(id, proposal)
+                } else {
+                    // A notice folded into a turn reads as one line; web renders no unknown or unnamed notice there.
+                    when (val notice = SystemNoticeEvents.parse(item)) {
+                        is SystemNotice.Failure -> TurnItem.Notice(id, notice.message ?: notice.reason ?: "chat_failed", failure = true)
+                        is SystemNotice.Warning -> TurnItem.Notice(id, notice.message, failure = false)
+                        else -> null
+                    }
                 }
             }
             else -> null
