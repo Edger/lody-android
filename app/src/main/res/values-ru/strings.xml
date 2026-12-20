@@ -354,6 +354,13 @@
     <string name="chat_question_custom">Ваш ответ</string>
     <string name="chat_question_other">Другое…</string>
     <string name="chat_question_submit">Отправить ответы</string>
+    <string name="chat_proposed_plan_execute">Выполнить план</string>
+    <string name="chat_proposed_plan_execute_compact">Выполнить</string>
+    <string name="chat_proposed_plan_discuss">Продолжить обсуждение</string>
+    <string name="chat_proposed_plan_execute_prompt">Реализовать план</string>
+    <string name="chat_proposed_plan_sending">Отправка…</string>
+    <string name="chat_proposed_plan_failed">План не отправлен. Повторите попытку.</string>
+    <string name="chat_proposed_plan_unknown">Доставка не подтверждена. Проверьте диалог перед повторной отправкой.</string>
     <plurals name="chat_activity_commands">
         <item quantity="few">Выполнено %d команды</item>
         <item quantity="many">Выполнено %d команд</item>

@@ -160,11 +160,12 @@ internal fun LazyListScope.turnBlocks(
     details: StepDetails,
     respond: PermissionResponder? = null,
     quotableEnabled: Boolean = true,
+    codexPlanDecision: CodexPlanDecisionActions? = null,
 ) {
     val active = entry.layout.activeActivityKey(entry.working)
     for (block in blocks) {
         when (block) {
-            is TurnLayout.Content -> content(entry, block, open, toggle, details, respond, quotableEnabled)
+            is TurnLayout.Content -> content(entry, block, open, toggle, details, respond, quotableEnabled, codexPlanDecision)
             is TurnLayout.Activity -> {
                 // A step waiting on the reader's answer is never hidden inside a closed group (web).
                 val expanded = block.attention || (open[block.key] ?: false)
@@ -195,10 +196,11 @@ private fun LazyListScope.content(
     details: StepDetails,
     respond: PermissionResponder?,
     quotableEnabled: Boolean,
+    codexPlanDecision: CodexPlanDecisionActions?,
 ) {
     when (val value = block.item) {
         is TurnItem.Text -> prose(block.key, entry.prose[value.id], secondary = false, quotable = quotableEnabled)
-        is TurnItem.ProposedPlan -> proposedPlan(entry, value, block.key, open, toggle)
+        is TurnItem.ProposedPlan -> proposedPlan(entry, value, block.key, open, toggle, codexPlanDecision)
         is TurnItem.Checklist -> item(key = block.key, contentType = "checklist") { Checklist(value) }
         is TurnItem.Notice -> item(key = block.key, contentType = "notice") { Notice(value) }
         is TurnItem.Images -> item(key = block.key, contentType = "images") { TurnImages(value) }

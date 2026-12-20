@@ -285,6 +285,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
     // Stripped of prose/items so streaming text deltas never recompose top-level ChatScreen.
     var timingMessages by remember(id, scope) { mutableStateOf<List<SessionMessage>>(emptyList()) }
     var retryFailure by remember(id, scope) { mutableStateOf<SystemNotice.Failure?>(null) }
+    val decisionHolders = remember(id, scope) { ChatDecisionHolders(scope) }
     var loadedShareEntryIds by remember(id, scope) { mutableStateOf<Set<String>>(emptySet()) }
     var queuedMessages by remember(id, scope) { mutableStateOf(emptyList<QueuedMessage>()) }
     var queueEdit by remember(id, scope) { mutableStateOf<QueueEditState?>(null) }
@@ -498,6 +499,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                 latestUserTurnId = nextLatestUser
                 lastMessageStreaming = snapMessages.lastOrNull()?.streaming
                 retryFailure = ChatFailures.retryable(snapMessages)
+                decisionHolders.updateFromMessages(snapMessages)
                 queuedMessages = snapshot.queuedMessages
                 if (optimisticQueueRemovals.isNotEmpty()) {
                     val presentCids = snapshot.queuedMessages.mapTo(mutableSetOf()) { it.cid }
@@ -1305,6 +1307,31 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             app.lody.android.home.ProviderAuthenticationSheet(flow, detail, enabled = true) { signingIn = null }
         }
     }
+    val codexPlanExecutePrompt = stringResource(R.string.chat_proposed_plan_execute_prompt)
+    val codexPlanDecisionActions = buildCodexPlanDecisionActions(
+        coroutines = coroutines,
+        executePrompt = codexPlanExecutePrompt,
+        scope = scope,
+        sessionId = id,
+        holders = decisionHolders,
+        enabled = canSend && status == "live" && !running &&
+            session?.agentType == "codex" && session.status == "idle" &&
+            !isDraftTab && !context.readOnly && retriedFailure == null,
+        machineId = session?.machineId,
+        cliType = turnSession?.cliType,
+        agentType = turnSession?.agentType,
+        resume = turnSession?.resume,
+        agentConfigId = turnSession?.agentConfigId,
+        switchAgent = switchTarget != null,
+        capability = capability,
+        composerConfig = composerConfig,
+        pendingOverride = pendingOverride,
+        roleSend = SessionRoles.send(roles != null, activeRole, composerConfig.pickedRole, durableRole),
+        mcpServerIds = sendMcpServerIds,
+        onBeforeSend = { cloudRepo?.ensureAwakeForExplicitAction(scope, session?.machineId) },
+        sendTurn = { s, req -> repository.send(s, req) },
+        onSubmitted = { composerConfig = composerConfig.onSubmitted() },
+    )
     // Native has no schedule subscription: edit proposals read their schedule again on return.
     var proposalReads by remember(scope, id) { mutableIntStateOf(0) }
     androidx.lifecycle.compose.LifecycleResumeEffect(scope, id) {
@@ -2648,6 +2675,7 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
                                     cloudRepo?.ensureAwakeForExplicitAction(scope, session?.machineId)
                                     repository.respondPermission(scope, id, entryId, itemId, requestId, optionId, answers)
                                 }) else null,
+                                codexPlanDecision = codexPlanDecisionActions,
                                 shareSelection = transcriptShareSelection,
                                 liveStatusLabel = liveStatusLabel,
                                 pendingReplyStartMs = pendingReplyStartMs,

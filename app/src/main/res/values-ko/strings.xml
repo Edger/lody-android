@@ -348,6 +348,13 @@
     <string name="chat_question_custom">내 답변</string>
     <string name="chat_question_other">기타…</string>
     <string name="chat_question_submit">답변 제출</string>
+    <string name="chat_proposed_plan_execute">계획 실행</string>
+    <string name="chat_proposed_plan_execute_compact">실행</string>
+    <string name="chat_proposed_plan_discuss">계속 논의하기</string>
+    <string name="chat_proposed_plan_execute_prompt">계획대로 구현해 주세요</string>
+    <string name="chat_proposed_plan_sending">전송 중…</string>
+    <string name="chat_proposed_plan_failed">계획을 전송하지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="chat_proposed_plan_unknown">전송 여부가 확인되지 않았습니다. 다시 보내기 전에 대화를 확인해 주세요.</string>
     <plurals name="chat_activity_commands">
         <item quantity="other">명령 %d개 실행함</item>
     </plurals>

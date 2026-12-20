@@ -145,7 +145,7 @@ internal object RuntimeProtocol {
                 }
                 val text = parts.joinToString("\n\n")
                 val quotes = if (role != "user") emptyList() else quoteBlocks.distinctBy { it.start to it.end }.sortedBy { it.start }
-                val items = rawItems.mapNotNull(::turnItem)
+                val items = rawItems.mapNotNull { turnItem(it, entryId) }
                 val files = entry.optJSONArray("fileDiffs")?.objects()?.mapNotNull { file ->
                     val path = file.optString("path").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     FileChange(path, file.optInt("add"), file.optInt("del"))
@@ -573,7 +573,7 @@ internal object RuntimeProtocol {
     }
 
     /** One upstream `ItemSummary`, leniently: unknown types and malformed fields are dropped. */
-    private fun turnItem(item: JSONObject): TurnItem? {
+    private fun turnItem(item: JSONObject, entryId: String = ""): TurnItem? {
         val id = item.optString("itemId").ifEmpty { return null }
         return when (item.optString("type")) {
             "text" -> item.optString("text").takeIf { it.isNotBlank() }?.let { TurnItem.Text(id, it) }
@@ -592,7 +592,19 @@ internal object RuntimeProtocol {
                 permission = item.optJSONObject("permission")?.let(::permission),
             )
             "proposed_plan" -> item.optString("markdown").takeIf { it.isNotBlank() && item.optString("status") != "cleared" }
-                ?.let { TurnItem.ProposedPlan(id, it, streaming = item.optString("status") == "delta") }
+                ?.let {
+                    val planStatus = item.optString("status").ifEmpty { "completed" }
+                    val isLatest = if (item.has("isLatest") && !item.isNull("isLatest")) item.optBoolean("isLatest") else null
+                    val turnId = (item.opt("turnId") as? String)?.takeIf { id -> id.isNotBlank() }
+                    TurnItem.ProposedPlan(
+                        id = id,
+                        markdown = it,
+                        streaming = planStatus == "delta",
+                        status = planStatus,
+                        isLatest = isLatest,
+                        turnId = turnId,
+                    )
+                }
             "plan" -> item.optJSONArray("entries")?.objects()?.map { it.optString("content") to it.optString("status") }
                 ?.takeIf { it.isNotEmpty() }?.let { TurnItem.Checklist(id, it) }
             "subagent_task" -> {

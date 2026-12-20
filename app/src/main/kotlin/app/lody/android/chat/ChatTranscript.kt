@@ -342,6 +342,8 @@ fun ChatTranscript(
     failureActions: FailureActions? = null,
     /** Answers a permission request; null where there is no runtime or the session cannot take an answer. */
     respondPermission: PermissionResponder? = null,
+    /** Codex idle `proposed_plan` execution / discussion decision actions. */
+    codexPlanDecision: CodexPlanDecisionActions? = null,
     /** Multi-turn selection mode for Share as image; null during ordinary reading. */
     shareSelection: TranscriptShareSelection? = null,
     /** Fine-grained remote execution phase (cloning, resuming, starting agent, finalizing). */
@@ -1028,7 +1030,7 @@ fun ChatTranscript(
                     transcriptRows(
                         displayedEntries, open, toggle, details, openTasks, openFiles, actions, currentSessionId,
                         relatedSessions, navigateSession, onForgetPending, onRetryPending, retryablePendingIds, recoveringPendingIds, meId, decideProposal,
-                        inspectProposal, openSchedule, proposalReads, failureActions, respondPermission, shareSelection, liveStatusLabel,
+                        inspectProposal, openSchedule, proposalReads, failureActions, respondPermission, codexPlanDecision, shareSelection, liveStatusLabel,
                         quotableEnabled, onPlainTap, onQuoteClick,
                     )
                     if ((liveStatusLabel != null || pendingReplyStartMs != null) && displayedEntries.isNotEmpty() && displayedEntries.none { it is ChatEntry.Assistant && it.working }) {
@@ -1190,6 +1192,7 @@ private fun KeyRecorder.transcriptRows(
     proposalReads: Int,
     failureActions: FailureActions?,
     respondPermission: PermissionResponder?,
+    codexPlanDecision: CodexPlanDecisionActions?,
     shareSelection: TranscriptShareSelection?,
     liveStatusLabel: String?,
     quotableEnabled: Boolean,
@@ -1243,9 +1246,9 @@ private fun KeyRecorder.transcriptRows(
                                     Modifier.padding(top = LodySpacing.md),
                                 ) { toggle(key, it) }
                             }
-                            if (expanded) turnBlocks(entry, layout.folding, open, toggle, details, respondPermission, quotableEnabled)
+                            if (expanded) turnBlocks(entry, layout.folding, open, toggle, details, respondPermission, quotableEnabled, codexPlanDecision)
                         }
-                        turnBlocks(entry, layout.visible, open, toggle, details, respondPermission, quotableEnabled)
+                        turnBlocks(entry, layout.visible, open, toggle, details, respondPermission, quotableEnabled, codexPlanDecision)
                         if (entry.working) {
                             val last = layout.blocks.lastOrNull()
                             val thinking = last is TurnLayout.Activity && last.items.lastOrNull() is TurnItem.Thought

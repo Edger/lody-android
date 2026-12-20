@@ -368,6 +368,13 @@
     <string name="chat_question_custom">你的答案</string>
     <string name="chat_question_other">其他…</string>
     <string name="chat_question_submit">提交答案</string>
+    <string name="chat_proposed_plan_execute">执行计划</string>
+    <string name="chat_proposed_plan_execute_compact">执行</string>
+    <string name="chat_proposed_plan_discuss">继续讨论</string>
+    <string name="chat_proposed_plan_execute_prompt">执行该计划</string>
+    <string name="chat_proposed_plan_sending">正在发送…</string>
+    <string name="chat_proposed_plan_failed">计划未发送，请重试。</string>
+    <string name="chat_proposed_plan_unknown">尚未确认送达。请检查会话后再发送。</string>
     <plurals name="chat_activity_commands">
         <item quantity="other">调用了 %d 个命令</item>
     </plurals>
