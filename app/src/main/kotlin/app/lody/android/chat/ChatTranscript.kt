@@ -1237,6 +1237,13 @@ private fun KeyRecorder.transcriptRows(
                         )
                     }
                     is ChatEntry.Assistant -> {
+                        val proposalActions = ProposalRowActions(
+                            meId = meId,
+                            decide = decideProposal,
+                            inspect = inspectProposal,
+                            openSchedule = openSchedule,
+                            reads = proposalReads,
+                        )
                         val layout = entry.layout
                         if (layout.folded) {
                             val key = "${entry.id}#worked"
@@ -1249,9 +1256,9 @@ private fun KeyRecorder.transcriptRows(
                                     Modifier.padding(top = LodySpacing.md),
                                 ) { toggle(key, it) }
                             }
-                            if (expanded) turnBlocks(entry, layout.folding, open, toggle, details, respondPermission, quotableEnabled, codexPlanDecision)
+                            if (expanded) turnBlocks(entry, layout.folding, open, toggle, details, respondPermission, quotableEnabled, proposalActions, codexPlanDecision)
                         }
-                        turnBlocks(entry, layout.visible, open, toggle, details, respondPermission, quotableEnabled, codexPlanDecision)
+                        turnBlocks(entry, layout.visible, open, toggle, details, respondPermission, quotableEnabled, proposalActions, codexPlanDecision)
                         if (entry.working) {
                             val last = layout.blocks.lastOrNull()
                             val thinking = last is TurnLayout.Activity && last.items.lastOrNull() is TurnItem.Thought

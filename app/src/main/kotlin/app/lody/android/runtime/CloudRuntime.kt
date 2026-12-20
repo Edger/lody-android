@@ -824,6 +824,8 @@ sealed interface TurnItem {
     }
     /** A failure or notice the turn ended with; never folded. */
     data class Notice(override val id: String, val text: String, val failure: Boolean) : TurnItem
+    /** An Agent's Role, schedule or schedule edit proposal carried on an assistant entry; never folded. */
+    data class Proposal(override val id: String, val proposal: ProposalCard) : TurnItem
     /**
      * A background task or sub-agent run (web `subagent_task`). [state]: `pending` / `running` /
      * `completed` / `failed` / `cancelled` / `unknown`; [latest] its latest step while it runs;
