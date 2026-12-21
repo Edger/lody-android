@@ -207,11 +207,10 @@ internal data class OptimisticHold(
             }
             is HoldAction.SetPinned -> {
                 if (action.pinned) {
-                    if (isTopLevelInPinned(layout, action.sessionId)) return layout
+                    if (layout.pinned.any { it.sectionId == null && it.rows.any { row -> row.id == action.sessionId } }) return layout
                     relocateRow(layout, action.sessionId, StatusViewTarget.Pinned(null), atFrontWhenNoBeforeId = true, sessionsById = sessionsById, parents = parents)
                 } else {
-                    // Only top-level pinned rows leave the Pinned area; a pinned child opened by a still-pinned parent stays carried there.
-                    if (!isTopLevelInPinned(layout, action.sessionId)) return layout
+                    if (indexRows(layout)[action.sessionId]?.tier != StatusTier.Pinned) return layout
                     relocateRow(layout, action.sessionId, StatusViewTarget.Focus, atFrontWhenNoBeforeId = true, sessionsById = sessionsById, parents = parents)
                 }
             }
@@ -279,10 +278,11 @@ internal data class OptimisticHold(
                 fallbackMatches = { rootSession.settledAt == null && rootSession.snoozedUntil == null },
             )
             is HoldAction.SetPinned -> {
-                if (rootSession.pinned != action.pinned) return false
+                if (rootSession.pinned != action.pinned || rootSession.pinSectionId != null) return false
                 if (layout == null) return true
-                if (action.pinned) layout.pinned.any { group -> flattenRows(group.rows).any { it.id == action.sessionId } }
-                else !isTopLevelInPinned(layout, action.sessionId)
+                if (action.pinned) layout.pinned.any { group ->
+                    group.sectionId == null && flattenRows(group.rows).any { it.id == action.sessionId }
+                } else flat?.get(action.sessionId)?.tier != StatusTier.Pinned
             }
             is HoldAction.Move -> {
                 if (layout == null) return true
@@ -334,11 +334,12 @@ internal data class OptimisticHold(
                 }
                 is HoldAction.Snooze -> {
                     if (session.id !in action.ids) session
-                    else session.copy(snoozedUntil = action.until, settledAt = null)
+                    else session.copy(snoozedUntil = action.until, settledAt = null, pinned = false, pinSectionId = null)
                 }
                 is HoldAction.MoveToFocus -> {
                     if (session.id !in action.ids) session
                     else session.copy(
+                        pinned = false, pinSectionId = null,
                         settledAt = null,
                         snoozedUntil = session.snoozedUntil?.takeIf { nowMs > 0L && it <= nowMs },
                         focusRestoredAt = maxOf(effectiveNow, session.focusRestoredAt ?: 0L),
@@ -346,7 +347,7 @@ internal data class OptimisticHold(
                 }
                 is HoldAction.SetPinned -> {
                     if (session.id != action.sessionId) session
-                    else session.copy(pinned = action.pinned, pinSectionId = null)
+                    else session.copy(pinned = action.pinned, pinSectionId = null, settledAt = null, snoozedUntil = null)
                 }
                 is HoldAction.Move -> {
                     if (session.id != action.sessionId) session
@@ -362,6 +363,7 @@ internal data class OptimisticHold(
                             )
                             is StatusViewTarget.Pinned -> session.copy(
                                 pinned = true,
+                                settledAt = null, snoozedUntil = null,
                                 pinSectionId = to.sectionId,
                             )
                         }
@@ -729,9 +731,6 @@ private fun indexRows(layout: StatusViewLayout): Map<String, StatusViewRow> =
     flattenRows(layout.pinned.flatMap { it.rows } + layout.focus + layout.later + layout.settled)
         .associateBy { it.id }
 
-private fun isTopLevelInPinned(layout: StatusViewLayout, id: String): Boolean =
-    layout.pinned.any { group -> group.rows.any { it.id == id } }
-
 private fun isNestedInPinned(layout: StatusViewLayout, id: String): Boolean =
     layout.pinned.any { group ->
         group.rows.any { root -> flattenRows(root.children).any { it.id == id } }
@@ -757,15 +756,6 @@ private fun placement(layout: StatusViewLayout, sessionId: String): String {
         if (pos >= 0) return "$name>${rows.getOrNull(pos + 1)?.id.orEmpty()}"
     }
     return ""
-}
-
-private fun openedTreeIds(id: String, parents: Map<String, String>): Set<String> {
-    if (parents.isEmpty()) return setOf(id)
-    val children = mutableMapOf<String, MutableList<String>>()
-    for ((child, parent) in parents) {
-        if (child != parent) children.getOrPut(parent) { mutableListOf() }.add(child)
-    }
-    return reachableIds(id, children)
 }
 
 private data class ExtractOutcome(
@@ -917,32 +907,24 @@ private fun relocateRow(
     parents: Map<String, String>,
 ): StatusViewLayout {
     val existing = indexRows(layout)[sessionId] ?: return layout
-    val wasTopLevel = isTopLevelInPinned(layout, sessionId) ||
-        layout.focus.any { it.id == sessionId } ||
-        layout.later.any { it.id == sessionId } ||
-        layout.settled.any { it.id == sessionId }
-    val wasTopLevelPinned = wasTopLevel && existing.tier == StatusTier.Pinned
-    val extractIds = when {
-        wasTopLevelPinned -> setOf(sessionId)
-        wasTopLevel && existing.tier == StatusTier.Focus && to == StatusViewTarget.Focus ->
-            setOf(sessionId) + flattenRows(existing.children).map { it.id }
-        wasTopLevel ->
-            setOf(sessionId) + flattenRows(existing.children).map { it.id } + openedTreeIds(sessionId, parents)
-        to is StatusViewTarget.Pinned -> openedTreeIds(sessionId, parents)
-        else -> setOf(sessionId)
+    val sameSection = when (to) {
+        StatusViewTarget.Focus -> existing.tier == StatusTier.Focus
+        is StatusViewTarget.Pinned -> layout.pinned.any { group ->
+            group.sectionId == to.sectionId && group.rows.any { it.id == sessionId }
+        }
     }
-    val outcome = extractFromLayout(
-        layout,
-        extractIds,
-        sessionsById,
-        keepUnpinnedPinnedChildrenAsCarried = wasTopLevelPinned,
-    )
+    // Only rows already in the destination can rejoin their parent.
+    val destination = rowsInArea(layout, to)
+    val joining = destination.filter { parents[it.id] == sessionId }
+    val extractIds = setOf(sessionId) + flattenRows(joining).map { it.id } +
+        if (sameSection) flattenRows(existing.children).map { it.id } else emptyList()
+    val outcome = extractFromLayout(layout, extractIds, sessionsById)
     val root = outcome.extracted.firstOrNull { it.id == sessionId } ?: return layout
     val destTier = when (to) {
         StatusViewTarget.Focus -> StatusTier.Focus
         is StatusViewTarget.Pinned -> StatusTier.Pinned
     }
-    val rawChildren = if (wasTopLevelPinned) outcome.carriedFromPinned else outcome.extracted.filter { it.id != sessionId }
+    val rawChildren = outcome.extracted.filter { it.id != sessionId }
     val convertedChildren = flattenRows(rawChildren).map {
         it.copy(tier = destTier, snoozedUntil = null, woken = false, children = emptyList())
     }
