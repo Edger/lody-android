@@ -39,9 +39,12 @@ import app.lody.android.navigation.handoffBackSwipeAtLeadingEdge
 import app.lody.android.navigation.pushTransition
 import app.lody.android.navigation.rememberBackGesture
 import app.lody.android.runtime.*
+import android.content.res.Resources
+import android.text.format.DateUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private sealed interface AgentRoute {
@@ -55,9 +58,17 @@ private sealed interface AgentRoute {
 }
 
 @Composable
-internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderService?, scope: RuntimeScope?, onBack: () -> Unit) {
-    val state = remember(service, scope) { if (service != null && scope != null) AgentSettingsState(service, scope) else null }
-    val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+internal fun AgentSettingsScreen(
+    home: ChatListUiState,
+    service: AgentProviderService?,
+    scope: RuntimeScope?,
+    cache: SettingsSnapshotStore? = null,
+    onBack: () -> Unit,
+) {
+    val state = remember(service, scope, cache) { if (service != null && scope != null) AgentSettingsState(service, scope, cache) else null }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appContext = context.applicationContext
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val cloudRepo = remember(appContext) { runCatching { (appContext as? LodyApplication)?.cloudMachines }.getOrNull() }
     val cloudInfoMap by remember(cloudRepo, scope?.workspaceId) {
         val wsId = scope?.workspaceId
@@ -68,9 +79,15 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
     }
     SideEffect { state?.readyCloudIds = readyCloudIds }
     val tasks = rememberCoroutineScope()
+    // Refresh results show as LodyGlass toasts over every page of this stack.
+    val snackbar = remember { SnackbarHostState() }
+    fun toast(text: String) { tasks.launch { snackbar.showSnackbar(text) } }
     var machineId by rememberSaveable(scope) { mutableStateOf<String?>(null) }
     val data = state?.snapshot
-    val machine = data?.machines?.find { it.id == machineId } ?: data?.machines?.firstOrNull()
+    // With nothing chosen, open the first machine the user manages (the runtime lists online first, then by name),
+    // then keep it: another machine coming online re-sorts the list and must not swap the page or its editor.
+    val machine = selectedProviderMachine(data?.machines.orEmpty(), machineId)
+    LaunchedEffect(machine?.id) { if (machineId == null && machine != null) machineId = machine.id }
 
     var routeStack by remember(scope, machine?.id) { mutableStateOf<List<AgentRoute>>(listOf(AgentRoute.List)) }
     var activeDraft by remember(scope, machine?.id) { mutableStateOf<ProviderDraftState?>(null) }
@@ -78,9 +95,13 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
     var deletionName by remember { mutableStateOf("") }
     var usageFor by remember(scope, machine?.id) { mutableStateOf<AgentProvider?>(null) }
     var showAuthSheet by remember(scope, machine?.id) { mutableStateOf(false) }
+    /** A setup waiting for its account: signing in finishes adding the Agent. */
+    var setupAuth by remember(scope, machine?.id) { mutableStateOf<ProviderSetup?>(null) }
 
     val currentHome by rememberUpdatedState(home)
     LaunchedEffect(state) {
+        // The persisted list shows while the first read runs; it never grants editing.
+        state?.restore()
         snapshotFlow { currentHome.sync }.collect {
             if (state != null) {
                 var attempt = 0
@@ -96,6 +117,15 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
     LaunchedEffect(state, service, scope) {
         if (state != null && service != null && scope != null) service.changes(scope).collect { state.refresh(it) }
     }
+    // A machine coming online (or going offline) reopens or blocks its Agents without leaving the page.
+    LaunchedEffect(state) {
+        if (state == null) return@LaunchedEffect
+        var previous: Set<String>? = currentHome.onlineMachineIds
+        snapshotFlow { currentHome.onlineMachineIds }.collect { next ->
+            if (machinePresenceChanged(previous, next)) state.refresh()
+            previous = next
+        }
+    }
     LaunchedEffect(state, service, scope) {
         if (state != null && service != null && scope != null) {
             service.refreshProgress(scope).collect { progress ->
@@ -109,6 +139,23 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
                 }
             }
         }
+    }
+
+    // Like desktop, the selected machine's quotas are read again when the page shows, when another machine
+    // is chosen and when the app returns to the foreground. Failures stay silent; the sheet keeps manual refresh.
+    var foregroundReads by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(state) {
+        foregroundReads++
+        onPauseOrDispose { }
+    }
+    val currentReadyCloudIds by rememberUpdatedState(readyCloudIds)
+    LaunchedEffect(state, machine?.id, foregroundReads) {
+        val owner = state ?: return@LaunchedEffect
+        val selectedId = machine?.id ?: return@LaunchedEffect
+        val targets = snapshotFlow {
+            quotaAutoRefreshTargets(owner.live, owner.snapshot?.machines?.find { it.id == selectedId }, owner.snapshot?.providers.orEmpty(), currentReadyCloudIds)
+        }.first { it.isNotEmpty() }
+        targets.forEach { provider -> launch { owner.refreshQuota(provider) } }
     }
 
     // Load provider detail with bounded auto-retry whenever editing an existing provider.
@@ -186,15 +233,40 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
             availableCatalog.find { it.cliType == item.cliType && it.agentType == item.agentType && it.presetId == null }
                 ?: ProviderCatalogEntry(item.agentType, item.name, item.cliType, item.agentType)
         } ?: availableCatalog.firstOrNull()
-        activeDraft = ProviderDraftState(targetMachine, base, resolved, data?.presets.orEmpty())
+        val agentType = resolved?.agentType ?: base?.agentType.orEmpty()
+        val sameAgentCount = countSameBuiltinProviders(data?.providers.orEmpty(), data?.setups.orEmpty(), targetMachine.id, agentType, base?.id)
+        activeDraft = ProviderDraftState(targetMachine, base, resolved, data?.presets.orEmpty(), sameAgentCount)
         push(AgentRoute.Editor)
+    }
+
+    /** Shows a refresh's result as desktop does; returns the failure title for the editor's status line. */
+    fun reportRefresh(provider: AgentProvider, outcome: ProviderRefreshOutcome, previousReadAt: Long?): String? {
+        val message = providerRefreshMessage(outcome, previousReadAt)
+        // An unnamed provider is named by its agent type, never left blank ("Refreshed ").
+        val name = provider.name.ifBlank { provider.agentType }
+        toast(providerRefreshToast(resources, name, message))
+        return if (message.success) null else resources.getString(R.string.settings_agent_refresh_failed_title, name)
+    }
+
+    fun refreshProvider(provider: AgentProvider) {
+        if (state == null) return
+        if (scope != null) cloudRepo?.ensureAwakeForExplicitAction(scope, provider.machineId)
+        val previousReadAt = provider.modelListReadAt
+        tasks.launch {
+            val (outcome, _) = state.refreshModels(provider) ?: return@launch
+            reportRefresh(provider, outcome, previousReadAt)
+        }
     }
 
     fun refreshDraftCapabilities(readModelOptions: Boolean) {
         val draft = activeDraft ?: return
+        val base = draft.base ?: return
         val draftAllowed = draft.machine.online || draft.machine.id in readyCloudIds
-        if (service == null || scope == null || draft.refreshingModels || draft.isNew || !draftAllowed) return
+        if (state == null || service == null || scope == null || draft.refreshingModels || draft.isNew || !draftAllowed) return
+        if (state.isRefreshing(base)) return
         cloudRepo?.ensureAwakeForExplicitAction(scope, draft.machine.id)
+        val previousReadAt = state.snapshot?.providers?.find { it.id == base.id && it.machineId == base.machineId }?.modelListReadAt
+            ?: base.modelListReadAt
         tasks.launch {
             draft.refreshingModels = true
             draft.refreshModelName = ""
@@ -202,15 +274,17 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
             draft.refreshTotal = 0
             draft.refreshError = null
             try {
-                val res = if (readModelOptions) service.refreshModels(scope, draft.machine.id, draft.providerId)
-                else service.probe(scope, draft.machine.id, draft.providerId)
-                draft.updateCapabilities(res.capabilities, needsAuth = res.authRequired)
-                if (!res.success && !res.authRequired) draft.refreshError = "Refresh failed"
-                runCatching { service.detail(scope, draft.machine.id, draft.providerId) }.getOrNull()?.let { draft.load(it) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                draft.refreshError = "Refresh failed"
+                val (outcome, probe) = state.refreshModels(base, readModelOptions) ?: return@launch
+                probe?.let { draft.updateCapabilities(it.capabilities, needsAuth = it.authRequired) }
+                // Signing in has its own status on this page; after it, the quiet probe reports nothing.
+                if (readModelOptions || outcome !is ProviderRefreshOutcome.Refreshed && outcome !is ProviderRefreshOutcome.SignIn) {
+                    draft.refreshError = reportRefresh(base, outcome, previousReadAt).takeIf { outcome !is ProviderRefreshOutcome.SignIn }
+                }
+                // Refreshing writes no configuration. Re-reading the Agent would replace unsaved edits (name, shared
+                // assets, …) with the machine's values, so it is skipped while there are any.
+                if (!draft.hasChanges) {
+                    runCatching { service.detail(scope, draft.machine.id, draft.providerId) }.getOrNull()?.let { draft.load(it) }
+                }
             } finally {
                 draft.refreshingModels = false
             }
@@ -229,6 +303,7 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
     val popping = routeStack.size < lastDepth
     SideEffect { lastDepth = routeStack.size }
 
+    Box(Modifier.fillMaxSize()) {
     BackGestureContent(
         route = currentRoute,
         gesture = back,
@@ -250,16 +325,14 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
                     onAdd = { push(AgentRoute.TypePicker) },
                     onEditProvider = { openEditor(it, null) },
                     onUsage = { usageFor = it },
-                    onRefreshProvider = { p ->
-                        if (scope != null) cloudRepo?.ensureAwakeForExplicitAction(scope, p.machineId)
-                        tasks.launch { state?.refreshModels(p, readyCloudIds) }
-                    },
+                    onRefreshProvider = { p -> refreshProvider(p) },
                     onDeleteProvider = { p -> deletionName = p.name; deletion = ProviderAction.Delete(p) },
                     onRetrySetup = { s ->
                         if (scope != null) cloudRepo?.ensureAwakeForExplicitAction(scope, s.machineId)
                         tasks.launch { state?.perform(ProviderAction.RetrySetup(s)) }
                     },
                     onDeleteSetup = { s -> deletionName = s.name; deletion = ProviderAction.DeleteSetup(s) },
+                    onSignInSetup = { s -> setupAuth = s },
                 )
             }
             AgentRoute.TypePicker -> {
@@ -273,8 +346,11 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
                 val draft = activeDraft
                 if (draft != null && state != null) {
                     val quotas = draft.base?.let { home.snapshot?.agentUsage?.get(draft.machine.id)?.forProvider(it) }.orEmpty()
+                    val listed = draft.base?.let { b -> data?.providers?.find { it.id == b.id && it.machineId == b.machineId } }
                     ProviderEditorScreen(
                         draft = draft,
+                        lastReadAt = listed?.capabilitiesReadAt ?: draft.base?.capabilitiesReadAt,
+                        refreshInFlight = draft.base?.let { state.isRefreshing(it) } == true,
                         catalog = availableCatalog,
                         canManage = canManage,
                         canChange = canChange,
@@ -343,6 +419,9 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
         }
     }
 
+    AgentSettingsToastHost(snackbar, Modifier.align(Alignment.BottomCenter))
+    }
+
     // Account Sign-in Sheet (when triggered from Level 2B)
     val authDraft = activeDraft
     val authDetail = authDraft?.detail
@@ -356,6 +435,29 @@ internal fun AgentSettingsScreen(home: ChatListUiState, service: AgentProviderSe
         }
         ProviderAuthenticationSheet(flow, authDetail, enabled = canManage && !authDraft.isReadOnly) {
             showAuthSheet = false
+        }
+    }
+
+    // Sign-in for a setup waiting for its account (desktop `provider-setup-row.tsx`). The machine answers for the
+    // pending Agent by its setup id; once signed in, its list is read again and the Agent appears.
+    setupAuth?.let { setup ->
+        var setupDetail by remember(setup.id) { mutableStateOf<ProviderDetail?>(null) }
+        LaunchedEffect(setup.id, service, scope) {
+            if (service == null || scope == null) { setupAuth = null; return@LaunchedEffect }
+            setupDetail = try { service.detail(scope, setup.machineId, setup.id) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { toast(resources.getString(R.string.settings_agent_open_failed, setup.name)); setupAuth = null; null }
+        }
+        val loaded = setupDetail
+        if (loaded != null && service != null && scope != null) {
+            val flow = rememberProviderAuth(service, scope, setup.machineId, setup.id, loaded, enabled = canChange)
+            LaunchedEffect(flow.state?.status) {
+                if (flow.state?.status == "authenticated") {
+                    setupAuth = null
+                    state?.refresh(setup.machineId)
+                }
+            }
+            ProviderAuthenticationSheet(flow, loaded, enabled = canChange) { setupAuth = null }
         }
     }
 
@@ -432,6 +534,7 @@ internal fun AgentListScreen(
     onDeleteProvider: (AgentProvider) -> Unit,
     onRetrySetup: (ProviderSetup) -> Unit,
     onDeleteSetup: (ProviderSetup) -> Unit,
+    onSignInSetup: (ProviderSetup) -> Unit = {},
 ) {
     val colors = LodyTheme.colors
     val data = state?.snapshot
@@ -606,6 +709,7 @@ internal fun AgentListScreen(
                     val pageMachine = machines.getOrNull(page) ?: return@HorizontalPager
                     val pageCloudInfo = cloudInfoMap[pageMachine.id]
                     val pageCanChange = state?.canChange(pageMachine, readyCloudIds) == true
+                    val pageBlock = agentMachineBlock(pageMachine, readyCloudIds)
                     val pageProviders = data?.providers.orEmpty().filter {
                         it.machineId == pageMachine.id && !(it.cliType == "builtin" && it.agentType == "sorbet")
                     }
@@ -634,8 +738,13 @@ internal fun AgentListScreen(
                         item(key = "providers-card") {
                             ProviderCardGroup(stringResource(R.string.settings_agent_providers)) {
                                 // The machine keeps every launch field itself; say why this device may not change them.
-                                agentBlockMessage(pageMachine)?.let { message ->
-                                    ProviderNavRow(title = message, icon = LodyIcons.Lock, showChevron = false, onClick = null)
+                                pageBlock?.let { block ->
+                                    ProviderNavRow(
+                                        title = agentBlockMessage(block, pageMachine),
+                                        icon = if (block == AgentMachineBlock.Offline) LodyIcons.WifiOff else LodyIcons.Lock,
+                                        showChevron = false,
+                                        onClick = null,
+                                    )
                                     ProviderCardDivider()
                                 }
                                 if (pageProviders.isEmpty()) {
@@ -650,9 +759,10 @@ internal fun AgentListScreen(
                                     pageProviders.forEachIndexed { index, provider ->
                                         ProviderRow(
                                             provider = provider,
-                                            catalog = data?.catalog.orEmpty(),
-                                            quotas = home.snapshot?.agentUsage?.get(pageMachine.id)?.forProvider(provider).orEmpty(),
-                                            subtitle = if (state?.refreshing == provider.id) refreshLine(state.refreshProgress) else null,
+                                            // A blocked machine's providers are read-only: icon and name, nothing to open.
+                                            blocked = pageBlock != null,
+                                            quotas = if (pageBlock != null) emptyList() else home.snapshot?.agentUsage?.get(pageMachine.id)?.forProvider(provider).orEmpty(),
+                                            subtitle = if (state?.isRefreshing(provider) == true) refreshLine(state.progressFor(provider)) else null,
                                             actions = state?.rowActions(pageMachine, provider, readyCloudIds) ?: ProviderRowActions(false, false, false, false, false),
                                             onEdit = { onEditProvider(provider) },
                                             onUsage = { onUsage(provider) },
@@ -665,8 +775,8 @@ internal fun AgentListScreen(
                             }
                         }
 
-                        // Pending Setups Card
-                        if (pageSetups.isNotEmpty()) {
+                        // Pending Setups Card; a blocked machine shows only its providers' names, as on iOS and desktop.
+                        if (pageBlock == null && pageSetups.isNotEmpty()) {
                             item(key = "setups-card") {
                                 ProviderCardGroup(stringResource(R.string.settings_agent_setups)) {
                                     pageSetups.forEachIndexed { index, setup ->
@@ -676,6 +786,10 @@ internal fun AgentListScreen(
                                             supportsSetup = pageMachine.supportsSetup,
                                             onRetry = { onRetrySetup(setup) },
                                             onDelete = { onDeleteSetup(setup) },
+                                            // Desktop's setup row signs in right there: the Agent is not listed until it has.
+                                            onSignIn = { onSignInSetup(setup) }.takeIf {
+                                                setup.status == "awaiting-auth" && pageCanChange && pageMachine.supportsAuthentication
+                                            },
                                         )
                                         if (index < pageSetups.lastIndex) ProviderCardDivider(startInset = ProviderRowDividerStartInset)
                                     }
@@ -688,7 +802,7 @@ internal fun AgentListScreen(
         }
         // The row owns probe progress. Other reads and writes use the gap below the header
         // so the subsequent list reload cannot push the provider buttons down.
-        if (state?.busy == true && state.refreshing == null) {
+        if (state?.busy == true && state.refreshingKeys.isEmpty()) {
             LinearProgressIndicator(
                 Modifier.fillMaxWidth().padding(top = padding.calculateTopPadding())
                     .padding(horizontal = LodyLayout.screenPaddingX).clip(RoundedCornerShape(LodyRadius.full)),
@@ -743,6 +857,7 @@ private fun SetupRow(
     supportsSetup: Boolean,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
+    onSignIn: (() -> Unit)? = null,
 ) {
     val colors = LodyTheme.colors
     Row(
@@ -763,14 +878,20 @@ private fun SetupRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs)) {
             Text(setup.name, style = LodyTheme.typography.body, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            ProviderPill(
+            Text(
                 text = setupStatus(setup.status),
-                tone = when (setup.status) {
-                    "failed" -> ProviderBadgeTone.Destructive
-                    "awaiting-auth" -> ProviderBadgeTone.Warning
-                    else -> ProviderBadgeTone.Accent
+                style = LodyTheme.typography.caption,
+                color = when (setup.status) {
+                    "failed" -> colors.dangerDefault
+                    "awaiting-auth" -> colors.warningDefault
+                    else -> colors.accentFg
                 },
             )
+        }
+        if (onSignIn != null) {
+            IconButton(onClick = onSignIn) {
+                Icon(LodyIcons.Key, stringResource(R.string.settings_agent_sign_in), Modifier.size(LodyIconSize.sm), tint = colors.accentFg)
+            }
         }
         if (setup.canRetry) {
             IconButton(enabled = canManage && supportsSetup, onClick = onRetry) {
@@ -785,10 +906,40 @@ private fun SetupRow(
     }
 }
 
-/** "Reading options for <model> (3/40)" while a refresh reads models; "Refreshing…" before the first. */
+/** The first machine the user manages, else the first listed. */
+internal fun defaultProviderMachine(machines: List<ProviderMachine>): ProviderMachine? =
+    machines.firstOrNull { !it.readOnly } ?: machines.firstOrNull()
+
+/** The chosen (or pinned default) machine while it is listed, else [defaultProviderMachine]. */
+internal fun selectedProviderMachine(machines: List<ProviderMachine>, machineId: String?): ProviderMachine? =
+    machines.find { it.id == machineId } ?: defaultProviderMachine(machines)
+
+/**
+ * Desktop `provider-row.tsx` meta line, joined with " · ": the review notice, the kind ("Custom" or
+ * "ACP Provider"; none for a built-in) and, for plain Codex, Claude, Grok and MiniMax built-ins, the account.
+ */
+@Composable
+internal fun providerRowFacts(provider: AgentProvider): String? {
+    val review = if (provider.needsReview) stringResource(R.string.settings_agent_needs_review) else null
+    val kind = when (provider.cliType) {
+        "builtin" -> null
+        "custom" -> stringResource(R.string.settings_agent_kind_custom)
+        else -> stringResource(R.string.settings_agent_kind_registry)
+    }
+    val account = when (providerAccountFact(provider)) {
+        ProviderAccountFact.CustomApi -> stringResource(R.string.settings_agent_codex_custom_api)
+        ProviderAccountFact.Isolated -> stringResource(R.string.settings_agent_provider_isolated_account)
+        ProviderAccountFact.IsolatedShared -> stringResource(R.string.settings_agent_provider_isolated_shared)
+        ProviderAccountFact.MachineDefault -> stringResource(R.string.settings_agent_provider_machine_default)
+        null -> null
+    }
+    return listOfNotNull(review, kind, account).joinToString(" · ").ifEmpty { null }
+}
+
+/** "Reading options for <model> (3/40)" while a refresh reads models; "Refreshing models and modes…" before the first. */
 @Composable
 internal fun refreshLine(progress: RuntimeEvent.ProviderRefreshProgress?): String =
-    if (progress == null) stringResource(R.string.settings_agent_refreshing)
+    if (progress == null) stringResource(R.string.settings_agent_refreshing_models)
     else stringResource(R.string.settings_agent_reading_model_options, progress.modelName, progress.index, progress.total)
 
 @Composable
@@ -806,17 +957,56 @@ private fun setupStatus(status: String): String = stringResource(when (status) {
     else -> R.string.settings_agent_setup_pending
 })
 
-/** Why this device may not add, change or remove the machine's Agents, from the runtime's `agentBlock`. */
+/** Why this device may not add, change or remove the machine's Agents ([agentMachineBlock]). */
 @Composable
-private fun agentBlockMessage(machine: ProviderMachine): String? = when (machine.agentBlock) {
-    "not-owner" -> stringResource(R.string.settings_agent_not_owner)
-    "outdated" -> stringResource(R.string.settings_agent_blocked_outdated)
-    "encrypted" -> stringResource(R.string.settings_agent_blocked_encrypted)
-    else -> null
+private fun agentBlockMessage(block: AgentMachineBlock, machine: ProviderMachine): String = when (block) {
+    AgentMachineBlock.NotOwner -> stringResource(R.string.settings_agent_not_owner)
+    AgentMachineBlock.Outdated -> stringResource(R.string.settings_agent_blocked_outdated)
+    AgentMachineBlock.Offline -> stringResource(R.string.settings_agent_blocked_offline, machine.name.ifBlank { machine.id }, "lody daemon start")
+    AgentMachineBlock.Encrypted -> stringResource(R.string.settings_agent_blocked_encrypted)
+}
+
+/** "Last read 5 minutes ago": the machine's last read of a provider's models and modes. */
+internal fun relativeReadTime(at: Long, now: Long = System.currentTimeMillis()): String =
+    DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
+
+/** The toast text for [ProviderRefreshMessage]: a title, then the reason and the cached list's age on their own lines. */
+internal fun providerRefreshToast(resources: Resources, name: String, message: ProviderRefreshMessage): String =
+    if (message.success) resources.getString(R.string.settings_agent_refresh_success, name)
+    else listOfNotNull(
+        resources.getString(R.string.settings_agent_refresh_failed_title, name),
+        message.reason?.let(resources::getString),
+        message.previousReadAt?.let { resources.getString(R.string.settings_agent_previous_model_list, relativeReadTime(it)) },
+    ).joinToString("\n")
+
+/** Glass toasts for this page, as Settings › Machines shows them. */
+@Composable
+private fun AgentSettingsToastHost(snackbar: SnackbarHostState, modifier: Modifier) {
+    val pageColor = LodyTheme.colors.bgBase
+    CompositionLocalProvider(LocalLodyBackdrop provides null, LocalLodyGlassPage provides pageColor) {
+        SnackbarHost(hostState = snackbar, modifier = modifier.navigationBarsPadding().padding(bottom = LodySpacing.lg)) { data ->
+            Box(
+                Modifier
+                    .padding(horizontal = LodyLayout.screenPaddingX)
+                    .lodyFloatingCapsule(elevation = LodyElevations.md, fillAlpha = LodyOpacity.glassControlFill)
+                    .padding(horizontal = LodySpacing.lg, vertical = LodySpacing.md),
+            ) {
+                Text(
+                    data.visuals.message,
+                    style = LodyTheme.typography.footnote,
+                    color = LodyTheme.colors.textPrimary,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable
-internal fun providerError(code: String?): String = stringResource(when (code) {
+internal fun providerError(code: String?): String = stringResource(providerErrorRes(code))
+
+internal fun providerErrorRes(code: String?): Int = when (code) {
     "provider_load_failed" -> R.string.settings_agent_load_failed
     "setting_conflict", "provider_conflict", "provider_not_found" -> R.string.settings_agent_conflict
     "setting_read_only", "provider_read_only", "provider_not_owner" -> R.string.settings_agent_read_only
@@ -831,7 +1021,7 @@ internal fun providerError(code: String?): String = stringResource(when (code) {
     "invalid_provider", "invalid_provider_command", "provider_not_supported", "provider_setup_unsupported",
     "provider_title_managed", "provider_identity_immutable" -> R.string.settings_agent_invalid_settings
     else -> R.string.settings_agent_write_unknown
-})
+}
 
 private val ProviderRowIconSize = 36.dp
 private val ProviderRowTextStartInset = ProviderRowIconSize + LodySpacing.md
@@ -859,7 +1049,7 @@ private fun ProviderRowActionButton(
 @Composable
 internal fun ProviderRow(
     provider: AgentProvider,
-    catalog: List<ProviderCatalogEntry>,
+    blocked: Boolean = false,
     quotas: List<UsageQuota>,
     subtitle: String?,
     actions: ProviderRowActions,
@@ -871,13 +1061,15 @@ internal fun ProviderRow(
     val colors = LodyTheme.colors
     val haptics = LocalHapticFeedback.current
     var menu by remember(provider.id) { mutableStateOf(false) }
-    val kind = providerKind(provider, catalog).takeIf { it != provider.name }
-    val meta = subtitle ?: kind
+    val meta = if (blocked) null else subtitle ?: providerRowFacts(provider)
+    val refreshLabel = stringResource(R.string.settings_agent_refresh_models)
+    val refreshDescription = provider.capabilitiesReadAt?.let { "$refreshLabel, ${stringResource(R.string.settings_agent_last_read, relativeReadTime(it))}" } ?: refreshLabel
     Box(Modifier.fillMaxWidth()) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(
+                    enabled = !blocked,
                     role = Role.Button,
                     onClick = onEdit,
                     onLongClick = if (actions.menuEnabled) {
@@ -933,18 +1125,18 @@ internal fun ProviderRow(
                         } else {
                             Icon(
                                 LodyIcons.Refresh,
-                                stringResource(R.string.settings_agent_refresh_models),
+                                refreshDescription,
                                 Modifier.size(LodyIconSize.sm),
                                 tint = if (actions.refreshEnabled) colors.iconSecondary else colors.iconTertiary,
                             )
                         }
                     }
                 }
-                Icon(LodyIcons.Forward, null, Modifier.padding(start = LodySpacing.xs).size(LodyIconSize.sm), tint = colors.iconTertiary)
+                if (!blocked) Icon(LodyIcons.Forward, null, Modifier.padding(start = LodySpacing.xs).size(LodyIconSize.sm), tint = colors.iconTertiary)
             }
             // Quota takes the full-width line below the identity row (aligned with the provider name)
             // so neither the title nor the quota meters squeeze each other.
-            if (quotas.isNotEmpty()) {
+            if (!blocked && quotas.isNotEmpty()) {
                 ProviderQuotaLine(
                     quotas = quotas,
                     onClick = onUsage,
@@ -954,7 +1146,7 @@ internal fun ProviderRow(
                 )
             }
         }
-        if (actions.menuVisible) {
+        if (actions.menuVisible && !blocked) {
             Box(Modifier.align(Alignment.TopEnd).padding(end = LodySpacing.lg)) {
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(

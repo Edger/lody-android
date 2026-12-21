@@ -127,6 +127,9 @@ enum class SettingsPage {
     MachineOffers,
 }
 
+/** Pages Security & Encryption pushes; Back from them returns to Security when opened there. */
+private val SecuritySubpages = setOf(SettingsPage.RecoveryVault, SettingsPage.MachineOffers, SettingsPage.CreateEncryptedWorkspace)
+
 /** Shared navigation trigger injected by [SettingsNavigator] so all Settings roots can push E2EE pages. */
 internal val LocalSettingsNavigate = staticCompositionLocalOf<((SettingsPage) -> Unit)?>(defaultFactory = { null })
 
@@ -165,8 +168,7 @@ internal fun SettingsNavigator(
         onDispose { onBackBlockedChange(false) }
     }
     val navigateTo: (SettingsPage) -> Unit = { target ->
-        returnToSecurity = (page == SettingsPage.Security) &&
-            (target == SettingsPage.RecoveryVault || target == SettingsPage.MachineOffers)
+        returnToSecurity = (page == SettingsPage.Security) && target in SecuritySubpages
         onPageChange(target)
     }
     val closeSubOrRoot = {
@@ -177,7 +179,7 @@ internal fun SettingsNavigator(
             closePage()
         }
     }
-    val backTarget = if (returnToSecurity && (page == SettingsPage.RecoveryVault || page == SettingsPage.MachineOffers)) {
+    val backTarget = if (returnToSecurity && page in SecuritySubpages) {
         SettingsPage.Security
     } else {
         SettingsPage.Root
@@ -225,7 +227,7 @@ internal fun SettingsNavigator(
             )
             SettingsPage.Projects -> ProjectGroupsScreen(state, deps.creation, scope, deps.projectVisibility, deps.settingsCache, deps.projectSettings, onBack = closePage)
             SettingsPage.Roles -> RolesScreen(state, deps.roleSettings, scope, deps.settingsCache, onBack = closePage)
-            SettingsPage.Agents -> AgentSettingsScreen(state, deps.agentProviders, scope, onBack = closePage)
+            SettingsPage.Agents -> AgentSettingsScreen(state, deps.agentProviders, scope, deps.settingsCache, onBack = closePage)
             SettingsPage.Usage -> AIUsageScreen(deps.usage, scope, onBack = closePage)
             SettingsPage.About -> AboutScreen(onBack = closePage)
             SettingsPage.Diagnostics -> DiagnosticsScreen(onBack = closePage)
@@ -262,7 +264,7 @@ internal fun SettingsNavigator(
                 workspaceBilling = deps.workspaceBilling,
                 onSelectWorkspace = deps.onSelectWorkspace,
                 onBackBlockedChange = { blockBackSwipe = it },
-                onBack = closePage,
+                onBack = closeSubOrRoot,
             )
             SettingsPage.MachineOffers -> E2eeMachinesScreen(
                 e2eeStore = deps.e2eeStore,
@@ -315,6 +317,7 @@ internal fun SettingsHome(
     val currentWorkspace = state.workspaces.firstOrNull { it.id == state.workspaceId }
     val hasWorkspace = state.workspaceId != null && currentWorkspace != null
     val isEncrypted = currentWorkspace?.contentMode == WorkspaceContentMode.E2EE
+    // Rows scroll under the floating glass bars, which sample them; contentPadding keeps the ends clear.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
         item {
             SettingsGroup {
@@ -323,8 +326,9 @@ internal fun SettingsHome(
                 })
             }
         }
+        // Desktop's personal group has no heading.
         item {
-            SettingsGroup(stringResource(R.string.settings_personal)) {
+            SettingsGroup {
                 SettingsLine(stringResource(R.string.settings_preferences), LodyIcons.Settings, onClick = onPreferences)
             }
         }
@@ -332,17 +336,13 @@ internal fun SettingsHome(
             if (hasWorkspace) {
                 SettingsGroup(stringResource(R.string.settings_workspace_named, state.workspaceName)) {
                     SettingsLine(stringResource(R.string.settings_workspace_general), LodyIcons.ProjectGroup, onClick = onGeneral)
+                    SettingsLine(stringResource(R.string.workspace_members_title), LodyIcons.Users, onClick = onMembers)
                     if (isEncrypted) {
                         SettingsLine(stringResource(R.string.e2ee_security_title), LodyIcons.PermissionDefault, onClick = openSecurity)
                     }
-                    SettingsLine(stringResource(R.string.workspace_members_title), LodyIcons.Users, onClick = onMembers)
                     SettingsLine(stringResource(R.string.machines_title), LodyIcons.Desktop, onClick = onMachines)
-                    SettingsLine(stringResource(R.string.settings_agents), LodyIcons.Sparkles, onClick = onAgents)
-                    SettingsLine(stringResource(R.string.settings_roles), LodyIcons.User, onClick = onRoles)
-                    SettingsLine(stringResource(R.string.settings_shortcuts), LodyIcons.File, onClick = onShortcuts)
                     SettingsLine(stringResource(R.string.settings_projects), LodyIcons.Folder, onClick = onProjects)
                     SettingsLine(stringResource(R.string.settings_git_integrations), LodyIcons.Branch, onClick = onGitIntegrations)
-                    SettingsLine(stringResource(R.string.settings_usage), LodyIcons.StateRunning, onClick = onUsage)
                 }
             } else {
                 SettingsGroup(stringResource(R.string.home_settings_workspace)) {
@@ -353,8 +353,22 @@ internal fun SettingsHome(
                 }
             }
         }
+        if (hasWorkspace) {
+            item {
+                SettingsGroup(stringResource(R.string.settings_section_agent)) {
+                    SettingsLine(stringResource(R.string.settings_agents), LodyIcons.Sparkles, onClick = onAgents)
+                    SettingsLine(stringResource(R.string.settings_roles), LodyIcons.User, onClick = onRoles)
+                    SettingsLine(stringResource(R.string.settings_shortcuts), LodyIcons.File, onClick = onShortcuts)
+                }
+            }
+            item {
+                SettingsGroup(stringResource(R.string.settings_section_usage_billing)) {
+                    SettingsLine(stringResource(R.string.settings_usage), LodyIcons.ChartNoAxesCombined, onClick = onUsage)
+                }
+            }
+        }
         item {
-            SettingsGroup(stringResource(R.string.settings_additional)) {
+            SettingsGroup {
                 SettingsLine(stringResource(R.string.settings_about), LodyIcons.Info, stringResource(R.string.settings_about_hint), onAbout)
                 SettingsLine(stringResource(R.string.diagnostics_title), LodyIcons.Activity, onClick = openDiagnostics)
             }
