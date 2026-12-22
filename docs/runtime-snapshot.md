@@ -28,7 +28,7 @@ Android consumes the same copy ranges and literal rows in its serial decoder.
 
 For an intentional update:
 
-1. Select and record a reviewed upstream commit. Export `packages/cloud-runtime` from the iOS submodule into a temporary directory using `git -C apps/mobile/ios archive <commit> packages/cloud-runtime` and omit the two Roost authoring paths above.
+1. Select and record a reviewed upstream commit. Export `packages/cloud-runtime` from the iOS submodule into a temporary directory using `git -C apps/mobile/ios archive <commit> packages/cloud-runtime` and omit the Roost authoring paths above and their E2EE counterparts (`vendor/upstream-e2ee/`, `scripts/build-upstream-e2ee.mjs`, `scripts/sync-upstream-e2ee.mjs`).
 2. Compare that export against the current snapshot. Review protocol changes, licensing and browser dependencies. Preserve Android adaptation in `runtime/src`, outside the snapshot.
 3. Replace the snapshot only after reviewing the diff; update PROVENANCE and SHA256 together. Generate hashes with the exported `hashes()` function in `runtime/snapshot.mjs`, directed at the reviewed source directory. No build regenerates the manifest automatically.
 4. Run snapshot verification, `npm ci`, JS tests, asset build, JVM and Android bridge tests. Update `runtime/contract/fixtures.json` only for an intentional contract change. Capture actual WebView/WASM results and verify release assets contain no diagnostics.
@@ -40,8 +40,7 @@ no `historyToken` broker or `lody-rh` bucket. The session envelope carries
 `historySync` (`source: 'streams'`, `phase`, optional `httpStatus`, and
 `writeBlocked`) and `historyAnchorId` for reopening paged transcripts. The
 conversation connection overlay matches iOS `ChatOverlay` (hidden while live or
-within the 4 s grace window, `Connecting` / live status thereafter, and
-`Connection paused, tap to resync` on offline/failed/stopped), while
+within the 4 s grace window, `Connecting` / live status thereafter), while
 `historySync` remains parsed on `SessionSnapshot` and write-blocked refusals
 surface on send without interrupting reads.
 
@@ -195,11 +194,7 @@ context-usage mirror, and that iOS commit's preview contract additions stay out.
 
 ## Catalog read recovery
 
-The full snapshot comes from merged iOS commit
-`ddce4386dc5894f270137e892cc0f7588b7d696d` (lody-ios #99), including the SDK
-upgrade from #100 adopted by Lody #2874. Both the catalog and session client
-retain `uploadTimeoutMs: 15000`.
-
+Both the catalog and session client retain `uploadTimeoutMs: 15000`.
 
 Catalog transport, authorization and rate-limit failures retry from the last
 successfully imported offset and cursor, retaining the verified in-memory Flock.
@@ -218,7 +213,7 @@ ends retries without publishing late results. Writes are never replayed.
 
 ## Android text creation
 
-`create-commands.mjs` exposes creation options, `createSession` and `sendText` using native scope identity. Presence is read through the grant origin; the UI only offers currently online agents. `createSession` validates the selection and writes only the session; the native outbox then sends its first turn through `sendText`, which bootstraps the session replica and sends in order, retaining IDs and never retrying writes. Before the write, a selection the live options or Roles refuse, or a failed read of them, reports `rejected`; after it, only a channel refusal made before the handler runs (`invalid_params`, `unsupported_method`) is `rejected`, and every other failure is `unknown`. Like iOS `WorkspaceBilling`, `ReadOnlyCloudRuntime` reads the workspace plan projection (`billing:getWorkspaceBillingEntitlement` → `{effectivePlanTier, checkoutPending}`, cached for a minute after a successful read) through its `BillingProvider` before `createSession`, `sendText` and an edit's send, and the adapter passes it as `billingEntitlement` to upstream `createSession`, `sendTurn` and `editSession`, which apply the free-plan 200-session and 30-turn quotas. A failed read sends `null`, the runtime's fail-open policy. A create refusal's `reason` is returned with `rejected`. `createTab` carries the same entitlement (a Tab is a session, so the 200-session quota applies as on Web); its refusal reason reaches the conversation's snackbar. It deliberately uses plain text (no shortcut, attachment or mention expansion). The snapshot's creation carries the public local-project `useWorktree` field. `CreateSessionParams` names it explicitly: the channel parses request payloads with the method schema, which strips a field the schema does not list, so an unlisted `useWorktree` never reaches the handler that writes `project.useWorktree`. Native and JavaScript network gates permit only the exact workspace stream kinds needed for persistence and dispatch. An accepted Machine RPC is not task completion. GitHub branches are entered by name in this first integration.
+`create-commands.mjs` exposes creation options, `createSession` and `sendText` using native scope identity. Presence is read through the grant origin; the UI offers online agents and wakeable cloud agents. `createSession` validates the selection and writes only the session; the native outbox then sends its first turn through `sendText`, which bootstraps the session replica and sends in order, retaining IDs and never retrying writes. Before the write, a selection the live options or Roles refuse, or a failed read of them, reports `rejected`; after it, only a channel refusal made before the handler runs (`invalid_params`, `unsupported_method`) is `rejected`, and every other failure is `unknown`. Like iOS `WorkspaceBilling`, `ReadOnlyCloudRuntime` reads the workspace plan projection (`billing:getWorkspaceBillingEntitlement` → `{effectivePlanTier, checkoutPending}`, cached for a minute after a successful read) through its `BillingProvider` before `createSession`, `sendText` and an edit's send, and the adapter passes it as `billingEntitlement` to upstream `createSession`, `sendTurn` and `editSession`, which apply the free-plan 200-session and 30-turn quotas. A failed read sends `null`, the runtime's fail-open policy. A create refusal's `reason` is returned with `rejected`. `createTab` carries the same entitlement (a Tab is a session, so the 200-session quota applies as on Web); its refusal reason reaches the conversation's snackbar. The snapshot's creation carries the public local-project `useWorktree` field. `CreateSessionParams` names it explicitly: the channel parses request payloads with the method schema, which strips a field the schema does not list, so an unlisted `useWorktree` never reaches the handler that writes `project.useWorktree`. Native and JavaScript network gates permit only the exact workspace stream kinds needed for persistence and dispatch. An accepted Machine RPC is not task completion.
 
 Creation keeps cached choices visible until presence is known. The open creation
 page refreshes from catalog/presence events, not a timer. Selecting an online provider revalidates its cached capabilities with `machine/acp-capabilities-refresh` through the
@@ -277,8 +272,7 @@ flow. Native deadlines exceed the canonical 135-second probe, 60-second auth and
 350-second operation limits. Provider setup remains daemon-owned until published.
 
 MCP session selection remains supported. The upstream delta removes the unused
-`memorySettings` contract and its two implementation files; Android has no consumer
-and retains an explicit Memory placeholder. Dependencies and license files are unchanged.
+`memorySettings` contract and its two implementation files; Android has no consumer. Dependencies and license files are unchanged.
 
 ## Settings caching and Agent Roles
 
@@ -323,6 +317,11 @@ provider projections share one machine scan.
 The trusted NetworkRuntime permits only the validated grant HTTPS origin, its matching
 WSS origin, and any validated `shardHostSuffix` traffic-class shard origins
 (`control-{a,b,c}`, `write-{a,b,c,d}`, `api-{a,b}`, `presence`) for `/ds/lody/` requests.
+When the grant offers the `tokyo` or `gcp` route, it also permits that route's fixed origin
+(`tokyo-streams.lody.ai`, `streams-api.loro.dev`; `ROUTE_ORIGINS` in `StreamAccess.kt`).
+Routes apply only when the grant origin is exactly `https://api.streams-api-x.loro.dev`.
+While one applies, native interception also admits a credential-free `GET /readyz` on the
+grant and route origins (`allowsHealth`).
 The offline runtime keeps `connect-src none`. The mirrored iOS DataRuntime template
 permits `https:` and `wss:` while retaining its other CSP directives.
 
@@ -338,13 +337,15 @@ document keeps `WebSocket` undefined and every request stays on HTTP. When on, c
 catalog and session reads, Machine RPC replies, read-only workspace presence and prompt
 suggestions, and appends
 (once the pooled socket is ready) use one `loro-ds-v1` socket, and `read-access.mjs`
-installs the only `WebSocket`: it connects solely to `wss://<grant origin>/ds/ws`, opens
-nothing while the runtime is inactive, closes its sockets on suspension and scope changes,
+installs the only `WebSocket`: it accepts only `wss://<grant origin>/ds/ws` (when an offered
+route is selected, `routes.webSocketFactory` opens it on that route's origin), opens nothing while the runtime is inactive, closes its sockets on suspension and scope changes,
 and decodes every client frame. Each frame passes exactly when its HTTP equivalent would:
 JOIN = GET, APPEND = POST (by stream or by its JOIN alias), `createIfNotFound` = PUT. The
 ephemeral JOINs of this workspace's `:meta` `presence` and `prompt-suggestions` channels are
 the only ephemeral frames; EPH_PUB, HTTP `?ephemeral=` writes, and every other frame are denied. The fetch gate and native interception also
-admit the credential-free `GET <grant origin>/ds/ws` probe. `catalog-budget.test.mjs` runs
+admit the credential-free `GET <grant origin>/ds/ws` probe; the native gate also admits it on
+the route origins the grant offers (`ROUTE_ORIGINS` in `StreamAccess.kt`), through which
+`routes.webSocketFactory` may open the socket. `catalog-budget.test.mjs` runs
 the real watcher, tail reader, Streams SDK, LoroRepo watcher path and gate against a
 synthetic `loro-ds-v1.1` server, and `read-access.test.mjs` runs both vendored `:meta`
 ephemeral watchers (`machine-presence.ts` and `prompt-suggestions.ts`, built over the shared
@@ -428,7 +429,7 @@ The `excludeArchivedSessionMentions` update at `cfe95b5f` ([lody-ios#310](https:
 
 The `projectSettings` update at `c5968fef` ([lody-ios#358](https://github.com/LodyAI/lody-ios/pull/358)) selectively mirrors `src/runtime/project-settings.ts`, `src/runtime/handlers/projects.ts`, and the `projectSettings` method schemas in `src/contract/{projects,methods}.ts` from `apps/mobile/ios/packages/cloud-runtime` (keeping E2EE outside Android's snapshot). `runtime/src/project-settings-commands.mjs` bridges all nine `projectSettings` actions (`getWorktree`, `setWorktree`, `getDefaultMcp`, `setDefaultMcp`, `getHistory`, `syncHistory`, `importHistory`, `resolveHistoryConflict`, `deleteLocalProject`) over the existing `:meta`, `:mf:*`, `:wf:workspace`, and `:rpc:{req,res}:*` streams with no network-gate expansions. Dependencies and licenses are unchanged.
 
-The `machineAgentConfigBase` update at `83fd3658` (lody-ios `main`, after #357) re-snapshots all of `packages/cloud-runtime`, which had fallen about 66 commits behind. It brings the E2EE runtime sources and the generated `src/runtime/upstream-e2ee.js` (the X-Wing sealed box that the machine's `machine/agent-config` exchange needs), the shared per-machine RPC reply stream, scoped Streams buckets and the encrypted feature channel. Android does not start the encrypted channel yet; `vendor/upstream-e2ee/` and the E2EE/Roost generator scripts stay in iOS. New runtime dependencies: `@ipld/dag-cbor`, `@noble/ciphers`, `@noble/curves`, `@noble/hashes` (the `@ipld/dag-cbor` MIT notice is kept in `vendor/licenses/` because its npm tarball omits it). The source-slicing tests (`catalog-budget`, `workspace-repo`) gained stubs for the watcher's new helpers, and `create-send-protocol` resets the shared reply stream between fixtures and expects it to be prepared once the dispatch pointer is written.
+The `machineAgentConfigBase` update at `83fd3658` (lody-ios `main`, after #357) re-snapshots all of `packages/cloud-runtime`, which had fallen about 66 commits behind. It brings the E2EE runtime sources and the generated `src/runtime/upstream-e2ee.js` (the X-Wing sealed box that the machine's `machine/agent-config` exchange needs), the shared per-machine RPC reply stream, scoped Streams buckets and the encrypted feature channel. Android does not start the encrypted channel yet (this WebView snapshot only; the opt-in Rust runtime opens encrypted workspaces outside it); `vendor/upstream-e2ee/` and the E2EE/Roost generator scripts stay in iOS. New runtime dependencies: `@ipld/dag-cbor`, `@noble/ciphers`, `@noble/curves`, `@noble/hashes` (the `@ipld/dag-cbor` MIT notice is kept in `vendor/licenses/` because its npm tarball omits it). The source-slicing tests (`catalog-budget`, `workspace-repo`) gained stubs for the watcher's new helpers, and `create-send-protocol` resets the shared reply stream between fixtures and expects it to be prepared once the dispatch pointer is written.
 The same snapshot includes lody-ios #365: preview control (`preview.ts`) and provider RPC (`provider-rpc.ts`) speak rpc-secret v2 (X-Wing) through the new `src/runtime/rpc-secret.ts` instead of v1 (P-256), so machines can drop v1.
 The same snapshot includes lody-ios #365: preview control (`preview.ts`) and provider RPC (`provider-rpc.ts`) speak rpc-secret v2 (X-Wing) through the new `src/runtime/rpc-secret.ts` instead of v1 (P-256), so machines can drop v1.
 
