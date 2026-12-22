@@ -73,8 +73,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag as semanticsTestTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -4632,6 +4635,7 @@ internal fun ChatComposer(
                 val visibleSuggestion = promptSuggestion?.takeIf {
                     active && !isQueueEditing && prompt.text.isEmpty() && prompt.composition == null
                 }
+                val showCollapsedPreview = !expanded && prompt.text.isNotEmpty()
                 BasicTextField(
                     value = prompt,
                     visualTransformation = referencePresentation,
@@ -4692,7 +4696,24 @@ internal fun ChatComposer(
                                 }
                             } else {
                                 if (prompt.text.isEmpty()) Text(placeholder, style = type.body, color = colors.textPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                inner()
+                                Box(Modifier.alpha(if (showCollapsedPreview) 0f else 1f)) {
+                                    inner()
+                                }
+                                if (showCollapsedPreview) {
+                                    val preview = remember(prompt.text, referencePresentation) {
+                                        collapsedComposerPreview(referencePresentation.filter(AnnotatedString(prompt.text)).text)
+                                    }
+                                    Text(
+                                        text = preview,
+                                        style = type.body,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clearAndSetSemantics { semanticsTestTag = "composer-collapsed-preview" },
+                                    )
+                                }
                             }
                         }
                     },
@@ -4803,6 +4824,46 @@ internal fun ChatComposer(
                     ScopedSessionUsageButton(usage, usageProvider)
                     Send()
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Folds line breaks (`\r\n`, `\r`, `\n`) into single spaces for the collapsed single-line
+ * [ChatComposer] preview while remapping [AnnotatedString.spanStyles] so mention/role highlights
+ * stay aligned with the collapsed text.
+ */
+internal fun collapsedComposerPreview(transformed: AnnotatedString): AnnotatedString {
+    val source = transformed.text
+    if (source.isEmpty() || (!source.contains('\n') && !source.contains('\r'))) return transformed
+    val n = source.length
+    val out = StringBuilder(n)
+    val offsetMap = IntArray(n + 1)
+    var i = 0
+    while (i < n) {
+        val c = source[i]
+        if (c == '\r' || c == '\n') {
+            val spaceStart = out.length
+            out.append(' ')
+            while (i < n && (source[i] == '\r' || source[i] == '\n')) {
+                offsetMap[i] = spaceStart
+                i++
+            }
+        } else {
+            offsetMap[i] = out.length
+            out.append(c)
+            i++
+        }
+    }
+    offsetMap[n] = out.length
+    return buildAnnotatedString {
+        append(out.toString())
+        transformed.spanStyles.forEach { span ->
+            val start = offsetMap[span.start.coerceIn(0, n)]
+            val end = offsetMap[span.end.coerceIn(0, n)]
+            if (start < end) {
+                addStyle(span.item, start, end)
             }
         }
     }
