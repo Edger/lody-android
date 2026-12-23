@@ -12,6 +12,7 @@ import app.lody.android.designsystem.LodyDropdownMenuItem as DropdownMenuItem
 import app.lody.android.designsystem.LodyIconButton as IconButton
 import app.lody.android.designsystem.LodyTextButton as TextButton
 import app.lody.android.designsystem.LodyButton as Button
+import app.lody.android.designsystem.drawInlineTextPills
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -4636,23 +4637,42 @@ internal fun ChatComposer(
                     active && !isQueueEditing && prompt.text.isEmpty() && prompt.composition == null
                 }
                 val showCollapsedPreview = !expanded && prompt.text.isNotEmpty()
-                BasicTextField(
-                    value = prompt,
-                    visualTransformation = referencePresentation,
-                    onValueChange = onPromptChange,
-                    enabled = active,
-                    textStyle = type.body.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.accentDefault),
-                    minLines = if (editing) 3 else 1,
-                    maxLines = if (expanded) 10 else 1,
+                val fieldScrollState = rememberScrollState()
+                LaunchedEffect(expanded) {
+                    if (!expanded && fieldScrollState.value != 0) {
+                        fieldScrollState.scrollTo(0)
+                    }
+                }
+                var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                val bodyLineHeight = with(density) {
+                    if (type.body.lineHeight.isSp) type.body.lineHeight.toDp() else 22.dp
+                }
+                val maxFieldHeight = if (expanded) bodyLineHeight * 10 else bodyLineHeight
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { focused = it.isFocused; onFocusChange(it.isFocused) }
-                        .padding(horizontal = LodySpacing.sm, vertical = LodySpacing.sm)
-                        .semantics { contentDescription = placeholder },
-                    decorationBox = { inner ->
-                        Box {
+                        .padding(vertical = LodySpacing.sm)
+                        .heightIn(max = maxFieldHeight)
+                        .verticalScroll(fieldScrollState, enabled = expanded),
+                ) {
+                    BasicTextField(
+                        value = prompt,
+                        visualTransformation = referencePresentation,
+                        onValueChange = onPromptChange,
+                        onTextLayout = { fieldLayout = it },
+                        enabled = active,
+                        textStyle = type.body.copy(color = colors.textPrimary),
+                        cursorBrush = SolidColor(colors.accentDefault),
+                        minLines = if (editing) 3 else 1,
+                        maxLines = Int.MAX_VALUE,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { focused = it.isFocused; onFocusChange(it.isFocused) }
+                            .padding(horizontal = LodySpacing.sm)
+                            .semantics { contentDescription = placeholder },
+                        decorationBox = { inner ->
+                            Box {
                             if (visibleSuggestion != null) {
                                 inner()
                                 val applyLabel = stringResource(R.string.chat_composer_prompt_suggestion_apply)
@@ -4696,21 +4716,28 @@ internal fun ChatComposer(
                                 }
                             } else {
                                 if (prompt.text.isEmpty()) Text(placeholder, style = type.body, color = colors.textPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Box(Modifier.alpha(if (showCollapsedPreview) 0f else 1f)) {
+                                Box(
+                                    Modifier
+                                        .alpha(if (showCollapsedPreview) 0f else 1f)
+                                        .then(if (showCollapsedPreview) Modifier else Modifier.drawInlineTextPills { fieldLayout }),
+                                ) {
                                     inner()
                                 }
                                 if (showCollapsedPreview) {
                                     val preview = remember(prompt.text, referencePresentation) {
                                         collapsedComposerPreview(referencePresentation.filter(AnnotatedString(prompt.text)).text)
                                     }
+                                    var previewLayout by remember(preview) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                                     Text(
                                         text = preview,
                                         style = type.body,
                                         color = colors.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                        onTextLayout = { previewLayout = it },
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .drawInlineTextPills { previewLayout }
                                             .clearAndSetSemantics { semanticsTestTag = "composer-collapsed-preview" },
                                     )
                                 }
@@ -4718,6 +4745,7 @@ internal fun ChatComposer(
                         }
                     },
                 )
+                }
                 androidx.compose.animation.AnimatedVisibility(
                     !expanded,
                     enter = androidx.compose.animation.fadeIn(),
@@ -4864,6 +4892,17 @@ internal fun collapsedComposerPreview(transformed: AnnotatedString): AnnotatedSt
             val end = offsetMap[span.end.coerceIn(0, n)]
             if (start < end) {
                 addStyle(span.item, start, end)
+            }
+        }
+        transformed.getStringAnnotations(
+            app.lody.android.designsystem.LODY_INLINE_PILL_ANNOTATION_TAG,
+            0,
+            n,
+        ).forEach { annotation ->
+            val start = offsetMap[annotation.start.coerceIn(0, n)]
+            val end = offsetMap[annotation.end.coerceIn(0, n)]
+            if (start < end) {
+                addStringAnnotation(annotation.tag, annotation.item, start, end)
             }
         }
     }
