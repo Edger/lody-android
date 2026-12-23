@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.lody.android.designsystem.LodyTheme
+import app.lody.android.designsystem.extractInlinePillRanges
 import app.lody.android.runtime.MentionCandidate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -80,10 +81,13 @@ class ChatComposerPreviewTest {
         val collapsed = collapsedComposerPreview(transformed)
 
         assertEquals("请看 @Session One 和 \$lint 以及 #42 🧪 Reviewer 帮忙", collapsed.text)
-        val highlighted = collapsed.spanStyles
-            .filter { it.item.background == Color.Cyan }
+        assertTrue(collapsed.spanStyles.none { it.item.background != Color.Unspecified })
+        val spanHighlighted = collapsed.spanStyles.map { collapsed.text.substring(it.start, it.end) }
+        val pillHighlighted = extractInlinePillRanges(collapsed)
+            .filter { it.style.fill == Color.Cyan }
             .map { collapsed.text.substring(it.start, it.end) }
-        assertEquals(listOf("@Session One", "\$lint", "#42", "🧪 Reviewer"), highlighted)
+        assertEquals(listOf("@Session One", "\$lint", "#42", "🧪 Reviewer"), spanHighlighted)
+        assertEquals(listOf("@Session One", "\$lint", "#42", "🧪 Reviewer"), pillHighlighted)
     }
 
     @Test

@@ -14,6 +14,9 @@
 package app.lody.android.create
 
 import app.lody.android.designsystem.LodyFilledIconButton
+import app.lody.android.designsystem.drawInlineTextPills
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.selection.toggleable
 
@@ -1539,7 +1542,7 @@ private fun BranchLine(
  * No @ button, as web and iOS. One line at rest; three while editing.
  */
 @Composable
-private fun Composer(
+internal fun Composer(
     prompt: androidx.compose.ui.text.input.TextFieldValue,
     onPromptChange: (androidx.compose.ui.text.input.TextFieldValue) -> Unit,
     onFocusChange: (Boolean) -> Unit,
@@ -1595,27 +1598,44 @@ private fun Composer(
             )
         }
         if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-        BasicTextField(
-            readOnly = busy,
-            value = prompt,
-            visualTransformation = referencePresentation,
-            onValueChange = onPromptChange,
-            textStyle = type.body.copy(color = colors.textPrimary),
-            cursorBrush = SolidColor(colors.accentDefault),
-            minLines = if (focused) 3 else 1,
-            maxLines = 10,
+        val fieldScrollState = rememberScrollState()
+        var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+        val bodyLineHeight = with(LocalDensity.current) {
+            if (type.body.lineHeight.isSp) type.body.lineHeight.toDp() else 22.dp
+        }
+        val maxExpandedFieldHeight = bodyLineHeight * 10
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusChanged { focused = it.isFocused; onFocusChange(it.isFocused) }
-                .padding(horizontal = LodySpacing.sm, vertical = LodySpacing.xs)
-                .semantics { contentDescription = placeholder },
-            decorationBox = { inner ->
-                Box {
-                    if (prompt.text.isEmpty()) Text(placeholder, style = type.body, color = colors.textPlaceholder)
-                    inner()
-                }
-            },
-        )
+                .padding(vertical = LodySpacing.xs)
+                .heightIn(max = maxExpandedFieldHeight)
+                .verticalScroll(fieldScrollState),
+        ) {
+            BasicTextField(
+                readOnly = busy,
+                value = prompt,
+                visualTransformation = referencePresentation,
+                onValueChange = onPromptChange,
+                onTextLayout = { fieldLayout = it },
+                textStyle = type.body.copy(color = colors.textPrimary),
+                cursorBrush = SolidColor(colors.accentDefault),
+                minLines = if (focused) 3 else 1,
+                maxLines = Int.MAX_VALUE,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused; onFocusChange(it.isFocused) }
+                    .padding(horizontal = LodySpacing.sm)
+                    .semantics { contentDescription = placeholder },
+                decorationBox = { inner ->
+                    Box(
+                        modifier = Modifier.drawInlineTextPills(layoutProvider = { fieldLayout }),
+                    ) {
+                        if (prompt.text.isEmpty()) Text(placeholder, style = type.body, color = colors.textPlaceholder)
+                        inner()
+                    }
+                },
+            )
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ComposerButton(LodyIcons.Plus, stringResource(R.string.create_attach), onAttach)
             // The run-config chip: assistant mark + model · effort · mode (mode dimmed), as iOS.
