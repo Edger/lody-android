@@ -4644,10 +4644,22 @@ internal fun ChatComposer(
                     }
                 }
                 var fieldLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                var previewLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                 val bodyLineHeight = with(density) {
                     if (type.body.lineHeight.isSp) type.body.lineHeight.toDp() else 22.dp
                 }
-                val maxFieldHeight = if (expanded) bodyLineHeight * 10 else bodyLineHeight
+                val collapsedLineHeight = with(density) {
+                    val activeLayout = if (showCollapsedPreview) previewLayout ?: fieldLayout else fieldLayout
+                    val measuredPx = activeLayout
+                        ?.takeIf { it.lineCount > 0 }
+                        ?.let { maxOf(it.getLineBottom(0), if (it.lineCount == 1) it.size.height.toFloat() else 0f) }
+                    if (measuredPx != null && measuredPx > 0f) {
+                        maxOf(bodyLineHeight, kotlin.math.ceil(measuredPx).toInt().toDp())
+                    } else {
+                        bodyLineHeight
+                    }
+                }
+                val maxFieldHeight = if (expanded) bodyLineHeight * 10 else collapsedLineHeight
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -4727,7 +4739,6 @@ internal fun ChatComposer(
                                     val preview = remember(prompt.text, referencePresentation) {
                                         collapsedComposerPreview(referencePresentation.filter(AnnotatedString(prompt.text)).text)
                                     }
-                                    var previewLayout by remember(preview) { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
                                     Text(
                                         text = preview,
                                         style = type.body,
