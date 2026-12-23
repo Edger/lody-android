@@ -121,4 +121,63 @@ class ChatComposerPillUiTest {
         )
         compose.onNodeWithTag("composer-collapsed-preview", useUnmergedTree = true).assertIsDisplayed()
     }
+
+    @Test
+    fun collapsedPreviewContainerDoesNotClipBottomOfSingleLinePill() {
+        val draft = "中文混排 \$lody-update 降部 p y ]\n第二行"
+        val items = listOf(
+            MentionCandidate("lody-update", "lody-update", "skill", insertText = "\$lody-update"),
+        )
+        compose.setContent {
+            LodyTheme(darkTheme = false) {
+                Box(Modifier.width(360.dp)) {
+                    ChatComposer(
+                        prompt = TextFieldValue(draft),
+                        onPromptChange = {},
+                        onFocusChange = {},
+                        referencePresentation = MentionPresentation(items, Color.Blue, Color.Cyan),
+                        enabled = true,
+                        agentCliType = "claude",
+                        agentType = "claude",
+                        roleEmoji = null,
+                        roleName = null,
+                        agentName = "Claude",
+                        face = listOf("Sonnet"),
+                        mode = null,
+                        modeLabel = null,
+                        plan = false,
+                        fast = false,
+                        onRunConfig = {},
+                        stoppable = false,
+                        stopping = false,
+                        attachments = emptyList(),
+                        onPickPhotos = {},
+                        onPickFiles = {},
+                        onRemoveAttachment = {},
+                        onSend = {},
+                        onStop = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val fieldNode = compose.onNodeWithContentDescription("Work with Claude")
+        val previewNode = compose.onNodeWithTag("composer-collapsed-preview", useUnmergedTree = true)
+        previewNode.assertIsDisplayed()
+
+        val containerBounds = fieldNode.getBoundsInRoot()
+        val previewVisibleBounds = previewNode.getBoundsInRoot()
+        val previewUnclippedBounds = previewNode.getUnclippedBoundsInRoot()
+
+        // Container must accommodate the full measured single-line preview height without clipping its bottom.
+        assertTrue(
+            "Collapsed preview visible height (${previewVisibleBounds.height}) must not be clipped below unclipped height (${previewUnclippedBounds.height})",
+            previewVisibleBounds.height >= previewUnclippedBounds.height - 0.5.dp,
+        )
+        assertTrue(
+            "Collapsed container height (${containerBounds.height}) must stay single-line (< 40.dp)",
+            containerBounds.height < 40.dp,
+        )
+    }
 }
