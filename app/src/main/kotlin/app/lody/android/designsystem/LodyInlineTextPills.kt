@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -264,15 +265,23 @@ internal fun computeInlinePillRects(
         val firstLine = layout.getLineForOffset(segStart).coerceIn(0, layout.lineCount - 1)
         val lastLine = layout.getLineForOffset(segEnd - 1).coerceIn(firstLine, layout.lineCount - 1)
         for (line in firstLine..lastLine) {
+            val visibleLineEnd = layout.getLineEnd(line, visibleEnd = true)
             val lineStart = maxOf(segStart, layout.getLineStart(line))
-            val lineEnd = minOf(segEnd, layout.getLineEnd(line, visibleEnd = true))
+            val lineEnd = minOf(segEnd, visibleLineEnd)
             if (lineEnd <= lineStart) continue
 
             val lastOffset = if (lineEnd - 1 > lineStart && text[lineEnd - 1].isLowSurrogate()) lineEnd - 2 else lineEnd - 1
             val startBox = layout.getBoundingBox(lineStart)
             val endBox = layout.getBoundingBox(lastOffset)
-            val rawLeft = minOf(startBox.left, endBox.left)
-            val rawRight = maxOf(startBox.right, endBox.right)
+            var rawLeft = minOf(startBox.left, endBox.left)
+            var rawRight = maxOf(startBox.right, endBox.right)
+            if (layout.isLineEllipsized(line) && segStart < visibleLineEnd && segEnd > visibleLineEnd) {
+                if (layout.getParagraphDirection(lineStart) == ResolvedTextDirection.Rtl) {
+                    rawLeft = minOf(rawLeft, layout.getLineLeft(line))
+                } else {
+                    rawRight = maxOf(rawRight, layout.getLineRight(line))
+                }
+            }
             val rect = computeInlinePillRectForLine(
                 lineLeft = rawLeft,
                 lineRight = rawRight,
