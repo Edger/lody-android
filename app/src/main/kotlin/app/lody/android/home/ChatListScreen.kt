@@ -593,14 +593,12 @@ fun ChatListScreen(
                     // Where pinned rows sit in this scope's layout, so Undo after Settle pins them back.
                     val layout = snapshotNow?.statusView?.let { if (statusList == app.lody.android.runtime.StatusViewScope.Mine) it.mine else it.team }
                     val visibleIds = ChatListModel.visibleChildIds(layout, chat.id)
-                    val byId = tree.associateBy { it.id }
-                    val visibleWorking = visibleIds.count { id -> byId[id]?.let { ChatListModel.attention(it) == ChatAttention.Running } == true }
                     StatusTarget(
                         chat.id, chat.tier, tree.map { it.id },
-                        tree.count { ChatListModel.attention(it) == ChatAttention.Running },
+                        tree.filter { ChatListModel.attention(it) == ChatAttention.Running }.mapTo(mutableSetOf()) { it.id },
                         ChatListModel.pinPlaces(layout),
                         visibleOpened = visibleIds,
-                        visibleWorking = visibleWorking,
+                        follows = ChatListModel.following(layout),
                     )
                 },
                 pinSections = pinSections,
@@ -2400,8 +2398,8 @@ internal fun HomeList(
                         if (section.collapsed && activeDrag == null) return@forEachIndexed
                         val chat = slot.chat
                         val allowsSection = StatusMoves.target(section) != null || section.header is HomeSection.Header.Tier
-                        // Children drag on their own, like the desktop sidebar's child rows.
-                        val movable = reorder && allowsSection && (if (section.header is HomeSection.Header.Pinned) chat.canPrefer else chat.canManage || chat.canPrefer)
+                        // A row its parent places moves with that parent.
+                        val movable = reorder && allowsSection && (if (section.header is HomeSection.Header.Pinned) chat.canPrefer else !chat.followsParent && (chat.canManage || chat.canPrefer))
                         item(key = slot.key) {
                             val row = @Composable { press: (() -> Modifier)?, dragging: Boolean, modifier: Modifier ->
                                 ListRow(
@@ -2644,6 +2642,7 @@ internal class RowActions(
     val target: StatusTarget,
     /** Later and the tier-dependent Settle / Move to Focus. */
     val status: Boolean,
+    val later: Boolean,
     val settle: Boolean,
     val focus: Boolean,
     val pin: (() -> Unit)?,
@@ -2682,10 +2681,11 @@ private fun rowActions(
     val settled = tier == app.lody.android.runtime.StatusTier.Settled
     val target = controls?.target?.invoke(chat) ?: StatusTarget(chat.id, tier)
     val pin = controls?.takeIf { chat.canPrefer }?.let { c -> { c.run(app.lody.android.runtime.StatusViewCommand.SetPinned(chat.id, !chat.pinned)) {} } }
+    val later = status && !chat.followsParent
     val trailing = buildList {
         if (status && !settled) {
             add(SwipeAction(labels.settle, LodyIcons.Check, SwipeTone.Success) { actions!!.settle(target) })
-            if (tier != app.lody.android.runtime.StatusTier.Pinned) add(SwipeAction(labels.later, LodyIcons.Clock, SwipeTone.Warning) { actions!!.later(target) })
+            if (later && tier != app.lody.android.runtime.StatusTier.Pinned) add(SwipeAction(labels.later, LodyIcons.Clock, SwipeTone.Warning) { actions!!.later(target) })
         } else if (settled) {
             if (status && tier == app.lody.android.runtime.StatusTier.Settled) {
                 add(SwipeAction(labels.focus, LodyIcons.Undo, SwipeTone.Unread) { actions!!.focus(target) })
@@ -2707,7 +2707,7 @@ private fun rowActions(
     val setParent = parents?.onPickParent?.let { pick -> { pick(chat) } }
     val detach = parents?.takeIf { parentId != null }?.let { c -> { c.run(app.lody.android.runtime.StatusViewCommand.SetParent(chat.id, null)) {} } }
     return RowActions(
-        target, status, settle = status && !settled, focus = status && target.canMoveToFocus, pin, rename, archive, addToToday, leading, trailing,
+        target, status, later, settle = status && !settled, focus = status && target.canMoveToFocus, pin, rename, archive, addToToday, leading, trailing,
         setParent = setParent, detach = detach, hasParent = parentId != null,
     )
 }
@@ -3448,21 +3448,17 @@ private val GroupLabelSize = 16.sp
 private val GroupLabelLineHeight = 22.sp
 
 /**
- * Children curve from the family trunk into their title. Intermediate rows continue the trunk;
- * the final child ends at its branch. Geometry follows the measured title height.
+ * The family trunk runs straight past intermediate children; only the final child curves
+ * into its title and ends it. Geometry follows the measured title height.
  */
 private fun DrawScope.drawRail(color: Color, last: Boolean, turn: Float) {
     val trunk = RailX.toPx()
     val fork = maxOf(0f, turn - LodySpacing.md.toPx())
     val path = Path().apply {
         moveTo(trunk, 0f)
-        lineTo(trunk, fork)
-        cubicTo(trunk, turn - LodyRadius.sm.toPx(), trunk + LodySpacing.xs.toPx(), turn,
+        lineTo(trunk, if (last) fork else size.height)
+        if (last) cubicTo(trunk, turn - LodyRadius.sm.toPx(), trunk + LodySpacing.xs.toPx(), turn,
             (LodyLayout.childIndent - LodySpacing.sm).toPx(), turn)
-        if (!last) {
-            moveTo(trunk, fork)
-            lineTo(trunk, size.height)
-        }
     }
     drawPath(path, color, style = Stroke(width = RailWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 }

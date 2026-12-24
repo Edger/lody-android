@@ -1634,6 +1634,7 @@ private fun chatContext(catalog: CatalogState, id: String, title: String, user: 
         statusRow = snapshot?.let { ChatListModel.layoutRow(it, id) },
         parents = snapshot?.statusView?.parents.orEmpty(),
         pinPlaces = ChatListModel.pinPlaces(snapshot?.statusView?.team),
+        follows = ChatListModel.following(snapshot?.statusView?.team),
     )
 }
 
