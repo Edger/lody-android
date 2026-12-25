@@ -888,9 +888,12 @@
     <string name="chat_operation_sent_status">Отправлено</string>
     <string name="chat_operation_batch">Результатов выполненных задач: %1$d</string>
     <string name="chat_operation_batch_unknown">Сохранено результатов задач: %1$d; доставка модели не подтверждена</string>
+    <string name="chat_operation_open">Открыть диалог</string>
     <string name="chat_operation_failed">Ошибка</string>
     <string name="chat_operation_cancelled">Отменено</string>
-    <string name="chat_operation_partial">Некоторые задачи не завершены</string>
+    <string name="chat_operation_outcome_failed">Ошибка запроса</string>
+    <string name="chat_operation_outcome_cancelled">Запрос отменён</string>
+    <string name="chat_operation_partial">Некоторые запросы не завершились</string>
     <string name="chat_operation_ready">Создано</string>
     <string name="chat_operation_running">Выполняется</string>
     <string name="chat_operation_succeeded">Завершено</string>

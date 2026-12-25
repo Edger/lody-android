@@ -862,9 +862,12 @@
     <string name="chat_operation_sent_status">Envoyé</string>
     <string name="chat_operation_batch">%1$d résultats de tâche terminés</string>
     <string name="chat_operation_batch_unknown">%1$d résultats de tâches enregistrés ; la transmission au modèle est incertaine</string>
+    <string name="chat_operation_open">Voir la conversation</string>
     <string name="chat_operation_failed">Échec</string>
     <string name="chat_operation_cancelled">Annulé</string>
-    <string name="chat_operation_partial">Certaines tâches ne se sont pas terminées</string>
+    <string name="chat_operation_outcome_failed">Échec de la demande</string>
+    <string name="chat_operation_outcome_cancelled">Demande annulée</string>
+    <string name="chat_operation_partial">Certaines demandes n’ont pas abouti</string>
     <string name="chat_operation_ready">Créé</string>
     <string name="chat_operation_running">En cours</string>
     <string name="chat_operation_succeeded">Terminé</string>

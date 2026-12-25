@@ -832,9 +832,12 @@
     <string name="chat_operation_sent_status">已发送</string>
     <string name="chat_operation_batch">%1$d 个已完成任务结果</string>
     <string name="chat_operation_batch_unknown">已保存 %1$d 个任务结果；是否已送达模型尚不确定</string>
+    <string name="chat_operation_open">查看对话</string>
     <string name="chat_operation_failed">失败</string>
     <string name="chat_operation_cancelled">已取消</string>
-    <string name="chat_operation_partial">部分任务未完成</string>
+    <string name="chat_operation_outcome_failed">请求失败</string>
+    <string name="chat_operation_outcome_cancelled">请求已取消</string>
+    <string name="chat_operation_partial">部分请求未完成</string>
     <string name="chat_operation_ready">已创建</string>
     <string name="chat_operation_running">运行中</string>
     <string name="chat_operation_succeeded">已完成</string>

@@ -9,7 +9,7 @@ import org.junit.Test
 
 class MachineHeaderPresentationTest {
     @Test
-    fun onlineKeepsSecondaryCheckPresentation() {
+    fun onlineUsesStateDonePresentation() {
         val presentation = machineHeaderPresentation(online = true)
         assertEquals(LodyIcons.StateDone, presentation.icon)
         assertEquals(R.string.machine_online, presentation.statusRes)

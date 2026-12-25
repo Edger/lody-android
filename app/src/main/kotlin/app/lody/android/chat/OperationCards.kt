@@ -57,9 +57,10 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                         color = colors.textPrimary,
                     )
                 }
-                if (event.cards.isNotEmpty() && event.creates) {
+                val headerState = resolveOperationHeaderState(event.creates, event.cards.size)
+                if (headerState.visible) {
                     val headerTitle = stringResource(R.string.chat_operation_created, event.cards.size)
-                    if (event.cards.size > 5) {
+                    if (headerState.collapsible) {
                         Row(
                             Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(LodyRadius.sm))
@@ -87,7 +88,13 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                 }
                 event.outcome?.let { outcome ->
                     Text(
-                        stringResource(when (outcome) { "failed" -> R.string.chat_operation_failed; "cancelled" -> R.string.chat_operation_cancelled; else -> R.string.chat_operation_partial }),
+                        stringResource(
+                            when (outcome) {
+                                "failed" -> R.string.chat_operation_outcome_failed
+                                "cancelled" -> R.string.chat_operation_outcome_cancelled
+                                else -> R.string.chat_operation_partial
+                            },
+                        ),
                         style = LodyTheme.typography.callout,
                         color = colors.textPrimary,
                     )
@@ -98,9 +105,11 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                     val session = sessions.firstOrNull { it.id == card.sessionId }
                     session?.parentSessionId ?: card.sessionId ?: card
                 }.values.toList()
+                val groupDepths = groups.map { operationGroupDepth(it, sessions) }
                 groups.forEachIndexed { groupIndex, cards ->
-                    val continuing = if (groupIndex < groups.lastIndex) setOf(1) else emptySet()
-                    ConversationBranch(depth = 1, continuing = continuing) {
+                    val depth = groupDepths[groupIndex]
+                    val continuing = if (depth > 0 && groupIndex < groups.lastIndex && groupDepths[groupIndex + 1] > 0) setOf(1) else emptySet()
+                    ConversationBranch(depth = depth, continuing = continuing) {
                         ConversationTabStrip(cards.size) { cardIndex ->
                             val card = cards[cardIndex]
                             val target = SessionRelations.target(card.sessionId, sessions)
@@ -110,30 +119,41 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                                 else -> null
                             }
                             val settled = attention == null && card.status == "succeeded"
-                            val canOpenReply = !event.creates && !card.reply.isNullOrBlank()
+                            val interaction = resolveOperationCardInteraction(
+                                creates = event.creates,
+                                reply = card.reply,
+                                hasTarget = target != null,
+                            )
                             RelatedConversationRow(
                                 session = target,
                                 title = target?.title?.takeIf { it.isNotBlank() } ?: card.label ?: stringResource(R.string.chat_operation_conversation),
                                 status = stringResource(when (card.status) { "created" -> if (event.sentMessages) R.string.chat_operation_sent_status else R.string.chat_operation_ready; "running" -> R.string.chat_operation_running; "succeeded" -> R.string.chat_operation_succeeded; "failed" -> R.string.chat_operation_failed; else -> R.string.chat_operation_cancelled }),
                                 attention = attention,
                                 settled = settled,
-                                enabled = target != null,
-                                trailingAction = if (canOpenReply) {
+                                enabled = interaction.bodyAction != OperationCardBodyAction.None,
+                                trailingAction = if (interaction.showOpenButton) {
                                     {
                                         IconButton(
-                                            onClick = { savedReply = card },
+                                            onClick = { target?.let { navigate(it.id) } },
+                                            enabled = interaction.openButtonEnabled,
                                             modifier = Modifier.size(LodySize.touchTarget),
                                         ) {
                                             Icon(
                                                 LodyIcons.ArrowUpRight,
-                                                contentDescription = stringResource(R.string.chat_operation_full_reply),
-                                                tint = colors.textPrimary,
+                                                contentDescription = stringResource(R.string.chat_operation_open),
+                                                tint = if (interaction.openButtonEnabled) colors.textPrimary else colors.textTertiary,
                                                 modifier = Modifier.size(LodyIconSize.md),
                                             )
                                         }
                                     }
                                 } else null,
-                                onClick = { SessionRelations.target(card.sessionId, sessions)?.let { navigate(it.id) } },
+                                onClick = {
+                                    when (interaction.bodyAction) {
+                                        OperationCardBodyAction.OpenReply -> savedReply = card
+                                        OperationCardBodyAction.OpenSession -> target?.let { navigate(it.id) }
+                                        OperationCardBodyAction.None -> Unit
+                                    }
+                                },
                             ) {
                                 if (card.status == "cancelled") Text(stringResource(R.string.chat_operation_cancelled), style = LodyTheme.typography.footnote, color = colors.textSecondary)
                                 card.detail?.takeIf { it.isNotBlank() }?.let { Text(it.replace(Regex("\\s+"), " ").trim().take(240), maxLines = 2, overflow = TextOverflow.Ellipsis, style = LodyTheme.typography.footnote, color = colors.textSecondary) }
@@ -147,4 +167,48 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
             }
         }
     }
+}
+
+internal enum class OperationCardBodyAction { OpenReply, OpenSession, None }
+
+internal data class OperationCardInteraction(
+    val bodyAction: OperationCardBodyAction,
+    val showOpenButton: Boolean,
+    val openButtonEnabled: Boolean,
+)
+
+internal fun resolveOperationCardInteraction(
+    creates: Boolean,
+    reply: String?,
+    hasTarget: Boolean,
+): OperationCardInteraction {
+    val hasReply = !creates && !reply.isNullOrBlank()
+    val bodyAction = when {
+        hasReply -> OperationCardBodyAction.OpenReply
+        hasTarget -> OperationCardBodyAction.OpenSession
+        else -> OperationCardBodyAction.None
+    }
+    return OperationCardInteraction(
+        bodyAction = bodyAction,
+        showOpenButton = hasReply,
+        openButtonEnabled = hasTarget,
+    )
+}
+
+internal data class OperationHeaderState(val visible: Boolean, val collapsible: Boolean)
+
+internal fun resolveOperationHeaderState(creates: Boolean, cardCount: Int): OperationHeaderState =
+    OperationHeaderState(visible = creates && cardCount > 0, collapsible = creates && cardCount > 5)
+
+internal fun operationGroupDepth(
+    cards: List<OperationCard>,
+    sessions: List<CatalogSession>,
+): Int {
+    val byId = sessions.associateBy { it.id }
+    val rootId = cards.firstOrNull()?.sessionId?.let { id ->
+        byId[id]?.parentSessionId ?: id
+    } ?: return 0
+    val root = byId[rootId] ?: return 0
+    val isOpenedRoot = root.parentSessionId == null && root.openedBySessionId != null
+    return if (isOpenedRoot && cards.any { it.sessionId == root.id }) 1 else 0
 }

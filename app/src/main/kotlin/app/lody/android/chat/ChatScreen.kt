@@ -5020,15 +5020,23 @@ internal fun ChatActionBar(
     }
     // Everything stays on one line: narrow the context label with the diff visible first, then
     // drop the diff and continue narrowing step by step; the last stage clips rather than wraps.
-    val diffCaps = listOf(160.dp, 140.dp, 120.dp, 96.dp)
-    val caps = listOf(160.dp, 120.dp, 96.dp, 72.dp, 56.dp, 40.dp)
-    val stages: List<@Composable (Boolean) -> Unit> =
-        diffCaps.map { cap -> @Composable { fill: Boolean -> Line(fill, diffDot = false, cap) } } +
-            caps.map { cap -> @Composable { fill: Boolean -> Line(fill, diffDot = true, cap) } }
+    val stageSpecs = actionBarStages()
+    val stages: List<@Composable (Boolean) -> Unit> = stageSpecs.map { spec ->
+        @Composable { fill: Boolean -> Line(fill, diffDot = spec.diffDot, spec.labelMax) }
+    }
     FirstThatFits(
         Modifier.padding(horizontal = LodyLayout.screenPaddingX).padding(top = LodySpacing.xs).padding(bottom = queueGap).fillMaxWidth(),
         stages = stages,
-    ) { Line(fill = true, diffDot = true, caps.last(), last = true) }
+    ) { Line(fill = true, diffDot = true, stageSpecs.last().labelMax, last = true) }
+}
+
+internal data class ActionBarStage(val diffDot: Boolean, val labelMax: Dp)
+
+internal fun actionBarStages(): List<ActionBarStage> {
+    val diffCaps = listOf(160.dp, 140.dp, 120.dp, 96.dp)
+    val caps = listOf(160.dp, 120.dp, 96.dp, 72.dp, 56.dp, 40.dp)
+    return diffCaps.map { ActionBarStage(diffDot = false, labelMax = it) } +
+        caps.map { ActionBarStage(diffDot = true, labelMax = it) }
 }
 
 /**
