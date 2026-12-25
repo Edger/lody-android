@@ -202,7 +202,7 @@
     <string name="chat_recover_failed">送信を確認できませんでした。メッセージは保留中です。接続を確認してもう一度お試しください。</string>
     <string name="chat_forget_failed">保留中のメッセージを削除できませんでした。もう一度お試しください。</string>
     <string name="chat_member">メンバー</string>
-    <string name="chat_worked_for">作業時間: %1$s</string>
+    <string name="chat_worked_for">処理完了（%1$s）</string>
     <string name="chat_composer_placeholder">返信…</string>
     <string name="chat_composer_prompt_suggestion_apply">適用</string>
     <string name="chat_composer_prompt_suggestion_apply_desc">プロンプトの提案を適用</string>
