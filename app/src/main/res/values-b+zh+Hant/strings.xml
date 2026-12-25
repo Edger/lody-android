@@ -202,7 +202,7 @@
     <string name="chat_recover_failed">無法確認送達，訊息仍處於等待確認狀態。請檢查連線後再試。</string>
     <string name="chat_forget_failed">無法移除待確認訊息，請再試一次。</string>
     <string name="chat_member">成員</string>
-    <string name="chat_worked_for">已工作 %1$s</string>
+    <string name="chat_worked_for">處理了 %1$s</string>
     <string name="chat_composer_placeholder">回覆…</string>
     <string name="chat_composer_prompt_suggestion_apply">套用</string>
     <string name="chat_composer_prompt_suggestion_apply_desc">套用提示詞建議</string>

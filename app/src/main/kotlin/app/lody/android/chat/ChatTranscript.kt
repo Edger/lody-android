@@ -2131,7 +2131,7 @@ internal fun DeliveryMark(delivery: Delivery) {
         Delivery.Waiting, Delivery.Sending -> app.lody.android.designsystem.LodyLoadingIndicator(
             Modifier.size(liveSize).semantics { contentDescription = label },
         )
-        Delivery.Seen -> Icon(LodyIcons.StateDone, contentDescription = label, tint = colors.accentDefault, modifier = Modifier.size(size))
+        Delivery.Seen -> Icon(LodyIcons.StateDone, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
         Delivery.Unknown -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
         Delivery.Failed -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
         Delivery.Queued -> Icon(LodyIcons.StateWaiting, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))

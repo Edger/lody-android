@@ -11,7 +11,7 @@ class MachineHeaderPresentationTest {
     @Test
     fun onlineKeepsSecondaryCheckPresentation() {
         val presentation = machineHeaderPresentation(online = true)
-        assertEquals(LodyIcons.Check, presentation.icon)
+        assertEquals(LodyIcons.StateDone, presentation.icon)
         assertEquals(R.string.machine_online, presentation.statusRes)
         assertEquals(MachineHeaderTone.Secondary, presentation.tone)
         assertFalse(presentation.showOfflineSuffix)

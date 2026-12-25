@@ -204,7 +204,7 @@
     <string name="chat_recover_failed">Impossible de confirmer l’envoi. Le message est toujours en attente ; vérifiez la connexion et réessayez.</string>
     <string name="chat_forget_failed">Impossible de supprimer le message en attente. Réessayez.</string>
     <string name="chat_member">Membre</string>
-    <string name="chat_worked_for">A travaillé pendant %1$s</string>
+    <string name="chat_worked_for">Traité pendant %1$s</string>
     <string name="chat_composer_placeholder">Répondre…</string>
     <string name="chat_composer_prompt_suggestion_apply">Appliquer</string>
     <string name="chat_composer_prompt_suggestion_apply_desc">Appliquer la suggestion de prompt</string>
@@ -645,8 +645,8 @@
     <string name="message_reasoning_tokens">Tokens de raisonnement</string>
     <string name="message_cache_read">Lecture du cache</string>
     <string name="message_cache_write">Écriture en cache</string>
-    <string name="message_seconds">%1$d s</string>
-    <string name="message_minutes_seconds">%1$d min %2$02d s</string>
+    <string name="message_seconds">%1$ds</string>
+    <string name="message_minutes_seconds">%1$dmin %2$02ds</string>
     <string name="message_hours_minutes_seconds">%1$dh %2$02dmin %3$02ds</string>
     <string name="chat_closed_tabs">Conversations fermées</string>
     <string name="chat_close_tab">Fermer</string>

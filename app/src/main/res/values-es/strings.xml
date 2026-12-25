@@ -204,7 +204,7 @@
     <string name="chat_recover_failed">No se pudo confirmar la entrega. El mensaje sigue pendiente; comprueba la conexión e inténtalo de nuevo.</string>
     <string name="chat_forget_failed">No se pudo eliminar el mensaje pendiente. Inténtalo de nuevo.</string>
     <string name="chat_member">Miembro</string>
-    <string name="chat_worked_for">Trabajó durante %1$s</string>
+    <string name="chat_worked_for">Procesado durante %1$s</string>
     <string name="chat_composer_placeholder">Responder…</string>
     <string name="chat_composer_prompt_suggestion_apply">Aplicar</string>
     <string name="chat_composer_prompt_suggestion_apply_desc">Aplicar sugerencia de prompt</string>

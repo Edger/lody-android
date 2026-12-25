@@ -5018,11 +5018,13 @@ internal fun ChatActionBar(
             Action()
         }
     }
-    // Everything stays on one line: first the diff goes, then the context label (branch / PR /
-    // group) narrows step by step; the last stage is shown even when it still does not fit.
+    // Everything stays on one line: narrow the context label with the diff visible first, then
+    // drop the diff and continue narrowing step by step; the last stage clips rather than wraps.
+    val diffCaps = listOf(160.dp, 140.dp, 120.dp, 96.dp)
     val caps = listOf(160.dp, 120.dp, 96.dp, 72.dp, 56.dp, 40.dp)
-    val stages: List<@Composable (Boolean) -> Unit> = listOf<@Composable (Boolean) -> Unit>({ fill -> Line(fill, diffDot = false, caps.first()) }) +
-        caps.map { cap -> @Composable { fill: Boolean -> Line(fill, diffDot = true, cap) } }
+    val stages: List<@Composable (Boolean) -> Unit> =
+        diffCaps.map { cap -> @Composable { fill: Boolean -> Line(fill, diffDot = false, cap) } } +
+            caps.map { cap -> @Composable { fill: Boolean -> Line(fill, diffDot = true, cap) } }
     FirstThatFits(
         Modifier.padding(horizontal = LodyLayout.screenPaddingX).padding(top = LodySpacing.xs).padding(bottom = queueGap).fillMaxWidth(),
         stages = stages,
@@ -5084,7 +5086,7 @@ internal data class MachineHeaderPresentation(
 
 internal fun machineHeaderPresentation(online: Boolean?): MachineHeaderPresentation = when (online) {
     true -> MachineHeaderPresentation(
-        icon = LodyIcons.Check,
+        icon = LodyIcons.StateDone,
         statusRes = R.string.machine_online,
         tone = MachineHeaderTone.Secondary,
         showOfflineSuffix = false,

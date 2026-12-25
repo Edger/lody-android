@@ -223,7 +223,7 @@
     <string name="chat_recover_checking">Checking delivery…</string>
     <string name="chat_recover_failed">Could not confirm delivery. The message is still pending; check the connection and try again.</string>
     <string name="chat_member">Member</string>
-    <string name="chat_worked_for">Worked for %1$s</string>
+    <string name="chat_worked_for">Processed for %1$s</string>
     <string name="chat_composer_placeholder">Reply…</string>
     <string name="chat_composer_prompt_suggestion_apply">Apply</string>
     <string name="chat_composer_prompt_suggestion_apply_desc">Apply prompt suggestion</string>
