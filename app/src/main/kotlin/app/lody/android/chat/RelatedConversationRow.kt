@@ -39,33 +39,41 @@ internal fun RelatedConversationRow(
     enabled: Boolean, isCurrent: Boolean = false,
     settled: Boolean = false,
     horizontalPadding: Dp = 0.dp,
+    trailingAction: (@Composable () -> Unit)? = null,
     onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = LodyTheme.colors
     val rowShape = if (horizontalPadding > 0.dp) RoundedCornerShape(LodyRadius.full) else RoundedCornerShape(LodyRadius.sm)
-    Column {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = LodySize.controlLg)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.weight(1f)
                 .padding(vertical = LodySpacing.xxs)
                 .clip(rowShape)
                 .background(if (isCurrent) colors.fillSelected else Color.Transparent, rowShape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics { selected = isCurrent; if (status != null) stateDescription = status }
                 .padding(horizontal = horizontalPadding, vertical = LodySpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
         ) {
-            AgentMark(session?.cliType, session?.agentType, colors.textSecondary, Modifier.size(LodyIconSize.sm))
-            Text(title, Modifier.weight(1f), style = LodyTheme.typography.callout, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (attention != null) {
-                Box(Modifier.size(LodyIconSize.sm), contentAlignment = Alignment.Center) {
-                    AttentionGlyph(attention)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = LodySize.controlXs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
+            ) {
+                AgentMark(session?.cliType, session?.agentType, colors.textSecondary, Modifier.size(LodyIconSize.sm))
+                Text(title, Modifier.weight(1f), style = LodyTheme.typography.callout, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (attention != null) {
+                    Box(Modifier.size(LodyIconSize.sm), contentAlignment = Alignment.Center) {
+                        AttentionGlyph(attention)
+                    }
+                } else if (settled) {
+                    Icon(LodyIcons.StateDone, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(LodyIconSize.sm))
                 }
-            } else if (settled) {
-                Icon(LodyIcons.StateDone, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(LodyIconSize.sm))
             }
+            Column(Modifier.padding(start = LodyIconSize.sm + LodySpacing.sm), content = content)
         }
-        Column(Modifier.padding(start = horizontalPadding + LodyIconSize.sm + LodySpacing.sm), content = content)
+        if (trailingAction != null) {
+            trailingAction()
+        }
     }
 }
 
