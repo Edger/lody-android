@@ -1,26 +1,30 @@
 package app.lody.android.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.semantics.selected
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.lody.android.designsystem.*
 import app.lody.android.home.AgentMark
@@ -33,35 +37,49 @@ import app.lody.android.runtime.CatalogSession
 internal fun RelatedConversationRow(
     session: CatalogSession?, title: String, status: String?, attention: ChatAttention?,
     enabled: Boolean, isCurrent: Boolean = false,
+    settled: Boolean = false,
+    horizontalPadding: Dp = 0.dp,
     onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val colors = LodyTheme.colors
+    val rowShape = if (horizontalPadding > 0.dp) RoundedCornerShape(LodyRadius.full) else RoundedCornerShape(LodyRadius.sm)
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .background(if (isCurrent) colors.fillSelected else Color.Transparent, RoundedCornerShape(LodyRadius.sm))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { selected = isCurrent; if (status != null) stateDescription = status }
-            .padding(vertical = LodySpacing.sm), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
-            AgentMark(session?.cliType, session?.agentType, colors.textSecondary, Modifier.size(LodyIconSize.md))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = LodySize.controlLg)
+                .padding(vertical = LodySpacing.xxs)
+                .clip(rowShape)
+                .background(if (isCurrent) colors.fillSelected else Color.Transparent, rowShape)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .semantics { selected = isCurrent; if (status != null) stateDescription = status }
+                .padding(horizontal = horizontalPadding, vertical = LodySpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
+        ) {
+            AgentMark(session?.cliType, session?.agentType, colors.textSecondary, Modifier.size(LodyIconSize.sm))
             Text(title, Modifier.weight(1f), style = LodyTheme.typography.callout, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (attention != null) AttentionGlyph(attention)
+            if (attention != null) {
+                Box(Modifier.size(LodyIconSize.sm), contentAlignment = Alignment.Center) {
+                    AttentionGlyph(attention)
+                }
+            } else if (settled) {
+                Icon(LodyIcons.StateDone, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(LodyIconSize.sm))
+            }
         }
-        Column(Modifier.padding(start = LodyIconSize.md + LodySpacing.sm), content = content)
+        Column(Modifier.padding(start = horizontalPadding + LodyIconSize.sm + LodySpacing.sm), content = content)
     }
 }
 
 @Composable
 internal fun ConversationBranch(depth: Int, continuing: Set<Int>, content: @Composable () -> Unit) {
     val colors = LodyTheme.colors
-    val level = LodyLayout.childIndent - LodyLayout.screenPaddingX
+    val level = LodySpacing.xxl
     val indent = level * depth.coerceAtMost(8)
     Column(Modifier.fillMaxWidth().drawBehind {
         val step = level.toPx()
-        val turn = 24.dp.toPx()
+        val turn = LodySpacing.xxl.toPx()
         val stroke = Stroke((LodySpacing.xxs / 2).toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         for (i in 1..depth.coerceAtMost(8)) {
-            val x = (i - 1) * step + LodySpacing.xs.toPx()
+            val x = (i - 1) * step + 6.dp.toPx()
             val path = Path()
             // Only the last sibling turns; the others pass one unbroken trunk.
             if (i == depth.coerceAtMost(8) && i !in continuing) {
@@ -80,13 +98,27 @@ internal fun ConversationBranch(depth: Int, continuing: Set<Int>, content: @Comp
 
 /** Tabs share a horizontal viewport. Compose scroll semantics remain available without a scrollbar. */
 @Composable
-internal fun ConversationTabStrip(count: Int, content: @Composable (Int) -> Unit) {
+internal fun ConversationTabStrip(count: Int, rowPadding: Dp = 0.dp, content: @Composable (Int) -> Unit) {
     val scroll = rememberScrollState()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cellWidth = if (count == 1) maxWidth else maxWidth * 0.85f
+    val expandModifier = if (rowPadding > 0.dp) {
+        Modifier.fillMaxWidth().layout { measurable, constraints ->
+            val padPx = rowPadding.roundToPx()
+            val widenedMax = if (constraints.hasBoundedWidth) constraints.maxWidth + 2 * padPx else constraints.maxWidth
+            val widenedMin = if (constraints.hasBoundedWidth) (constraints.minWidth + 2 * padPx).coerceAtMost(widenedMax) else constraints.minWidth
+            val placeable = measurable.measure(constraints.copy(minWidth = widenedMin, maxWidth = widenedMax))
+            layout(constraints.maxWidth, placeable.height) {
+                placeable.placeRelative(-padPx, 0)
+            }
+        }
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    BoxWithConstraints(expandModifier) {
+        val cellWidth = if (count == 1) maxWidth else minOf(maxWidth, maxWidth.times(0.88f).coerceIn(220.dp, 300.dp))
+        val itemGap = (LodySpacing.lg - rowPadding * 2).coerceAtLeast(0.dp)
         Row(
             Modifier.fillMaxWidth().horizontalFadingEdges(scroll, fadeWidth = LodySpacing.md).horizontalScroll(scroll),
-            horizontalArrangement = Arrangement.spacedBy(LodySpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(itemGap),
         ) {
             repeat(count) { index -> Box(Modifier.width(cellWidth)) { content(index) } }
         }
