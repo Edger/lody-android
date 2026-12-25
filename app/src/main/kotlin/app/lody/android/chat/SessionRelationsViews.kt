@@ -48,7 +48,6 @@ internal fun SessionRelationsChip(current: String, sessions: List<CatalogSession
                             val isCurrent = session.id == current
                             val rawAttention = ChatListModel.attention(session)
                             val attention = if (isCurrent && rawAttention == ChatAttention.Unread) null else rawAttention
-                            val settled = attention == null && (session.settledAt != null || session.status == "completed")
                             val status = when (attention) {
                                 ChatAttention.Running -> stringResource(R.string.chat_operation_running)
                                 ChatAttention.Failed -> stringResource(R.string.chat_operation_failed)
@@ -61,7 +60,6 @@ internal fun SessionRelationsChip(current: String, sessions: List<CatalogSession
                                 title = session.title.ifBlank { stringResource(R.string.chat_operation_conversation) },
                                 status = status,
                                 attention = attention,
-                                settled = settled,
                                 enabled = SessionRelations.target(session.id, sessions) != null,
                                 isCurrent = isCurrent,
                                 horizontalPadding = LodySpacing.sm,

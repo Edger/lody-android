@@ -66,7 +66,7 @@ internal fun RelatedConversationRow(
                         AttentionGlyph(attention)
                     }
                 } else if (settled) {
-                    Icon(LodyIcons.StateDone, contentDescription = null, tint = colors.textTertiary, modifier = Modifier.size(LodyIconSize.sm))
+                    Icon(LodyIcons.StateDone, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.sm))
                 }
             }
             Column(Modifier.padding(start = LodyIconSize.sm + LodySpacing.sm), content = content)
@@ -87,7 +87,7 @@ internal fun ConversationBranch(depth: Int, continuing: Set<Int>, content: @Comp
         val turn = LodySpacing.xxl.toPx()
         val stroke = Stroke((LodySpacing.xxs / 2).toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         for (i in 1..depth.coerceAtMost(8)) {
-            val x = (i - 1) * step + 6.dp.toPx()
+            val x = (i - 1) * step + LodyLayout.treeRailOffset.toPx()
             val path = Path()
             // Only the last sibling turns; the others pass one unbroken trunk.
             if (i == depth.coerceAtMost(8) && i !in continuing) {
@@ -122,8 +122,8 @@ internal fun ConversationTabStrip(count: Int, rowPadding: Dp = 0.dp, content: @C
         Modifier.fillMaxWidth()
     }
     BoxWithConstraints(expandModifier) {
-        val cellWidth = if (count == 1) maxWidth else minOf(maxWidth, maxWidth.times(0.88f).coerceIn(220.dp, 300.dp))
-        val itemGap = (LodySpacing.lg - rowPadding * 2).coerceAtLeast(0.dp)
+        val cellWidth = tabStripCellWidth(maxWidth, count)
+        val itemGap = tabStripItemGap(rowPadding)
         Row(
             Modifier.fillMaxWidth().horizontalFadingEdges(scroll, fadeWidth = LodySpacing.md).horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(itemGap),
@@ -132,3 +132,9 @@ internal fun ConversationTabStrip(count: Int, rowPadding: Dp = 0.dp, content: @C
         }
     }
 }
+
+internal fun tabStripCellWidth(maxWidth: Dp, count: Int): Dp =
+    if (count == 1) maxWidth else minOf(maxWidth, maxWidth.times(0.88f).coerceIn(220.dp, 300.dp))
+
+internal fun tabStripItemGap(rowPadding: Dp): Dp =
+    (LodySpacing.lg - rowPadding * 2).coerceAtLeast(0.dp)

@@ -184,6 +184,8 @@ object LodyLayout {
     val listRowGap = 12.dp
     /** Leading inset of rows nested under a group header, so their text aligns with the header title (screenPaddingX + iconSize.md + listRowGap). The gutter holds status glyphs. */
     val childIndent = 48.dp
+    /** Horizontal offset from a tree branch rail's left edge to its vertical trunk (iOS `ConversationTreeRow`). */
+    val treeRailOffset = 6.dp
     /** Between grouped sections / cards. */
     val sectionGap = 24.dp
     /** Max width of trailing metadata in a row (e.g. a chat's project name); the title keeps the rest. */
@@ -205,6 +207,7 @@ object LodyLayout {
         "listRowPaddingY" to listRowPaddingY,
         "listRowGap" to listRowGap,
         "childIndent" to childIndent,
+        "treeRailOffset" to treeRailOffset,
         "sectionGap" to sectionGap,
         "trailingMetaMaxWidth" to trailingMetaMaxWidth,
         "stackGap" to stackGap,

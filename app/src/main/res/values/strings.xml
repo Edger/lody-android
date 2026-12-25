@@ -856,9 +856,12 @@
     <string name="chat_operation_sent_status">Sent</string>
     <string name="chat_operation_batch">%1$d completed task results</string>
     <string name="chat_operation_batch_unknown">%1$d task results saved; model delivery is uncertain</string>
+    <string name="chat_operation_open">View conversation</string>
     <string name="chat_operation_failed">Failed</string>
     <string name="chat_operation_cancelled">Cancelled</string>
-    <string name="chat_operation_partial">Some tasks did not complete</string>
+    <string name="chat_operation_outcome_failed">Request failed</string>
+    <string name="chat_operation_outcome_cancelled">Request cancelled</string>
+    <string name="chat_operation_partial">Some requests did not complete</string>
     <string name="chat_operation_ready">Created</string>
     <string name="chat_operation_running">Running</string>
     <string name="chat_operation_succeeded">Completed</string>
