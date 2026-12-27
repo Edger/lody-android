@@ -12,6 +12,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -77,8 +84,29 @@ internal fun ComposerAddMenu(
     val typography = LodyTheme.typography
     val haptic = LocalHapticFeedback.current
 
+    // A focusable popup takes the editor window away from the IME. Keep the editor focused while
+    // any keyboard (docked, floating, or animating in) is active; ordinary menus keep focusable.
+    val density = LocalDensity.current
+    @OptIn(ExperimentalLayoutApi::class)
+    val isImeVisible = WindowInsets.isImeVisible
+    val imeInsets = WindowInsets.ime
+    @OptIn(ExperimentalLayoutApi::class)
+    val imeTargetInsets = WindowInsets.imeAnimationTarget
+    val imeInsetVisible by remember(imeInsets, density) {
+        derivedStateOf { imeInsets.getBottom(density) > 0 }
+    }
+    val imeTargetVisible by remember(imeTargetInsets, density) {
+        derivedStateOf { imeTargetInsets.getBottom(density) > 0 }
+    }
+    val imeActive = isComposerImeActive(
+        imeVisible = isImeVisible,
+        imeInsetVisible = imeInsetVisible,
+        imeTargetVisible = imeTargetVisible,
+    )
+
     DropdownMenu(
         expanded = expanded,
+        focusable = !imeActive,
         onDismissRequest = {
             showingMcp = false
             onDismiss()
@@ -252,3 +280,10 @@ internal fun ComposerAddMenu(
         }
     }
 }
+
+/** True when a docked, floating, or opening soft keyboard should keep host window focus. */
+internal fun isComposerImeActive(
+    imeVisible: Boolean,
+    imeInsetVisible: Boolean,
+    imeTargetVisible: Boolean,
+): Boolean = imeVisible || imeInsetVisible || imeTargetVisible
