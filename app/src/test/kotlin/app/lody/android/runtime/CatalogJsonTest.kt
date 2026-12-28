@@ -40,4 +40,15 @@ class CatalogJsonTest {
         assertEquals("open", display("open", "z"))
         assertEquals("open", display("open", "c"))
     }
+
+    @Test fun `agentRoleId survives cache round trip and stays null on older rows`() {
+        val row = session().copy(agentRoleId = "role-planner")
+        val saved = CatalogJson.putSession(row)
+        assertEquals("role-planner", saved.getString("agentRoleId"))
+        assertEquals(row, CatalogJson.session(JSONObject(saved.toString())))
+
+        val legacy = JSONObject(CatalogJson.putSession(session()).toString())
+        assertEquals(false, legacy.has("agentRoleId"))
+        assertNull(CatalogJson.session(legacy).agentRoleId)
+    }
 }

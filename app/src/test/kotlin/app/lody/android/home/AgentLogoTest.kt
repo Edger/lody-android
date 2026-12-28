@@ -23,4 +23,15 @@ class AgentLogoTest {
         assertEquals(Mark.Generic, AgentLogo.mark("registry", "something-new"))
         assertEquals(Mark.Generic, AgentLogo.mark(null, null))
     }
+
+    @Test fun displayNameMapsBuiltinsAndNeverEchoesCustomId() {
+        assertEquals("Claude Code", AgentLogo.displayName("builtin", "claude-code"))
+        assertEquals("Codex", AgentLogo.displayName("builtin", "codex"))
+        assertEquals("Kimi Code", AgentLogo.displayName("registry", "kimi-code"))
+        assertEquals("Something New", AgentLogo.displayName("registry", "something_new"))
+        assertEquals("Custom", AgentLogo.displayName("custom", "3f2a-uuid", customLabel = "Custom"))
+        assertEquals("Custom", AgentLogo.displayName("registry", "custom-abc123", customLabel = "Custom"))
+        assertEquals("Lody", AgentLogo.displayName("custom", "custom-abc123", customLabel = null))
+        assertEquals("Lody", AgentLogo.displayName(null, null))
+    }
 }

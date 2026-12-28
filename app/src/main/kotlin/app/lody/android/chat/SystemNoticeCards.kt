@@ -105,6 +105,7 @@ internal fun SystemNoticeCards(notices: List<SystemNotice>, navigate: (String) -
                         initiallyOpen = notice.status == "failed",
                     )
                 }
+                is SystemNotice.Settled -> Unit
             }
         }
     }

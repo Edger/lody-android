@@ -902,6 +902,18 @@
     <string name="chat_operation_less">Свернуть</string>
     <string name="chat_operation_full_reply">Открыть полный ответ</string>
     <string name="chat_operation_reply_truncated">Этот сохранённый ответ был сокращён перед доставкой.</string>
+    <plurals name="chat_settled_count">
+        <item quantity="one">Завершена %1$d сессия</item>
+        <item quantity="few">Завершены %1$d сессии</item>
+        <item quantity="many">Завершены %1$d сессий</item>
+        <item quantity="other">Завершены %1$d сессий</item>
+    </plurals>
+    <string name="chat_settled_by_source">Завершено из %1$s</string>
+    <string name="chat_settled_self">Отмечено как завершённое</string>
+    <string name="chat_settled_deferred">завершится по окончании</string>
+    <string name="chat_settled_expand">Показать ещё</string>
+    <string name="chat_settled_collapse">Свернуть</string>
+    <string name="chat_settled_untitled">Диалог без названия</string>
     <string name="chat_relation_waiting">Требуется ввод</string>
     <string name="chat_relation_unread">Непрочитано</string>
     <string name="schedules_section_task">Задача</string>

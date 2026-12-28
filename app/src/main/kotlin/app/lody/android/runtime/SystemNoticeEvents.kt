@@ -20,8 +20,17 @@ sealed interface SystemNotice {
     data class ResumedHistory(override val itemId: String, val truncated: Boolean) : SystemNotice
     /** `worktree_script`: [phase] `setup` / `cleanup`, [status] `in_progress` / `completed` / `failed`. */
     data class WorktreeScript(override val itemId: String, val phase: String, val status: String, val steps: List<ScriptStep>) : SystemNotice
+    /** `session_settled`: targets marked settled, with optional originating session/turn. */
+    data class Settled(
+        override val itemId: String,
+        val targets: List<SettledTarget>,
+        val sourceSession: SettledSource?,
+        val sourceTurnId: String?,
+    ) : SystemNotice
 
     data class ScriptStep(val command: String, val status: String, val output: String)
+    data class SettledTarget(val sessionId: String, val title: String?, val settledAt: Long?, val deferred: Boolean)
+    data class SettledSource(val sessionId: String, val title: String?)
 }
 
 object SystemNoticeEvents {
@@ -52,7 +61,28 @@ object SystemNoticeEvents {
                 SystemNotice.ForkOrigin(itemId, id, text("sourceTitle") ?: return null)
             }
             "resume_from_external_chat_history" -> SystemNotice.ResumedHistory(itemId, meta.optBoolean("truncated"))
+            "session_settled" -> parseSettled(itemId, meta)
             else -> null
         }
+    }
+
+    private fun parseSettled(itemId: String, meta: JSONObject): SystemNotice.Settled? {
+        val rawTargets = meta.optJSONArray("targets") ?: return null
+        val targets = (0 until rawTargets.length()).mapNotNull { index ->
+            val raw = rawTargets.optJSONObject(index) ?: return@mapNotNull null
+            val sessionId = (raw.opt("sessionId") as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val title = (raw.opt("title") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            val settledAt = (raw.opt("settledAt") as? Number)?.toDouble()?.takeIf { it.isFinite() }?.toLong()
+            val deferred = raw.opt("deferred") == true
+            SystemNotice.SettledTarget(sessionId, title, settledAt, deferred)
+        }
+        if (targets.isEmpty()) return null
+        val sourceSession = meta.optJSONObject("sourceSession")?.let { rawSource ->
+            val sourceId = (rawSource.opt("sessionId") as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return@let null
+            val title = (rawSource.opt("title") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+            SystemNotice.SettledSource(sourceId, title)
+        }
+        val sourceTurnId = (meta.opt("sourceTurnId") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        return SystemNotice.Settled(itemId, targets, sourceSession, sourceTurnId)
     }
 }

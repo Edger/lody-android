@@ -628,7 +628,7 @@ internal object ChatFind {
                     }
                     scanBlocks(entry, layout.visible)
                 }
-                is ChatEntry.Operations -> Unit
+                is ChatEntry.Operations, is ChatEntry.SettledCard, is ChatEntry.SettledNotice -> Unit
             }
         }
 

@@ -172,6 +172,20 @@ sealed interface ChatEntry {
         val notices: List<app.lody.android.runtime.SystemNotice> = emptyList(),
     ) : ChatEntry
 
+    /** Parent-side `session_settled` card grouping settled target conversations. */
+    data class SettledCard(
+        override val id: String,
+        val targets: List<SettledRowItem>,
+    ) : ChatEntry
+
+    /** Child-side or self-settled `session_settled` divider notice. */
+    data class SettledNotice(
+        override val id: String,
+        val sourceSessionId: String?,
+        val sourceTitle: String?,
+        val sourceActionable: Boolean,
+    ) : ChatEntry
+
     data class User(
         override val id: String, val text: String, val who: TurnIdentity, val delivery: Delivery = Delivery.Sent,
         val attachments: List<app.lody.android.runtime.MessageAttachment> = emptyList(),
@@ -1224,6 +1238,7 @@ private fun KeyRecorder.transcriptRows(
                             SystemNoticeCards(entry.notices, navigateSession, Modifier.padding(bottom = LodySpacing.md), failureActions)
                         }
                     }
+                    is ChatEntry.SettledCard, is ChatEntry.SettledNotice -> Unit
                     is ChatEntry.User -> item(key = entry.id, contentType = "user") {
                         UserTurn(
                             entry,

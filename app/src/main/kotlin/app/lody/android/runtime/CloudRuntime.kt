@@ -620,6 +620,8 @@ data class CatalogSession(
     val resume: String? = null,
     /** The session's own Agent Config (ACP provider); its Roles bind to it. */
     val agentConfigId: String? = null,
+    /** Agent Role provenance written on session creation (`SessionMeta.agentRoleId`). */
+    val agentRoleId: String? = null,
     /** The last model's display name, for the agent's header. */
     val modelName: String? = null,
     /** Working tree vs base (`diffStats.allChange`) and git publish state, for the action bar. */

@@ -420,7 +420,7 @@ internal object MessageQuotes {
                         return SourceTarget(entry.id)
                     }
                 }
-                is ChatEntry.Operations -> Unit
+                is ChatEntry.Operations, is ChatEntry.SettledCard, is ChatEntry.SettledNotice -> Unit
             }
         }
         return null
