@@ -21,9 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import app.lody.android.R
 import app.lody.android.designsystem.*
 import app.lody.android.home.AgentLogo
@@ -47,7 +45,7 @@ internal fun ChatSettledCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin),
-        shape = RoundedCornerShape(LodyRadius.lg),
+        shape = RoundedCornerShape(LodyRadius.settledCard),
         color = colors.bgRaised,
         border = BorderStroke(LodyStroke.default, colors.borderSubtle),
     ) {
@@ -61,7 +59,7 @@ internal fun ChatSettledCard(
                     LodyIcons.StateDone,
                     contentDescription = null,
                     tint = colors.stateDone,
-                    modifier = Modifier.size(LodyIconSize.sm),
+                    modifier = Modifier.size(LodyIconSize.settled),
                 )
                 Text(
                     pluralStringResource(R.plurals.chat_settled_count, entry.targets.size, entry.targets.size),
@@ -73,7 +71,7 @@ internal fun ChatSettledCard(
             }
 
             val rowsModifier = if (collapsible && expanded) {
-                Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rowsScroll)
+                Modifier.fillMaxWidth().heightIn(max = LodySize.settledCardMaxHeight).verticalScroll(rowsScroll)
             } else {
                 Modifier.fillMaxWidth()
             }
@@ -133,8 +131,11 @@ private fun SettledTargetRow(item: SettledRowItem, navigateSession: (String) -> 
             .then(if (item.actionable) Modifier.clickable(role = Role.Button) { navigateSession(item.sessionId) } else Modifier)
             .padding(horizontal = LodySpacing.md, vertical = LodySpacing.sm),
     ) {
-        val badgeMaxWidth = minOf(124.dp, maxWidth * 0.34f)
-        val inlineDeferred = deferredText != null && maxWidth >= 110.dp + badgeMaxWidth + LodySpacing.lg * 2
+        val badgeMaxWidth = minOf(
+            LodyLayout.settledBadgeMaxWidth,
+            maxWidth * LodyLayout.settledBadgeMaxWidthFraction,
+        )
+        val inlineDeferred = deferredText != null && maxWidth >= LodyLayout.settledTitleMinWidth + badgeMaxWidth + LodySpacing.lg * 2
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -212,7 +213,7 @@ internal fun ChatSettledNotice(entry: ChatEntry.SettledNotice, navigateSession: 
     BoxWithConstraints(
         Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin, vertical = LodySpacing.sm),
     ) {
-        val centerMaxWidth = (maxWidth - LodySpacing.xxl * 2).coerceAtLeast(0.dp)
+        val centerMaxWidth = (maxWidth - LodySpacing.xxl * 2).coerceAtLeast(LodySpacing.none)
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +228,7 @@ internal fun ChatSettledNotice(entry: ChatEntry.SettledNotice, navigateSession: 
                     LodyIcons.StateDone,
                     contentDescription = null,
                     tint = colors.stateDone,
-                    modifier = Modifier.size(LodyIconSize.sm),
+                    modifier = Modifier.size(LodyIconSize.settled),
                 )
                 val sourceId = entry.sourceSessionId
                 if (sourceId == null) {
@@ -245,7 +246,7 @@ internal fun ChatSettledNotice(entry: ChatEntry.SettledNotice, navigateSession: 
                     }
                     Text(
                         entry.sourceTitle.orEmpty(),
-                        style = type.footnote.copy(fontWeight = FontWeight.Medium),
+                        style = type.label,
                         color = if (entry.sourceActionable) colors.textPrimary else colors.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -266,7 +267,7 @@ internal fun ChatSettledNotice(entry: ChatEntry.SettledNotice, navigateSession: 
 @Composable
 private fun SettledDashLine(modifier: Modifier, color: androidx.compose.ui.graphics.Color) {
     Canvas(modifier.height(LodyStroke.default)) {
-        val dashPx = 3.dp.toPx()
+        val dashPx = LodySize.settledDash.toPx()
         drawLine(
             color = color,
             start = Offset(0f, size.height / 2f),
