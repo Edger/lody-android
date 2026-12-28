@@ -15,7 +15,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.abs
@@ -47,6 +46,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.lody.android.designsystem.LodyRadius
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectableGroup
@@ -138,7 +138,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
+import app.lody.android.designsystem.LodyStroke
+import app.lody.android.designsystem.lodyPressInk
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -172,8 +175,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -3211,13 +3212,13 @@ internal fun SectionTitle(
 }
 
 /**
- * One row, on one line by default: a tree gutter, the title, then the trailing marks in F's order
- * (status, PR or age, avatar). iOS counterpart: `ChatRowContent`.
+ * One row, on one line by default: root rows align flush with `screenPaddingX` (16 dp), then
+ * the title and trailing marks (status, PR or age, avatar). iOS counterpart: `ChatRowContent`.
  *
- * [expanded] is set on a row with nested chats: whether they are shown. The fold target sits on
- * this row, overlapping the 16 dp gutter, and the trunk runs from its chevron down through the
- * children. Folded, the row's trailing end carries the most urgent child status. Nested rows step
- * in one level and curve into the trunk.
+ * [expanded] is set on a row with nested chats: whether they are shown. When not in archive
+ * multi-selection, a full-width summary bar sits 6 dp below the opener's content with a 5 dp
+ * upward caret at `x = 28 dp`. Expanded, the trunk drops from the bar's bottom edge along
+ * `x = 28 dp` and every nested row curves from it to `x = 42 dp` before its 48 dp title.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -3264,189 +3265,339 @@ private fun ChatRow(
     if (menuOpen && onMenu != null) {
         menu { onMenu(false) }
     }
-    // Folded, the opener's status mark stands for its hidden children; TalkBack hears each count.
+    // Folded, the summary bar carries the child preview; TalkBack hears each count.
     val childSummary = chat.childCounts.takeIf { expanded == false && it.isNotEmpty() }?.let { counts ->
         ChatListModel.FOLDED_PRIORITY.mapNotNull { attention -> counts[attention]?.let { foldedCount(attention, it) } }.joinToString(", ")
     }
+    val showSummaryBar = expanded != null && editing == null
     val idleLabel = stringResource(R.string.status_idle)
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            Modifier
-                .weight(1f)
-                // A little air between an expanded family and the next conversation; children stay tight.
-                .padding(bottom = if (nested && chat.lastChild) LodySpacing.sm else 0.dp)
-                .drawBehind {
-                    if (!treeLine) return@drawBehind
-                    val turn = if (twoLine) LodySpacing.sm.toPx() + titleHeight / 2 else size.height / 2
-                    if (nested) drawRail(rail, chat.lastChild, turn) else if (expanded == true) drawFamilyTrunk(rail, turn)
+    Column(
+        modifier
+            .fillMaxWidth()
+            // A little air between an expanded family (or a two-line folded opener) and the next conversation.
+            .padding(
+                bottom = when {
+                    nested && chat.lastChild && editing == null -> LodySpacing.sm
+                    expanded == false && twoLine && showSummaryBar -> LodySpacing.xs
+                    else -> 0.dp
                 },
-        ) {
-            Box(if (expanded != null) Modifier.height(IntrinsicSize.Min) else Modifier) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (highlighted) Modifier.background(colors.fillSelected) else Modifier)
-                        // Child rows sit on the 40 dp control height, as on iOS (`LodySize.controlMd`).
-                        .heightIn(min = if (nested) LodySize.controlMd else LodySize.listRow)
-                        .then(
-                            if (press != null && editing == null) {
-                                Modifier.clickable(onClick = { onClick?.invoke() }).then(press())
-                            } else if ((editing == null && (onClick != null || onMenu != null)) || selectable) {
-                                Modifier.combinedClickable(
-                                    onClick = { if (selectable) editing.toggle(chat.id) else onClick?.invoke() },
-                                    onLongClick = onMenu?.takeIf { editing == null }?.let { toggle ->
-                                        {
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            toggle(true)
-                                        }
-                                    },
-                                )
-                            } else Modifier,
-                        )
-                        .then(if (selectable || selected) Modifier.semantics { this.selected = highlighted } else Modifier)
-                        .then(if (editing == null && actions.isNotEmpty()) Modifier.semantics { customActions = actions } else Modifier)
-                        .padding(horizontal = LodyLayout.screenPaddingX)
-                        .padding(vertical = if (twoLine) LodySpacing.sm else 0.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                if (selectable) {
-                    Box(Modifier.size(LodyIconSize.lg).border(1.dp, if (highlighted) colors.accentSolid else colors.borderStrong, CircleShape)
-                        .background(if (highlighted) colors.accentSolid else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
-                        if (highlighted) Glyph(LodyIcons.Check, colors.textOnAccent, LodyIconSize.sm)
-                    }
+            )
+            .then(if (highlighted && showSummaryBar) Modifier.background(colors.fillSelected) else Modifier)
+            .drawBehind {
+                if (!treeLine || editing != null) return@drawBehind
+                if (nested) {
+                    val turn = if (twoLine) LodySpacing.sm.toPx() + titleHeight / 2 else size.height / 2
+                    drawRail(rail, chat.lastChild, turn)
+                } else if (expanded == true && showSummaryBar) {
+                    drawFamilyTrunk(rail, size.height - TreeSummaryHitBottomPad.toPx())
                 }
-                // Every root row keeps the 16 dp column so titles hold the same edge; children step in 16 more.
-                Spacer(Modifier.width(if (nested) TreeLevel else TreeRootGutter))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs)) {
-                    Row(Modifier.onSizeChanged { titleHeight = it.height.toFloat() }, verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            chat.title,
-                            style = when {
-                                // iOS `ChatRowContent`: only unread children go semibold; unread
-                                // roots use `bodyEmphasis`.
-                                nested -> type.callout.copy(fontWeight = if (chat.unread) FontWeight.W600 else FontWeight.W400)
-                                chat.unread -> type.bodyEmphasis
-                                else -> type.body
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (highlighted && !showSummaryBar) Modifier.background(colors.fillSelected) else Modifier)
+                // Child rows sit on the 40 dp control height, as on iOS (`LodySize.controlMd`).
+                // Openers with a summary bar keep a 2 dp bottom inset so the bar's 4 dp top hit
+                // padding completes the 6 dp gap while keeping the opener's hit area comfortable.
+                .then(if (!showSummaryBar) Modifier.heightIn(min = if (nested) LodySize.controlMd else LodySize.listRow) else Modifier)
+                .then(
+                    if (press != null && editing == null) {
+                        Modifier.clickable(onClick = { onClick?.invoke() }).then(press())
+                    } else if ((editing == null && (onClick != null || onMenu != null)) || selectable) {
+                        Modifier.combinedClickable(
+                            onClick = { if (selectable) editing.toggle(chat.id) else onClick?.invoke() },
+                            onLongClick = onMenu?.takeIf { editing == null }?.let { toggle ->
+                                {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    toggle(true)
+                                }
                             },
-                            // Archived chats read in tertiary ink on the grey page (iOS #2541).
-                            color = if (LocalArchivedPage.current) colors.textTertiary else colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
                         )
-                        // Folded, only the hidden children's most urgent status stays on the opener
-                        // (Waiting > Working > Failed > Unread, as on desktop), with every count described.
-                        if (expanded == false) chat.childAttention?.let { child ->
-                            Box(
-                                Modifier.padding(start = LodySpacing.sm).size(LodyIconSize.sm)
-                                    .then(if (childSummary != null) Modifier.semantics { contentDescription = childSummary } else Modifier),
-                                contentAlignment = Alignment.Center,
-                            ) { AttentionGlyph(child) }
-                        }
-                        if (chat.attention != null) {
-                            Box(Modifier.padding(start = LodySpacing.sm).size(LodyIconSize.sm), contentAlignment = Alignment.Center) { AttentionGlyph(chat.attention) }
-                        }
-                        // On the title line the PR mark appears only when no detail line carries it;
-                        // a status mark takes the spot the age would use, as on iOS.
-                        if (chat.attention == null && pr != null && !twoLine) PullRequestMark(pr, chat.prCi, Modifier.padding(start = LodySpacing.sm))
-                        val wakes = chat.snoozedUntil?.takeIf { chat.tier == app.lody.android.runtime.StatusTier.Later && it > now }
-                        if (wakes != null) {
-                            // A Later row's wake-up countdown parks at the trailing edge in neutral ink, after
-                            // any status mark (an unread or waiting Later row still shows when it returns).
-                            val left = countdownText(wakes, now)
-                            val described = stringResource(R.string.status_returns_in, left)
-                            Row(Modifier.padding(start = LodySpacing.sm).semantics(mergeDescendants = true) { contentDescription = described },
-                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.xxs)) {
-                                Glyph(LodyIcons.Clock, colors.iconTertiary, LodyIconSize.xs)
-                                Text(left, style = type.footnote.copy(fontFeatureSettings = "tnum"), color = colors.textTertiary, maxLines = 1)
-                            }
-                        }
-                        // Seven quiet days earn a subtle mark only; the row stays where it is (never settled).
-                        if (chat.idle && chat.attention == null && wakes == null) {
-                            Glyph(LodyIcons.Moon, colors.iconTertiary, LodyIconSize.xs,
-                                Modifier.padding(start = LodySpacing.sm).semantics { contentDescription = idleLabel })
-                        }
-                        if (chat.attention == null && wakes == null) chat.activityAt?.let { at ->
-                            Text(
-                                ageText(at, now),
-                                style = type.footnote.copy(fontFeatureSettings = "tnum"),
-                                color = colors.textTertiary,
-                                maxLines = 1,
-                                modifier = Modifier.padding(start = LodySpacing.sm),
-                            )
-                        }
-                        if (owner != null) {
-                            Avatar(owner.image, owner.name.ifBlank { "?" }, LodySize.avatarSm, Modifier.padding(start = LodySpacing.sm))
-                        }
+                    } else Modifier,
+                )
+                .then(if (selectable || selected) Modifier.semantics { this.selected = highlighted } else Modifier)
+                .then(if (editing == null && actions.isNotEmpty()) Modifier.semantics { customActions = actions } else Modifier)
+                .padding(horizontal = LodyLayout.screenPaddingX)
+                .let { mod ->
+                    when {
+                        showSummaryBar -> mod.padding(
+                            top = if (twoLine) LodySpacing.sm else TreeParentTopPad,
+                            bottom = TreeParentBottomPad,
+                        )
+                        twoLine -> mod.padding(vertical = LodySpacing.sm)
+                        else -> mod
                     }
-                    if (twoLine) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            // Project and branch share the leading space so the PR mark stays pinned trailing.
-                            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs)) {
-                                if (place != null) {
-                                    when {
-                                        chat.placeIsRepo -> RepositoryIcon(chat.repository)
-                                        chat.placeIsChat -> Glyph(LodyIcons.Session, colors.iconSecondary, LodyIconSize.sm)
-                                        else -> Glyph(LodyIcons.Folder, colors.iconSecondary, LodyIconSize.sm)
-                                    }
-                                    Text(place, style = type.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                                }
-                                if (branch != null) {
-                                    Glyph(LodyIcons.Branch, colors.iconTertiary, LodyIconSize.sm, Modifier.padding(start = if (place != null) LodySpacing.xs else 0.dp))
-                                    Text(branch, style = type.footnote, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
-                                }
-                            }
-                            if (pr != null) PullRequestMark(pr, chat.prCi, Modifier.padding(start = LodySpacing.sm))
-                        }
-                    }
-                }
-            }
-            if (expanded != null && editing == null) {
-                // The fold target is 32 dp wide, borrowing all 16 dp of the screen margin, so its
-                // 16 dp chevron centres on the trunk at x = 20 and the target ends where the title starts.
-                val label = stringResource(if (expanded) R.string.home_tree_collapse else R.string.home_tree_expand)
-                val glyphX = RailX - TreeChevron / 2 - (LodyLayout.screenPaddingX - TreeFoldBorrow)
-                val chevronTop = with(LocalDensity.current) { (LodySpacing.sm.toPx() + titleHeight / 2).toDp() } - TreeChevron / 2
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selectable) {
                 Box(
                     Modifier
-                        .padding(start = LodyLayout.screenPaddingX - TreeFoldBorrow)
-                        .fillMaxHeight()
-                        .width(TreeFoldWidth)
-                        // The pressed highlight is a rounded control, not a full-height block.
-                        .clip(RoundedCornerShape(LodyRadius.md))
-                        .clickable(role = Role.Button, onClick = onToggle)
-                        .clearAndSetSemantics { contentDescription = label; role = Role.Button; onClick(label) { onToggle(); true } },
-                    contentAlignment = if (twoLine) Alignment.TopStart else Alignment.CenterStart,
+                        .size(LodyIconSize.lg)
+                        .border(1.dp, if (highlighted) colors.accentSolid else colors.borderStrong, CircleShape)
+                        .background(if (highlighted) colors.accentSolid else Color.Transparent, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Glyph(
-                        LodyIcons.Forward, colors.iconSecondary, TreeChevron,
-                        Modifier.padding(start = glyphX).offset(y = if (twoLine) chevronTop else 0.dp)
-                            .rotate(if (expanded) 90f else 0f),
+                    if (highlighted) Glyph(LodyIcons.Check, colors.textOnAccent, LodyIconSize.sm)
+                }
+                Spacer(Modifier.width(LodySpacing.md))
+            } else if (nested && editing == null) {
+                Spacer(Modifier.width(TreeLevel))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs)) {
+                Row(Modifier.onSizeChanged { titleHeight = it.height.toFloat() }, verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        chat.title,
+                        style = when {
+                            // iOS `ChatRowContent`: only unread children go semibold; unread
+                            // roots use `bodyEmphasis`.
+                            nested -> type.callout.copy(fontWeight = if (chat.unread) FontWeight.W600 else FontWeight.W400)
+                            chat.unread -> type.bodyEmphasis
+                            else -> type.body
+                        },
+                        // Archived chats read in tertiary ink on the grey page (iOS #2541).
+                        color = if (LocalArchivedPage.current) colors.textTertiary else colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (chat.attention != null) {
+                        Box(Modifier.padding(start = LodySpacing.sm).size(LodyIconSize.sm), contentAlignment = Alignment.Center) { AttentionGlyph(chat.attention) }
+                    }
+                    // On the title line the PR mark appears only when no detail line carries it;
+                    // a status mark takes the spot the age would use, as on iOS.
+                    if (chat.attention == null && pr != null && !twoLine) PullRequestMark(pr, chat.prCi, Modifier.padding(start = LodySpacing.sm))
+                    val wakes = chat.snoozedUntil?.takeIf { chat.tier == app.lody.android.runtime.StatusTier.Later && it > now }
+                    if (wakes != null) {
+                        // A Later row's wake-up countdown parks at the trailing edge in neutral ink, after
+                        // any status mark (an unread or waiting Later row still shows when it returns).
+                        val left = countdownText(wakes, now)
+                        val described = stringResource(R.string.status_returns_in, left)
+                        Row(Modifier.padding(start = LodySpacing.sm).semantics(mergeDescendants = true) { contentDescription = described },
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.xxs)) {
+                            Glyph(LodyIcons.Clock, colors.iconTertiary, LodyIconSize.xs)
+                            Text(left, style = type.footnote.copy(fontFeatureSettings = "tnum"), color = colors.textTertiary, maxLines = 1)
+                        }
+                    }
+                    // Seven quiet days earn a subtle mark only; the row stays where it is (never settled).
+                    if (chat.idle && chat.attention == null && wakes == null) {
+                        Glyph(LodyIcons.Moon, colors.iconTertiary, LodyIconSize.xs,
+                            Modifier.padding(start = LodySpacing.sm).semantics { contentDescription = idleLabel })
+                    }
+                    if (chat.attention == null && wakes == null) chat.activityAt?.let { at ->
+                        Text(
+                            ageText(at, now),
+                            style = type.footnote.copy(fontFeatureSettings = "tnum"),
+                            color = colors.textTertiary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = LodySpacing.sm),
+                        )
+                    }
+                    if (owner != null) {
+                        Avatar(owner.image, owner.name.ifBlank { "?" }, LodySize.avatarSm, Modifier.padding(start = LodySpacing.sm))
+                    }
+                }
+                if (twoLine) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Project and branch share the leading space so the PR mark stays pinned trailing.
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs)) {
+                            if (place != null) {
+                                when {
+                                    chat.placeIsRepo -> RepositoryIcon(chat.repository)
+                                    chat.placeIsChat -> Glyph(LodyIcons.Session, colors.iconSecondary, LodyIconSize.sm)
+                                    else -> Glyph(LodyIcons.Folder, colors.iconSecondary, LodyIconSize.sm)
+                                }
+                                Text(place, style = type.footnote, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                            }
+                            if (branch != null) {
+                                Glyph(LodyIcons.Branch, colors.iconTertiary, LodyIconSize.sm, Modifier.padding(start = if (place != null) LodySpacing.xs else 0.dp))
+                                Text(branch, style = type.footnote, color = colors.textTertiary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f, fill = false))
+                            }
+                        }
+                        if (pr != null) PullRequestMark(pr, chat.prCi, Modifier.padding(start = LodySpacing.sm))
+                    }
                 }
             }
         }
+        if (showSummaryBar) {
+            TreeSummaryBar(
+                expanded = expanded,
+                childCount = chat.childCount,
+                preview = chat.childPreview,
+                hasAttention = chat.childAttention != null,
+                unreadCount = chat.childCounts[ChatAttention.Unread] ?: 0,
+                showPr = ChatRowDetail.PullRequest in details,
+                childSummary = childSummary,
+                onToggle = onToggle,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TreeSummaryBar(
+    expanded: Boolean,
+    childCount: Int,
+    preview: FoldedChildPreview?,
+    hasAttention: Boolean,
+    unreadCount: Int,
+    showPr: Boolean,
+    childSummary: String?,
+    onToggle: () -> Unit,
+) {
+    val colors = LodyTheme.colors
+    val type = LodyTheme.typography
+    val barColor = colors.bgSunken
+    val pressColor = lodyPressInk(colors)
+    val interaction = remember { MutableInteractionSource() }
+    val pressedState = interaction.collectIsPressedAsState()
+    val highlightCount = !expanded && (hasAttention || unreadCount > 0)
+    val toggleLabel = stringResource(if (expanded) R.string.home_tree_collapse else R.string.home_tree_expand)
+    val stateDesc = stringResource(if (expanded) R.string.home_tree_expanded else R.string.home_tree_collapsed)
+    val expandedCountLabel = pluralStringResource(R.plurals.home_tree_expanded_count, childCount, childCount)
+    val previewPrDesc = preview?.takeIf { showPr && it.attention == null && it.prStatus in PrStatuses }
+        ?.let { pullRequestDescription(it.prStatus, it.prCi) }
+    val a11yDescription = if (expanded) {
+        expandedCountLabel
+    } else {
+        listOfNotNull(
+            expandedCountLabel,
+            preview?.title?.takeIf { it.isNotBlank() },
+            childSummary ?: previewPrDesc,
+        ).joinToString(", ")
+    }
+    val caretOffsetX = RailX - LodyLayout.screenPaddingX
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = LodySpring.snappy(),
+        label = "treeSummaryChevron",
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = TreeSummaryHitHeight)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = toggleLabel,
+                onClick = onToggle,
+            )
+            .clearAndSetSemantics {
+                stateDescription = stateDesc
+                contentDescription = a11yDescription
+            }
+            .padding(horizontal = LodyLayout.screenPaddingX),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = TreeSummaryHitTopPad, bottom = TreeSummaryHitBottomPad)
+                .heightIn(min = TreeSummaryHeight)
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val r = LodyRadius.sm.toPx()
+                    val halfW = CaretWidth.toPx() / 2f
+                    val caretH = CaretHeight.toPx()
+                    val tipX = if (layoutDirection == LayoutDirection.Rtl) w - caretOffsetX.toPx() else caretOffsetX.toPx()
+                    val apexY = -caretH * 1.14f
+                    val sx = halfW * 0.25f
+                    val sy = apexY * 0.75f
+                    val path = Path().apply {
+                        moveTo(r, 0f)
+                        lineTo(tipX - halfW, 0f)
+                        lineTo(tipX - sx, sy)
+                        quadraticTo(tipX, apexY, tipX + sx, sy)
+                        lineTo(tipX + halfW, 0f)
+                        lineTo(w - r, 0f)
+                        arcTo(Rect(w - 2 * r, 0f, w, 2 * r), -90f, 90f, false)
+                        lineTo(w, h - r)
+                        arcTo(Rect(w - 2 * r, h - 2 * r, w, h), 0f, 90f, false)
+                        lineTo(r, h)
+                        arcTo(Rect(0f, h - 2 * r, 2 * r, h), 90f, 90f, false)
+                        lineTo(0f, r)
+                        arcTo(Rect(0f, 0f, 2 * r, 2 * r), 180f, 90f, false)
+                        close()
+                    }
+                    onDrawBehind {
+                        drawPath(path, barColor)
+                        if (pressedState.value) drawPath(path, pressColor)
+                    }
+                }
+                .padding(horizontal = TreeSummaryPaddingX),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
+        ) {
+            if (expanded) {
+                Text(
+                    expandedCountLabel,
+                    style = type.captionRegular,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                when {
+                    preview?.attention != null -> AttentionGlyph(preview.attention, TreeSummaryIcon)
+                    preview != null && showPr && preview.prStatus in PrStatuses -> PullRequestMark(preview.prStatus, preview.prCi, size = TreeSummaryIcon)
+                    else -> Glyph(LodyIcons.Session, colors.iconSecondary, TreeSummaryIcon)
+                }
+                Text(
+                    preview?.title.orEmpty(),
+                    style = type.captionRegular,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                val countText = when {
+                    unreadCount > 0 -> pluralStringResource(R.plurals.home_tree_folded_unread, unreadCount, unreadCount, childCount)
+                    childCount == 1 -> "1"
+                    else -> pluralStringResource(R.plurals.home_tree_folded_count, childCount, childCount)
+                }
+                Text(
+                    countText,
+                    style = (if (highlightCount) type.caption else type.captionRegular).copy(fontFeatureSettings = "tnum"),
+                    color = if (highlightCount) colors.accentFg else colors.textSecondary,
+                    maxLines = 1,
+                )
+            }
+            Glyph(
+                LodyIcons.ChevronDown,
+                if (highlightCount) colors.accentFg else colors.iconSecondary,
+                TreeSummaryChevron,
+                Modifier.rotate(chevronRotation),
+            )
         }
     }
 }
 
 
 /**
- * F's tree geometry. A root row keeps a 16 dp column so its title starts at 32 dp; a child steps
- * in one more level (title at 48). The fold target is 32 dp wide, borrowing all 16 dp of the
- * screen margin, and centres its 16 dp chevron on the rail at x = 20 so it stops where the title
- * starts.
+ * C1 tree geometry: root rows align flush with `LodyLayout.screenPaddingX` (16 dp), while children
+ * step in to `LodyLayout.childIndent` (48 dp). A parent row's summary bar carries a 5 dp upward
+ * caret centred at `x = 28 dp`, and when expanded the family trunk drops from the bar's bottom
+ * edge along the exact same `x = 28 dp` axis, branching with 8 dp rounded corners to `x = 42 dp`.
  */
 private val FamilyChevron = LodyIconSize.xs
-private val TreeChevron = LodyIconSize.sm
-private val RailWidth = LodySpacing.xxs / 2
-private val TreeRootGutter = LodySpacing.lg
-private val TreeFoldWidth = LodySpacing.xxxl
-private val TreeFoldBorrow = LodySpacing.lg
-private val RailX = LodyLayout.screenPaddingX + LodySpacing.xs
+private val RailWidth = LodyStroke.strong
+private val RailX = LodyLayout.screenPaddingX + LodySpacing.md
+private val ChildBranchEndX = LodyLayout.childIndent - 6.dp
+private val TreeParentTopPad = LodySpacing.md
+private val TreeParentBottomPad = LodySpacing.xxs
+private val TreeSummaryHeight = LodySize.controlXs
+private val TreeSummaryHitTopPad = LodySpacing.xs
+private val TreeSummaryHitBottomPad = LodySpacing.sm
+private val TreeSummaryHitHeight = TreeSummaryHeight + TreeSummaryHitTopPad + TreeSummaryHitBottomPad
+private val TreeSummaryPaddingX = LodyLayout.listRowPaddingY
+private val TreeSummaryIcon = LodyIconSize.xs
+private val TreeSummaryChevron = LodyIconSize.xs
+private val CaretWidth = 11.dp
+private val CaretHeight = 5.dp
 
 /** One nesting level: how far a nested row's title steps in (iOS `ChatRowContent.childLevel`). */
 private val TreeLevel = LodyLayout.childIndent - LodyLayout.screenPaddingX
@@ -3456,33 +3607,49 @@ private val GroupLabelSize = 16.sp
 private val GroupLabelLineHeight = 22.sp
 
 /**
- * The family trunk runs straight past intermediate children; only the final child curves
- * into its title and ends it. Geometry follows the measured title height.
+ * Every child branches from the `x = 28 dp` trunk with an 8 dp rounded corner to `x = 42 dp`.
+ * Intermediate children continue the trunk straight down; the last child ends it at its branch.
  */
 private fun DrawScope.drawRail(color: Color, last: Boolean, turn: Float) {
-    val trunk = RailX.toPx()
-    val fork = maxOf(0f, turn - LodySpacing.md.toPx())
-    val path = Path().apply {
-        moveTo(trunk, 0f)
-        lineTo(trunk, if (last) fork else size.height)
-        if (last) cubicTo(trunk, turn - LodyRadius.sm.toPx(), trunk + LodySpacing.xs.toPx(), turn,
-            (LodyLayout.childIndent - LodySpacing.sm).toPx(), turn)
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val dir = if (rtl) -1f else 1f
+    val trunk = if (rtl) size.width - RailX.toPx() else RailX.toPx()
+    val endX = trunk + dir * (ChildBranchEndX - RailX).toPx()
+    val radius = LodyRadius.md.toPx()
+    val fork = maxOf(0f, turn - radius)
+    val stroke = Stroke(width = RailWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    if (!last) {
+        drawLine(color, Offset(trunk, 0f), Offset(trunk, size.height), strokeWidth = stroke.width, cap = StrokeCap.Round)
     }
-    drawPath(path, color, style = Stroke(width = RailWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val branch = Path().apply {
+        if (last) {
+            moveTo(trunk, 0f)
+            lineTo(trunk, fork)
+        } else {
+            moveTo(trunk, fork)
+        }
+        cubicTo(trunk, turn - radius * 0.45f, trunk + dir * radius * 0.45f, turn, trunk + dir * radius, turn)
+        lineTo(endX, turn)
+    }
+    drawPath(branch, color, style = stroke)
 }
 
-/** The opener's trunk: it starts under the fold chevron and runs to the first child's row. */
-private fun DrawScope.drawFamilyTrunk(color: Color, turn: Float) {
-    val trunk = RailX.toPx()
-    drawLine(color, Offset(trunk, turn + TreeChevron.toPx() / 2), Offset(trunk, size.height),
-        strokeWidth = RailWidth.toPx(), cap = StrokeCap.Round)
+/** The opener's trunk starts at the bottom edge of the summary bar and runs to the first child. */
+private fun DrawScope.drawFamilyTrunk(color: Color, startY: Float) {
+    val trunk = if (layoutDirection == LayoutDirection.Rtl) size.width - RailX.toPx() else RailX.toPx()
+    drawLine(
+        color,
+        Offset(trunk, startY),
+        Offset(trunk, size.height),
+        strokeWidth = RailWidth.toPx(),
+        cap = StrokeCap.Butt,
+    )
 }
 
 private val PrStatuses = setOf("open", "queued", "merged", "closed", "draft")
 
-/** Web `SessionPrIcon`: open, queued, merged, closed and draft each have their own mark and colour. */
 @Composable
-private fun PullRequestMark(status: String, ci: String, modifier: Modifier = Modifier) {
+private fun pullRequestDescription(status: String, ci: String): String {
     val label = when (status) {
         "merged" -> R.string.home_pr_merged
         "closed" -> R.string.home_pr_closed
@@ -3497,8 +3664,14 @@ private fun PullRequestMark(status: String, ci: String, modifier: Modifier = Mod
         "expected" -> stringResource(R.string.home_ci_expected)
         else -> null
     }
-    val description = listOfNotNull(stringResource(label), ciLabel).joinToString(", ")
-    app.lody.android.designsystem.LodyPullRequestIcon(status, ci, modifier.semantics { contentDescription = description })
+    return listOfNotNull(stringResource(label), ciLabel).joinToString(", ")
+}
+
+/** Web `SessionPrIcon`: open, queued, merged, closed and draft each have their own mark and colour. */
+@Composable
+private fun PullRequestMark(status: String, ci: String, modifier: Modifier = Modifier, size: Dp = LodyIconSize.sm) {
+    val description = pullRequestDescription(status, ci)
+    app.lody.android.designsystem.LodyPullRequestIcon(status, ci, modifier.semantics { contentDescription = description }, size = size)
 }
 
 /** Wall clock for row ages, refreshed each minute while the list is on screen. */
@@ -3567,12 +3740,23 @@ private fun foldedCount(attention: ChatAttention, count: Int): String = when (at
 }
 
 @Composable
-internal fun AttentionGlyph(attention: ChatAttention) {
+internal fun AttentionGlyph(attention: ChatAttention, size: Dp = LodyIconSize.sm) {
     val colors = LodyTheme.colors
+    val compact = size < LodyIconSize.sm
     when (attention) {
-        ChatAttention.Failed -> Glyph(LodyIcons.Alert, colors.dangerDefault, LodyIconSize.sm)
-        ChatAttention.Waiting -> Glyph(LodyIcons.Hand, colors.accentDefault, LodyIconSize.sm)
-        ChatAttention.Running -> LodyWorkingGrid()
-        ChatAttention.Unread -> Box(Modifier.size(LodySpacing.sm).background(colors.accentDefault, CircleShape))
+        ChatAttention.Failed -> Glyph(LodyIcons.Alert, colors.dangerDefault, size)
+        ChatAttention.Waiting -> Glyph(LodyIcons.Hand, colors.accentDefault, size)
+        ChatAttention.Running -> if (compact) {
+            Box(Modifier.size(size), contentAlignment = Alignment.Center) { LodyWorkingGrid(size = size * 3 / 4) }
+        } else {
+            LodyWorkingGrid()
+        }
+        ChatAttention.Unread -> if (compact) {
+            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(size / 2).background(colors.accentDefault, CircleShape))
+            }
+        } else {
+            Box(Modifier.size(LodySpacing.sm).background(colors.accentDefault, CircleShape))
+        }
     }
 }
