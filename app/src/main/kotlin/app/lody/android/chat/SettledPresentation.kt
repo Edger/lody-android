@@ -2,6 +2,7 @@ package app.lody.android.chat
 
 import android.content.res.Resources
 import app.lody.android.R
+import app.lody.android.home.RoleEditorDraft
 import app.lody.android.runtime.AgentRole
 import app.lody.android.runtime.CatalogSession
 import app.lody.android.runtime.SystemNotice
@@ -10,7 +11,7 @@ internal const val SETTLED_COLLAPSE_LIMIT = 5
 
 data class RoleBadge(val name: String, val emoji: String?) {
     val resolvedEmoji: String
-        get() = emoji?.trim()?.takeUnless { it.isEmpty() } ?: "\uD83E\uDEBC"
+        get() = emoji?.trim()?.takeUnless { it.isEmpty() } ?: RoleEditorDraft.DEFAULT_ROLE_EMOJI
 }
 
 data class SettledRowItem(

@@ -45,6 +45,8 @@ object LodyRadius {
     val md = 8.dp
     /** Cards, grouped list sections. */
     val lg = 12.dp
+    /** Settled summary cards (iOS `ChatSettledCard`). */
+    val settledCard = 14.dp
     /** Composer, custom sheets. */
     val xl = 18.dp
     /** Pills, avatars, dots. Use the platform capsule / circle shape. */
@@ -56,6 +58,7 @@ object LodyRadius {
         "sm" to sm,
         "md" to md,
         "lg" to lg,
+        "settledCard" to settledCard,
         "xl" to xl,
         "full" to full,
     )
@@ -65,6 +68,8 @@ object LodyIconSize {
     val xs = 12.dp
     /** Inline with footnote / caption text, in chips and small buttons. */
     val sm = 16.dp
+    /** Settled summary checkmark icon (iOS `ChatSettledCard` / `ChatSettledNotice`). */
+    val settled = 15.dp
     /** Default: list rows, toolbars. */
     val md = 20.dp
     /** Tab bar, prominent actions. */
@@ -75,6 +80,7 @@ object LodyIconSize {
     val all: List<Pair<String, Dp>> = listOf(
         "xs" to xs,
         "sm" to sm,
+        "settled" to settled,
         "md" to md,
         "lg" to lg,
         "xl" to xl,
@@ -144,6 +150,10 @@ object LodySize {
     val swipeActionMax = 124.dp
     /** Height of the vertical rule between quota windows in a provider strip. */
     val quotaDivider = 22.dp
+    /** Maximum height of an expanded settled-sessions card's scrollable row list. */
+    val settledCardMaxHeight = 360.dp
+    /** Dash and gap length for settled-notice horizontal dividers. */
+    val settledDash = 3.dp
 
     val all: List<Pair<String, Dp>> = listOf(
         "touchTarget" to touchTarget,
@@ -172,6 +182,8 @@ object LodySize {
         "swipeActionMin" to swipeActionMin,
         "swipeActionMax" to swipeActionMax,
         "quotaDivider" to quotaDivider,
+        "settledCardMaxHeight" to settledCardMaxHeight,
+        "settledDash" to settledDash,
     )
 }
 
@@ -198,6 +210,12 @@ object LodyLayout {
     val quotaTwoColumnMinWidth = 190.dp
     /** Kept clear at the trailing edge of the Home bar for the trailing capsule (`104.dp`), `16.dp` horizontal margins, and breathing gap. */
     val homeTopBarTrailingReserve = 160.dp
+    /** Maximum width of the trailing role/agent badge on a settled target row. */
+    val settledBadgeMaxWidth = 124.dp
+    /** Minimum title width before a settled row's deferred tag wraps onto a second line. */
+    val settledTitleMinWidth = 110.dp
+    /** Maximum fraction of row width allocated to the trailing role/agent badge on a settled target row. */
+    const val settledBadgeMaxWidthFraction = 0.34f
     /** A medium-detent sheet's height as a fraction of the window (iOS `UISheetPresentationController.Detent.medium`). */
     const val sheetMediumFraction = 0.5f
 
@@ -214,6 +232,8 @@ object LodyLayout {
         "readableMaxWidth" to readableMaxWidth,
         "quotaTwoColumnMinWidth" to quotaTwoColumnMinWidth,
         "homeTopBarTrailingReserve" to homeTopBarTrailingReserve,
+        "settledBadgeMaxWidth" to settledBadgeMaxWidth,
+        "settledTitleMinWidth" to settledTitleMinWidth,
     )
 }
 
