@@ -11,6 +11,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
+/**
+ * Minimal preview of the highest-priority (or first) hidden child shown inside a folded
+ * opener's summary bar.
+ */
+data class FoldedChildPreview(
+    val title: String,
+    val attention: ChatAttention? = null,
+    val prStatus: String = "",
+    val prCi: String = "",
+)
+
 /** What a chat (or a collapsed group) wants from the user, if anything. Web `SessionRowStatusIndicator` order. */
 enum class ChatAttention { Running, Waiting, Failed, Unread }
 
@@ -68,6 +79,8 @@ data class ChatItem(
     val childAttention: ChatAttention? = null,
     /** Folded children per status (waiting, working, failed, unread), for the opener's description. */
     val childCounts: Map<ChatAttention, Int> = emptyMap(),
+    /** Highest-priority (or first) hidden child's preview for the folded summary bar. */
+    val childPreview: FoldedChildPreview? = null,
     val ownerId: String? = null,
 ) {
     val unread: Boolean get() = attention == ChatAttention.Unread
@@ -878,7 +891,13 @@ object ChatListModel {
             when {
                 chat.nestedUnder in folded -> null
                 chat.treeParent && chat.id in folded -> family[chat.id].orEmpty().let { kids ->
-                    chat.copy(childAttention = mostUrgent(kids), childCounts = FOLDED_PRIORITY.associateWith { wanted -> kids.count { it.attention == wanted } }.filterValues { it > 0 })
+                    val lead = FOLDED_PRIORITY.firstNotNullOfOrNull { wanted -> kids.firstOrNull { it.attention == wanted } }
+                        ?: kids.firstOrNull()
+                    chat.copy(
+                        childAttention = lead?.attention,
+                        childCounts = FOLDED_PRIORITY.associateWith { wanted -> kids.count { it.attention == wanted } }.filterValues { it > 0 },
+                        childPreview = lead?.let { FoldedChildPreview(it.title, it.attention, it.prStatus, it.prCi) },
+                    )
                 }
                 else -> chat
             }
@@ -887,9 +906,6 @@ object ChatListModel {
 
     /** Desktop's folded-parent order: Waiting > Working > Failed > Unread. */
     val FOLDED_PRIORITY = listOf(ChatAttention.Waiting, ChatAttention.Running, ChatAttention.Failed, ChatAttention.Unread)
-
-    private fun mostUrgent(chats: List<ChatItem>): ChatAttention? =
-        FOLDED_PRIORITY.firstOrNull { wanted -> chats.any { it.attention == wanted } }
 
     /** Keeps only matching chats; groups without matches drop out. */
     fun search(groups: List<ChatGroup>, query: String): List<ChatGroup> {

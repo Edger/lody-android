@@ -597,9 +597,49 @@ class ChatListModelTest {
         val folded = ChatListModel.fold(chats, setOf("p")).single()
         assertEquals(ChatAttention.Running, folded.childAttention)
         assertEquals(mapOf(ChatAttention.Running to 1, ChatAttention.Failed to 2, ChatAttention.Unread to 1), folded.childCounts)
+        assertEquals(FoldedChildPreview("b", ChatAttention.Running), folded.childPreview)
         val waiting = ChatListModel.fold(chats + ChatItem("e", "e", ChatAttention.Waiting, nestedUnder = "p"), setOf("p")).single()
         assertEquals(ChatAttention.Waiting, waiting.childAttention)
-        assertEquals(ChatAttention.Failed, ChatListModel.fold(chats.filter { it.attention != ChatAttention.Running }, setOf("p")).single().childAttention)
+        assertEquals(1, waiting.childCounts[ChatAttention.Unread])
+        assertEquals(FoldedChildPreview("e", ChatAttention.Waiting), waiting.childPreview)
+        val noRunning = ChatListModel.fold(chats.filter { it.attention != ChatAttention.Running }, setOf("p")).single()
+        assertEquals(ChatAttention.Failed, noRunning.childAttention)
+        assertEquals(FoldedChildPreview("a", ChatAttention.Failed), noRunning.childPreview)
+    }
+
+    @Test
+    fun foldedOpenerFallsBackToFirstChildPreviewWhenNoChildHasUrgentStatus() {
+        val single = listOf(
+            ChatItem("p", "Parent", null, treeParent = true, childCount = 1),
+            ChatItem("c1", "First PR child", null, prStatus = "open", prCi = "pass", nestedUnder = "p", lastChild = true),
+        )
+        val foldedSingle = ChatListModel.fold(single, setOf("p")).single()
+        assertNull(foldedSingle.childAttention)
+        assertTrue(foldedSingle.childCounts.isEmpty())
+        assertEquals(FoldedChildPreview("First PR child", null, prStatus = "open", prCi = "pass"), foldedSingle.childPreview)
+
+        val multi = listOf(
+            ChatItem("p", "Parent", null, treeParent = true, childCount = 2),
+            ChatItem("c1", "Newest idle child", null, nestedUnder = "p"),
+            ChatItem("c2", "Older idle child", null, nestedUnder = "p", lastChild = true),
+        )
+        val foldedMulti = ChatListModel.fold(multi, setOf("p")).single()
+        assertEquals(FoldedChildPreview("Newest idle child", null), foldedMulti.childPreview)
+
+        val unreadAfterPr = listOf(
+            ChatItem("p", "Parent", null, treeParent = true, childCount = 2),
+            ChatItem("c1", "Idle PR child", null, prStatus = "open", prCi = "pass", nestedUnder = "p"),
+            ChatItem("c2", "Unread child", ChatAttention.Unread, nestedUnder = "p", lastChild = true),
+        )
+        val foldedUnread = ChatListModel.fold(unreadAfterPr, setOf("p")).single()
+        assertEquals(ChatAttention.Unread, foldedUnread.childAttention)
+        assertEquals(FoldedChildPreview("Unread child", ChatAttention.Unread), foldedUnread.childPreview)
+
+        val emptyKids = listOf(ChatItem("p", "Parent", null, treeParent = true, childCount = 0))
+        val foldedEmpty = ChatListModel.fold(emptyKids, setOf("p")).single()
+        assertNull(foldedEmpty.childAttention)
+        assertTrue(foldedEmpty.childCounts.isEmpty())
+        assertNull(foldedEmpty.childPreview)
     }
 
     @Test
