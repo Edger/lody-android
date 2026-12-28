@@ -1238,7 +1238,17 @@ private fun KeyRecorder.transcriptRows(
                             SystemNoticeCards(entry.notices, navigateSession, Modifier.padding(bottom = LodySpacing.md), failureActions)
                         }
                     }
-                    is ChatEntry.SettledCard, is ChatEntry.SettledNotice -> Unit
+                    is ChatEntry.SettledCard -> item(key = entry.id, contentType = "settledCard") {
+                        ChatSettledCard(
+                            entry = entry,
+                            expanded = open[entry.id] == true,
+                            onToggle = { toggle(entry.id, !(open[entry.id] == true)) },
+                            navigateSession = navigateSession,
+                        )
+                    }
+                    is ChatEntry.SettledNotice -> item(key = entry.id, contentType = "settledNotice") {
+                        ChatSettledNotice(entry = entry, navigateSession = navigateSession)
+                    }
                     is ChatEntry.User -> item(key = entry.id, contentType = "user") {
                         UserTurn(
                             entry,
