@@ -94,7 +94,11 @@ internal sealed interface PreviewTailItem {
 
 /** Extracts the most recent visible tail items of a conversation for context-menu peek previews. */
 internal object SessionPreviewTail {
-    fun extract(snapshot: SessionSnapshot?, limit: Int = 8): List<PreviewTailItem> {
+    fun extract(
+        snapshot: SessionSnapshot?,
+        limit: Int = 8,
+        resources: android.content.res.Resources? = null,
+    ): List<PreviewTailItem> {
         if (snapshot == null || limit <= 0) return emptyList()
         val items = ArrayList<PreviewTailItem>()
         for (message in snapshot.messages) {
@@ -175,6 +179,13 @@ internal object SessionPreviewTail {
                                     items += PreviewTailItem.Activity("${message.id}:notice:$idx", text, isError = false)
                                 }
                             }
+                            is SystemNotice.Settled -> if (resources != null) {
+                                items += PreviewTailItem.Activity(
+                                    "${message.id}:notice:$idx",
+                                    app.lody.android.chat.SettledPresentation.fallbackSummary(notice, resources),
+                                    isError = false,
+                                )
+                            }
                             else -> Unit
                         }
                     }
@@ -222,7 +233,8 @@ internal fun SessionContextOverlay(
             }
         }
     }
-    val tailItems = remember(snapshot) { SessionPreviewTail.extract(snapshot) }
+    val resources = androidx.compose.ui.platform.LocalContext.current.resources
+    val tailItems = remember(snapshot, resources) { SessionPreviewTail.extract(snapshot, resources = resources) }
     val loading = !peekFinished && tailItems.isEmpty()
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, LodySpring.snappy()) }

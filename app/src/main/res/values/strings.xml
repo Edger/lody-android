@@ -870,6 +870,16 @@
     <string name="chat_operation_less">Show less</string>
     <string name="chat_operation_full_reply">View full reply</string>
     <string name="chat_operation_reply_truncated">This saved reply was truncated before delivery.</string>
+    <plurals name="chat_settled_count">
+        <item quantity="one">Settled %1$d session</item>
+        <item quantity="other">Settled %1$d sessions</item>
+    </plurals>
+    <string name="chat_settled_by_source">Settled by %1$s</string>
+    <string name="chat_settled_self">Marked as settled</string>
+    <string name="chat_settled_deferred">settles on completion</string>
+    <string name="chat_settled_expand">Show more</string>
+    <string name="chat_settled_collapse">Show less</string>
+    <string name="chat_settled_untitled">Untitled conversation</string>
     <string name="chat_relation_waiting">Needs input</string>
     <string name="chat_relation_unread">Unread</string>
     <string name="schedules_section_task">Task</string>

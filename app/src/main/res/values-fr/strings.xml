@@ -876,6 +876,16 @@
     <string name="chat_operation_less">Afficher moins</string>
     <string name="chat_operation_full_reply">Voir la réponse complète</string>
     <string name="chat_operation_reply_truncated">Cette réponse enregistrée a été tronquée avant l’envoi.</string>
+    <plurals name="chat_settled_count">
+        <item quantity="one">%1$d session marquée comme terminée</item>
+        <item quantity="other">%1$d sessions marquées comme terminées</item>
+    </plurals>
+    <string name="chat_settled_by_source">Marquée comme terminée par %1$s</string>
+    <string name="chat_settled_self">Marquée comme terminée</string>
+    <string name="chat_settled_deferred">marquée à la fin</string>
+    <string name="chat_settled_expand">Afficher plus</string>
+    <string name="chat_settled_collapse">Afficher moins</string>
+    <string name="chat_settled_untitled">Conversation sans titre</string>
     <string name="chat_relation_waiting">En attente de réponse</string>
     <string name="chat_relation_unread">Non lue</string>
     <string name="schedules_section_task">Tâche</string>

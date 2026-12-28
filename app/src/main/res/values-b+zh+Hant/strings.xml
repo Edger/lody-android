@@ -827,6 +827,15 @@
     <string name="chat_operation_less">顯示較少</string>
     <string name="chat_operation_full_reply">檢視完整回覆</string>
     <string name="chat_operation_reply_truncated">此儲存的回覆在傳送前已遭截斷。</string>
+    <plurals name="chat_settled_count">
+        <item quantity="other">已標記 %1$d 個工作階段為已完成</item>
+    </plurals>
+    <string name="chat_settled_by_source">已由 %1$s 標記為已完成</string>
+    <string name="chat_settled_self">已標記為已完成</string>
+    <string name="chat_settled_deferred">完成後自動標記</string>
+    <string name="chat_settled_expand">顯示更多</string>
+    <string name="chat_settled_collapse">收合</string>
+    <string name="chat_settled_untitled">未命名對話</string>
     <string name="chat_relation_waiting">需要輸入</string>
     <string name="chat_relation_unread">未讀</string>
     <string name="schedules_section_task">任務</string>
