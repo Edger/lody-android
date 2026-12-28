@@ -2681,6 +2681,9 @@ fun ChatScreen(repository: ChatRepository, scope: RuntimeScope, id: String, cont
             ) { bottomInset ->
                 ScopedTranscriptSlot(
                     entriesProvider = { entriesState.value },
+                    currentSessionId = id,
+                    relatedSessions = context.relatedSessions,
+                    roles = roles,
                     authorsByMessage = authorsByMessage,
                     members = members,
                     me = context.me,
@@ -3724,6 +3727,9 @@ private fun ScopedSessionUsageButton(
 @Composable
 private fun ScopedTranscriptSlot(
     entriesProvider: () -> List<ChatEntry>,
+    currentSessionId: String,
+    relatedSessions: List<CatalogSession>,
+    roles: List<AgentRole>?,
     authorsByMessage: Map<String, String?>,
     members: Map<String, app.lody.android.auth.WorkspaceMember>,
     me: Account?,
@@ -3735,7 +3741,11 @@ private fun ScopedTranscriptSlot(
     content: @Composable (List<ChatEntry>) -> Unit,
 ) {
     val entries = entriesProvider()
-    val all = remember(entries, authorsByMessage, members, me, memberLabel, pendingEntries, forgotten, unconfirmedTurnIds, optimisticLiveTurnId) {
+    val untitledLabel = stringResource(R.string.chat_settled_untitled)
+    val all = remember(
+        entries, currentSessionId, relatedSessions, roles, untitledLabel,
+        authorsByMessage, members, me, memberLabel, pendingEntries, forgotten, unconfirmedTurnIds, optimisticLiveTurnId,
+    ) {
         val base = ArrayList<ChatEntry>(entries.size + pendingEntries.size)
         for (entry in entries) {
             if (entry is ChatEntry.User) {
@@ -3756,7 +3766,7 @@ private fun ScopedTranscriptSlot(
             }
         }
         base.addAll(pendingEntries)
-        base
+        SettledPresentation.entries(base, currentSessionId, relatedSessions, roles, untitledLabel)
     }
     content(all)
 }
