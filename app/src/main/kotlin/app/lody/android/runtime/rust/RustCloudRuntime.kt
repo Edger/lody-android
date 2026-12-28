@@ -9,7 +9,6 @@ import app.lody.android.diagnostics.DiagnosticsStore
 import app.lody.android.e2ee.AndroidKeystoreKekCustody
 import app.lody.android.e2ee.AndroidPasskeyBridge
 import app.lody.android.e2ee.CustodyException
-import app.lody.android.e2ee.E2eeAttachmentToken
 import app.lody.android.e2ee.E2eeCommandFailure
 import app.lody.android.e2ee.E2eeCommandGateway
 import app.lody.android.e2ee.E2eeCreateVaultRequest
@@ -80,6 +79,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -159,6 +160,7 @@ internal class RustCloudRuntime internal constructor(
 
     private val lifecycleMutex = Mutex()
     private val activationMutex = Mutex()
+    private val attachmentTokenMutex = Mutex()
     private val accessEpoch = java.util.concurrent.atomic.AtomicLong()
     @Volatile private var nativeClient: NativeLodyClient? = null
     @Volatile private var attachedEpoch: Long? = null
@@ -299,8 +301,20 @@ internal class RustCloudRuntime internal constructor(
                 try {
                     unlockWorkspace(ws)
                 } catch (failure: E2eeCommandFailure) {
-                    if (failure.code !in setOf("not_found", "locked", "e2ee_locked")) throw failure
-                    syncWorkspaceState(ws)
+                    when (failure.code) {
+                        "not_found", "locked", "e2ee_locked" -> syncWorkspaceState(ws)
+                        "forbidden" -> {
+                            // A wiped device cannot unlock. Keep its command gateway alive for
+                            // explicit reset only when the SDK confirms this exact state.
+                            val state = executeE2eeAction("get_state", ws)
+                            if (state.optString("workspaceId") != ws ||
+                                state.optString("genesisHash") != workspaceModePins.genesisHash(ws) ||
+                                state.optString("phase") !in setOf("revoked", "pending_wipe")
+                            ) throw failure
+                            projectStateResponse(ws, state)
+                        }
+                        else -> throw failure
+                    }
                 }
             } else {
                 attach(client, nextGeneration)
@@ -1104,6 +1118,36 @@ internal class RustCloudRuntime internal constructor(
         recordSecurityEvent(workspaceId, "machine_rejected", "Machine offer declined")
     }
 
+    override suspend fun resetRevokedIdentity(workspaceId: String): E2eeWorkspaceState {
+        val genesis = workspaceModePins.genesisHash(workspaceId)
+        if (workspaceId != scope.workspaceId || workspaceModePins.mode(workspaceId) != WorkspaceContentMode.E2EE ||
+            genesis.isNullOrBlank()
+        ) throw E2eeCommandFailure("reset_workspace_mismatch")
+
+        val expected = generation
+        val before = executeE2eeAction("get_state", workspaceId)
+        if (!before.optBoolean("supportsRevokedReset")) throw E2eeCommandFailure("revoked_reset_unsupported")
+        val revision = before.optLong("persistedRevision", -1)
+        if (expected != generation || before.optString("workspaceId") != workspaceId ||
+            before.optString("genesisHash") != genesis || revision < 1 ||
+            before.optString("phase") != "revoked" || before.optBoolean("pendingWipe", true)
+        ) throw E2eeCommandFailure("reset_requires_completed_wipe")
+
+        blockSessions()
+        val reply = executeE2eeAction(
+            "reset_revoked_identity", workspaceId,
+            JSONObject().put("confirm", true).put("genesisHash", genesis).put("expectedRevision", revision),
+        )
+        val state = reply.optJSONObject("state") ?: throw E2eeCommandFailure("invalid_reply")
+        if (expected != generation || !reply.optBoolean("identityReset") ||
+            state.optString("workspaceId") != workspaceId || state.optString("genesisHash") != genesis ||
+            state.optLong("persistedRevision", -1) <= revision || state.optString("phase") != "locked" ||
+            state.optBoolean("pendingWipe", true) || state.optBoolean("revoked", true) ||
+            !state.isNull("deviceId") || !state.isNull("memberId")
+        ) throw E2eeCommandFailure("invalid_reply")
+        return decodeWorkspaceState(workspaceId, state)
+    }
+
     override suspend fun lockWorkspace(workspaceId: String, reason: String) {
         if (workspaceId == scope.workspaceId) blockSessions()
         val data = executeE2eeAction("lock", workspaceId)
@@ -1248,11 +1292,23 @@ internal class RustCloudRuntime internal constructor(
         return workspaceId
     }
 
-    override suspend fun refreshAttachmentToken(workspaceId: String): E2eeAttachmentToken? {
-        val data = runCatching { executeE2eeAction("get_state", workspaceId) }.getOrNull() ?: return null
-        val token = (data.opt("attachmentToken") as? String)?.ifBlank { null } ?: return null
-        val expiresAtMs = (data.opt("expiresAtMs") as? Number)?.toLong() ?: (System.currentTimeMillis() + 300_000L)
-        return E2eeAttachmentToken(token = token, expiresAtMs = expiresAtMs)
+    override suspend fun refreshAttachmentToken(workspaceId: String, forceRefresh: Boolean): String? {
+        if (workspaceId != scope.workspaceId || workspaceModePins.mode(workspaceId) != WorkspaceContentMode.E2EE) return null
+        val client = nativeClient ?: return null
+        val epoch = accessEpoch.get()
+        fun current() = client === nativeClient && attached && epoch == accessEpoch.get() &&
+            e2eeStore.commandGateway === this && e2eeStore.isReady(workspaceId)
+
+        // Serialize cache misses with forced eviction on this runtime. A lock or switch
+        // during the wait or the blocking UniFFI call invalidates the result.
+        return attachmentTokenMutex.withLock {
+            val token = withContext(ioDispatcher) {
+                if (!current()) return@withContext null
+                client.refreshE2eeAttachmentToken(workspaceId, forceRefresh)
+            }
+            currentCoroutineContext().ensureActive()
+            token?.takeIf { current() }
+        }
     }
 
     override suspend fun listRecoveryPasskeys(workspaceId: String?): List<E2eePasskeyVaultItem> {
@@ -1414,13 +1470,8 @@ internal class RustCloudRuntime internal constructor(
             deviceId?.takeIf { it.isNotBlank() }?.let { put("deviceId", it) }
         }
         val data = executeE2eeAction("security_code", workspaceId, payload)
-        val comparison = data.optJSONObject("comparison")
-        val verified = when {
-            comparison != null && comparison.has("matches") -> comparison.optBoolean("matches", false)
-            comparison != null && comparison.has("verified") -> comparison.optBoolean("verified", false)
-            data.has("verified") -> data.optBoolean("verified", false)
-            else -> false
-        }
+        // Older verified prefixes and newer checkpoints are not exact matches.
+        val verified = data.optJSONObject("comparison")?.optString("kind") == "match"
         if (verified) {
             recordSecurityEvent(workspaceId, "safety_verified", "Safety code verified")
         }
@@ -1610,7 +1661,10 @@ internal class RustCloudRuntime internal constructor(
         }
     }
 
-    private fun projectStateResponse(workspaceId: String, data: JSONObject): E2eeWorkspaceState {
+    private fun projectStateResponse(workspaceId: String, data: JSONObject): E2eeWorkspaceState =
+        decodeWorkspaceState(workspaceId, data).also(e2eeStore::applyState)
+
+    private fun decodeWorkspaceState(workspaceId: String, data: JSONObject): E2eeWorkspaceState {
         val phase = data.optString("phase").ifBlank {
             when {
                 data.optBoolean("pendingWipe", false) -> "pending_wipe"
@@ -1630,7 +1684,7 @@ internal class RustCloudRuntime internal constructor(
             E2eeWorkspaceStateKind.fromWire(phase)
         }
         val safetyCodePayload = data.optJSONObject("securityCode")?.optString("payload")?.ifBlank { null }
-        val projected = E2eeWorkspaceState(
+        return E2eeWorkspaceState(
             workspaceId = data.optString("workspaceId", workspaceId).ifBlank { workspaceId },
             kind = kind,
             genesisHash = (data.opt("genesisHash") as? String)?.ifBlank { null },
@@ -1641,8 +1695,6 @@ internal class RustCloudRuntime internal constructor(
             sealingHeld = data.optBoolean("sealingHeld", phase == "sealing_held"),
             pendingWipe = data.optBoolean("pendingWipe", phase == "pending_wipe"),
         )
-        e2eeStore.applyState(projected)
-        return projected
     }
 
     private fun resolveWorkspaceId(explicit: String?): String =
