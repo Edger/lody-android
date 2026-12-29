@@ -15,7 +15,15 @@ data class OperationEvent(
     /** Live progress of messages sent to existing Sessions; their replies arrive in a later receipt. */
     val sentMessages: Boolean = false,
 )
-data class OperationCard(val sessionId: String?, val label: String?, val status: String, val detail: String?, val reply: String? = null, val replyTruncated: Boolean = false)
+data class OperationCard(
+    val sessionId: String?,
+    val label: String?,
+    val status: String,
+    val detail: String?,
+    val reply: String? = null,
+    val replyTruncated: Boolean = false,
+    val sourceEntryId: String? = null,
+)
 
 /** Decodes the shared runtime's OperationPresentation, which owns receipt visibility. */
 internal object OperationEvents {

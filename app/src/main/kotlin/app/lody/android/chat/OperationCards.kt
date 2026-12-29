@@ -26,6 +26,7 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
     val quoter = LocalMessageQuoter.current
     val fullReplyFallback = stringResource(R.string.chat_operation_full_reply)
     val untitledConversation = stringResource(R.string.chat_settled_untitled)
+    val sessionsById = remember(sessions) { sessions.associateBy { it.id } }
     var savedReply by remember { mutableStateOf<SavedReplySheet?>(null) }
     savedReply?.let { sheet ->
         val card = sheet.card
@@ -48,17 +49,21 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
             }
         }
     }
-    Column(Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin), verticalArrangement = Arrangement.spacedBy(LodySpacing.sm)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin)) {
         events.forEach { event ->
             var expanded by remember(event.id) { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth()) {
                 if (event.memberCount != null) {
-                    Text(
-                        stringResource(if (event.deliveryUnknown) R.string.chat_operation_batch_unknown else R.string.chat_operation_batch, event.memberCount),
-                        modifier = Modifier.padding(vertical = LodySpacing.xs),
-                        style = LodyTheme.typography.callout,
-                        color = colors.textPrimary,
-                    )
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = LodySize.listRow),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            stringResource(if (event.deliveryUnknown) R.string.chat_operation_batch_unknown else R.string.chat_operation_batch, event.memberCount),
+                            style = LodyTheme.typography.callout,
+                            color = colors.textPrimary,
+                        )
+                    }
                 }
                 val headerState = resolveOperationHeaderState(event.creates, event.cards)
                 if (headerState.visible) {
@@ -66,9 +71,9 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                     if (headerState.collapsible) {
                         Row(
                             Modifier.fillMaxWidth()
+                                .heightIn(min = LodySize.listRow)
                                 .clip(RoundedCornerShape(LodyRadius.sm))
-                                .clickable(role = Role.Button) { expanded = !expanded }
-                                .padding(vertical = LodySpacing.xs),
+                                .clickable(role = Role.Button) { expanded = !expanded },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
                         ) {
@@ -81,41 +86,68 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                             Text(headerTitle, style = LodyTheme.typography.callout, color = colors.textPrimary)
                         }
                     } else {
-                        Text(
-                            headerTitle,
-                            modifier = Modifier.padding(vertical = LodySpacing.xs),
-                            style = LodyTheme.typography.callout,
-                            color = colors.textPrimary,
-                        )
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = LodySize.listRow),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            Text(
+                                headerTitle,
+                                style = LodyTheme.typography.callout,
+                                color = colors.textPrimary,
+                            )
+                        }
                     }
                 }
                 event.outcome?.let { outcome ->
-                    Text(
-                        stringResource(
-                            when (outcome) {
-                                "failed" -> R.string.chat_operation_outcome_failed
-                                "cancelled" -> R.string.chat_operation_outcome_cancelled
-                                else -> R.string.chat_operation_partial
-                            },
-                        ),
-                        style = LodyTheme.typography.footnote,
-                        color = if (outcome == "failed") colors.dangerDefault else colors.textSecondary,
-                    )
+                    Column(
+                        Modifier.fillMaxWidth().heightIn(min = LodySize.listRow),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            stringResource(
+                                when (outcome) {
+                                    "failed" -> R.string.chat_operation_outcome_failed
+                                    "cancelled" -> R.string.chat_operation_outcome_cancelled
+                                    else -> R.string.chat_operation_partial
+                                },
+                            ),
+                            style = LodyTheme.typography.callout,
+                            color = colors.textPrimary,
+                        )
+                        event.error?.let { error ->
+                            Text(
+                                error,
+                                style = LodyTheme.typography.captionRegular,
+                                color = colors.textSecondary,
+                            )
+                        }
+                    }
+                } ?: event.error?.let { error ->
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = LodySize.listRow),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(error, style = LodyTheme.typography.captionRegular, color = colors.textSecondary)
+                    }
                 }
-                event.error?.let { Text(it, style = LodyTheme.typography.footnote, color = colors.textSecondary) }
                 val visibleCards = if (expanded || !event.creates) event.cards else event.cards.take(5)
                 val groups = visibleCards.groupBy { card ->
-                    val session = sessions.firstOrNull { it.id == card.sessionId }
-                    session?.parentSessionId ?: card.sessionId ?: card
+                    val session = card.sessionId?.let(sessionsById::get)
+                    Pair(card.sourceEntryId, session?.parentSessionId ?: card.sessionId ?: card)
                 }.values.toList()
                 val groupDepths = groups.map { operationGroupDepth(it, sessions) }
                 groups.forEachIndexed { groupIndex, cards ->
                     val depth = groupDepths[groupIndex]
-                    val continuing = if (depth > 0 && groupIndex < groups.lastIndex && groupDepths[groupIndex + 1] > 0) setOf(1) else emptySet()
+                    val continuing = operationGroupContinuing(groupIndex, groups, groupDepths)
                     ConversationBranch(depth = depth, continuing = continuing) {
                         ConversationTabStrip(cards.size) { cardIndex ->
                             val card = cards[cardIndex]
-                            val target = SessionRelations.target(card.sessionId, sessions)
+                            val resolved = resolveOperationCardTarget(
+                                sessionId = card.sessionId,
+                                sessionsById = sessionsById,
+                                allSessions = sessions,
+                            )
+                            val target = resolved.navigationTarget
                             val attention = when (card.status) {
                                 "running" -> ChatAttention.Running
                                 "failed" -> ChatAttention.Failed
@@ -150,7 +182,7 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                                 card.reply != null ||
                                 card.replyTruncated
                             RelatedConversationRow(
-                                session = target,
+                                session = resolved.displaySession,
                                 title = rowTitle,
                                 status = statusText,
                                 attention = attention,
@@ -246,18 +278,27 @@ internal fun resolveOperationCardInteraction(
 
 internal data class OperationHeaderState(val visible: Boolean, val collapsible: Boolean)
 
+internal data class OperationCardTargetResolution(
+    val displaySession: CatalogSession?,
+    val navigationTarget: CatalogSession?,
+)
+
+internal fun resolveOperationCardTarget(
+    sessionId: String?,
+    sessionsById: Map<String, CatalogSession>,
+    allSessions: List<CatalogSession>,
+): OperationCardTargetResolution = OperationCardTargetResolution(
+    displaySession = sessionId?.let(sessionsById::get),
+    navigationTarget = SessionRelations.target(sessionId, allSessions),
+)
+
 internal fun resolveOperationHeaderState(
     creates: Boolean,
     cards: List<OperationCard>,
-): OperationHeaderState {
-    if (!creates || cards.isEmpty()) return OperationHeaderState(visible = false, collapsible = false)
-    val collapsible = cards.size > 5
-    val hasActiveOrSucceeded = cards.any { it.status != "cancelled" && it.status != "failed" }
-    return OperationHeaderState(
-        visible = collapsible || hasActiveOrSucceeded,
-        collapsible = collapsible,
-    )
-}
+): OperationHeaderState = OperationHeaderState(
+    visible = creates && cards.isNotEmpty(),
+    collapsible = creates && cards.size > 5,
+)
 
 /** Merges consecutive pure `creates` operation entries and adjacent pure `creates` events within an entry. */
 internal fun mergeCreatedOperationEntries(entries: List<ChatEntry>): List<ChatEntry> {
@@ -268,7 +309,8 @@ internal fun mergeCreatedOperationEntries(entries: List<ChatEntry>): List<ChatEn
             out += entry
             continue
         }
-        val mergedEvents = mergeAdjacentCreatesEvents(entry.events)
+        val taggedEvents = tagSourceEntryId(entry.id, entry.events)
+        val mergedEvents = mergeAdjacentCreatesEvents(taggedEvents)
         val normalized = if (mergedEvents === entry.events) entry else entry.copy(events = mergedEvents)
         val prev = out.lastOrNull() as? ChatEntry.Operations
         if (prev != null && prev.isPureCreatesEntry() && normalized.isPureCreatesEntry()) {
@@ -280,6 +322,36 @@ internal fun mergeCreatedOperationEntries(entries: List<ChatEntry>): List<ChatEn
         }
     }
     return out
+}
+
+private fun tagSourceEntryId(entryId: String, events: List<OperationEvent>): List<OperationEvent> {
+    var changed = false
+    val out = events.map { event ->
+        if (event.cards.none { it.sourceEntryId == null }) {
+            event
+        } else {
+            changed = true
+            event.copy(
+                cards = event.cards.map { card ->
+                    if (card.sourceEntryId != null) card else card.copy(sourceEntryId = entryId)
+                },
+            )
+        }
+    }
+    return if (changed) out else events
+}
+
+internal fun operationGroupContinuing(
+    groupIndex: Int,
+    groups: List<List<OperationCard>>,
+    groupDepths: List<Int>,
+): Set<Int> {
+    val depth = groupDepths.getOrElse(groupIndex) { 0 }
+    val nextDepth = groupDepths.getOrElse(groupIndex + 1) { 0 }
+    if (depth <= 0 || nextDepth <= 0) return emptySet()
+    val currentSource = groups[groupIndex].firstOrNull()?.sourceEntryId
+    val nextSource = groups[groupIndex + 1].firstOrNull()?.sourceEntryId
+    return if (currentSource == nextSource) setOf(1) else emptySet()
 }
 
 private fun mergeAdjacentCreatesEvents(events: List<OperationEvent>): List<OperationEvent> {
