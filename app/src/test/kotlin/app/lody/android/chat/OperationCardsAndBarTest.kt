@@ -9,6 +9,7 @@ import app.lody.android.runtime.ProposalCard
 import app.lody.android.runtime.SystemNotice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
@@ -139,7 +140,50 @@ class OperationCardsAndBarTest {
     }
 
     @Test
-    fun operationHeaderHidesCancelledOrFailedUpToFiveAndShowsMixedOrOverFive() {
+    fun archivedChildSessionKeepsDisplaySessionForAgentMarkWhileHidingNavigationTarget() {
+        val archivedChild = CatalogSession(
+            id = "child-archived",
+            title = "Archived child",
+            machineId = "m1",
+            projectId = "p1",
+            status = "completed",
+            archived = true,
+            pinned = false,
+            createdAt = "2026-01-01T00:00:00Z",
+            agentType = "antigravity",
+            openedBySessionId = "parent",
+        )
+        val activeChild = archivedChild.copy(id = "child-active", title = "Active child", archived = false)
+        val sessions = listOf(archivedChild, activeChild)
+        val sessionsById = sessions.associateBy { it.id }
+
+        val archivedResolved = resolveOperationCardTarget("child-archived", sessionsById, sessions)
+        assertEquals(archivedChild, archivedResolved.displaySession)
+        assertNull(archivedResolved.navigationTarget)
+        assertEquals(
+            "Untitled conversation",
+            resolveOperationRowTitle(
+                targetTitle = archivedResolved.navigationTarget?.title,
+                cardLabel = null,
+                fallback = "Untitled conversation",
+            ),
+        )
+
+        val activeResolved = resolveOperationCardTarget("child-active", sessionsById, sessions)
+        assertEquals(activeChild, activeResolved.displaySession)
+        assertEquals(activeChild, activeResolved.navigationTarget)
+        assertEquals(
+            "Active child",
+            resolveOperationRowTitle(
+                targetTitle = activeResolved.navigationTarget?.title,
+                cardLabel = null,
+                fallback = "Untitled conversation",
+            ),
+        )
+    }
+
+    @Test
+    fun operationHeaderShowsAllCancelledOrFailedAndCollapsesAboveFive() {
         fun cards(vararg statuses: String) = statuses.mapIndexed { idx, status ->
             OperationCard(sessionId = "s$idx", label = "S$idx", status = status, detail = null)
         }
@@ -153,11 +197,11 @@ class OperationCardsAndBarTest {
             resolveOperationHeaderState(creates = true, cards = emptyList()),
         )
         assertEquals(
-            OperationHeaderState(visible = false, collapsible = false),
+            OperationHeaderState(visible = true, collapsible = false),
             resolveOperationHeaderState(creates = true, cards = cards("cancelled")),
         )
         assertEquals(
-            OperationHeaderState(visible = false, collapsible = false),
+            OperationHeaderState(visible = true, collapsible = false),
             resolveOperationHeaderState(creates = true, cards = cards("cancelled", "failed", "cancelled")),
         )
         assertEquals(
@@ -179,6 +223,22 @@ class OperationCardsAndBarTest {
     }
 
     @Test
+    fun operationGroupContinuingConnectsOnlySameSourceEntryId() {
+        val e1CardA = OperationCard("s1", "S1", "cancelled", null, sourceEntryId = "entry-1")
+        val e1CardB = OperationCard("s2", "S2", "succeeded", null, sourceEntryId = "entry-1")
+        val e2Card = OperationCard("s3", "S3", "cancelled", null, sourceEntryId = "entry-2")
+
+        val crossEntryGroups = listOf(listOf(e1CardA), listOf(e2Card))
+        assertEquals(emptySet<Int>(), operationGroupContinuing(0, crossEntryGroups, listOf(1, 1)))
+        assertEquals(emptySet<Int>(), operationGroupContinuing(1, crossEntryGroups, listOf(1, 1)))
+
+        val sameEntryGroups = listOf(listOf(e1CardA), listOf(e1CardB))
+        assertEquals(setOf(1), operationGroupContinuing(0, sameEntryGroups, listOf(1, 1)))
+        assertEquals(emptySet<Int>(), operationGroupContinuing(0, sameEntryGroups, listOf(1, 0)))
+        assertEquals(emptySet<Int>(), operationGroupContinuing(0, sameEntryGroups, listOf(0, 1)))
+    }
+
+    @Test
     fun mergeCreatedOperationEntriesMergesAdjacentPureCreatesAndStopsAtBoundaries() {
         fun card(id: String, status: String = "created") =
             OperationCard(sessionId = id, label = id, status = status, detail = null)
@@ -197,6 +257,10 @@ class OperationCardsAndBarTest {
         assertEquals(1, only.events.size)
         assertEquals("ev-1", only.events.single().id)
         assertEquals(listOf("s1", "s2", "s3", "s4"), only.events.single().cards.map { it.sessionId })
+        assertEquals(
+            listOf("entry-1", "entry-2", "entry-2", "entry-3"),
+            only.events.single().cards.map { it.sourceEntryId },
+        )
 
         val batchEvent = OperationEvent("ev-batch", creates = false, memberCount = 1)
         val outcomeEvent = OperationEvent("ev-outcome", creates = false, outcome = "cancelled")
@@ -238,6 +302,7 @@ class OperationCardsAndBarTest {
         val firstIntra = intraResult[0] as ChatEntry.Operations
         assertEquals(listOf("ev-i1", "ev-outcome", "ev-i3"), firstIntra.events.map { it.id })
         assertEquals(listOf("s1", "s2"), firstIntra.events[0].cards.map { it.sessionId })
+        assertEquals(listOf("op-intra", "op-intra"), firstIntra.events[0].cards.map { it.sourceEntryId })
     }
 
     @Test
