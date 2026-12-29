@@ -47,13 +47,13 @@ internal fun ChatSettledCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin),
         shape = RoundedCornerShape(LodyRadius.settledCard),
         color = colors.bgRaised,
-        border = BorderStroke(LodyStroke.default, colors.borderSubtle),
+        border = BorderStroke(LodyStroke.hairline, colors.borderSubtle),
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = LodySpacing.md, vertical = LodySpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs + LodySpacing.xxs),
             ) {
                 Icon(
                     LodyIcons.StateDone,
@@ -63,7 +63,7 @@ internal fun ChatSettledCard(
                 )
                 Text(
                     pluralStringResource(R.plurals.chat_settled_count, entry.targets.size, entry.targets.size),
-                    style = type.subhead,
+                    style = type.footnote,
                     color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -80,7 +80,7 @@ internal fun ChatSettledCard(
                     if (index > 0) {
                         HorizontalDivider(
                             Modifier.padding(horizontal = LodySpacing.md),
-                            thickness = LodyStroke.default / 2,
+                            thickness = LodyStroke.hairline,
                             color = colors.borderSubtle,
                         )
                     }
@@ -91,28 +91,30 @@ internal fun ChatSettledCard(
             if (collapsible) {
                 HorizontalDivider(
                     Modifier.padding(horizontal = LodySpacing.md),
-                    thickness = LodyStroke.default / 2,
+                    thickness = LodyStroke.hairline,
                     color = colors.borderSubtle,
                 )
                 Row(
                     Modifier.fillMaxWidth()
                         .clickable(role = Role.Button, onClick = onToggle)
-                        .padding(vertical = LodySpacing.sm),
-                    horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs, Alignment.CenterHorizontally),
+                        .padding(vertical = LodySpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs + LodySpacing.xxs, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        stringResource(if (expanded) R.string.chat_settled_collapse else R.string.chat_settled_expand),
-                        style = type.footnote,
-                        color = colors.textSecondary,
-                    )
                     Icon(
                         LodyIcons.ChevronDown,
                         contentDescription = null,
                         tint = colors.iconSecondary,
                         modifier = Modifier.size(LodyIconSize.xs).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
                     )
+                    Text(
+                        stringResource(if (expanded) R.string.chat_settled_collapse else R.string.chat_settled_expand),
+                        style = type.label,
+                        color = colors.textSecondary,
+                    )
                 }
+            } else {
+                Spacer(Modifier.height(LodySpacing.xs))
             }
         }
     }

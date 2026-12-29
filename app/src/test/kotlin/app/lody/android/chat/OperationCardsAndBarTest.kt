@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 
 class OperationCardsAndBarTest {
     @Test
@@ -18,6 +19,49 @@ class OperationCardsAndBarTest {
 
         assertEquals(16.dp, tabStripItemGap(rowPadding = 0.dp))
         assertEquals(0.dp, tabStripItemGap(rowPadding = 8.dp))
+    }
+
+    @Test
+    fun treeBranchTurnYCentersOnFirstRowAgentMark() {
+        // Default 1.0x font scale: callout lineHeight (20.dp) < controlXs (24.dp),
+        // so turnY = 2.dp + 8.dp + 24.dp / 2 = 22.dp.
+        assertEquals(22.dp, treeBranchTurnY(titleLineHeight = 20.dp))
+        // Scaled font: 30.dp > 24.dp, so turnY = 2.dp + 8.dp + 30.dp / 2 = 25.dp.
+        assertEquals(25.dp, treeBranchTurnY(titleLineHeight = 30.dp))
+    }
+
+    @Test
+    fun operationReplySheetTitlePrefersTargetTitleThenLabelThenFallback() {
+        assertEquals(
+            "Child session",
+            resolveOperationReplySheetTitle(
+                targetTitle = "  Child session  ",
+                cardLabel = "Fallback label",
+                fallback = "Full reply",
+            ),
+        )
+        assertEquals(
+            "Fallback label",
+            resolveOperationReplySheetTitle(
+                targetTitle = "   ",
+                cardLabel = "Fallback label",
+                fallback = "Full reply",
+            ),
+        )
+        assertEquals(
+            "Full reply",
+            resolveOperationReplySheetTitle(
+                targetTitle = null,
+                cardLabel = "",
+                fallback = "Full reply",
+            ),
+        )
+    }
+
+    @Test
+    fun formatDiffCountUsesGroupingSeparators() {
+        assertEquals("17,571", formatDiffCount(17571, Locale.US))
+        assertEquals("80", formatDiffCount(80, Locale.US))
     }
 
     @Test

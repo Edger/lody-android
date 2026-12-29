@@ -24,10 +24,12 @@ import app.lody.android.runtime.*
 internal fun OperationCards(events: List<OperationEvent>, sessions: List<CatalogSession>, navigate: (String) -> Unit) {
     val colors = LodyTheme.colors
     val quoter = LocalMessageQuoter.current
-    var savedReply by remember { mutableStateOf<OperationCard?>(null) }
-    savedReply?.let { card ->
+    val fullReplyFallback = stringResource(R.string.chat_operation_full_reply)
+    var savedReply by remember { mutableStateOf<SavedReplySheet?>(null) }
+    savedReply?.let { sheet ->
+        val card = sheet.card
         LodyGlassFormSheet(
-            title = stringResource(R.string.chat_operation_full_reply),
+            title = sheet.title,
             closeLabel = stringResource(R.string.message_close),
             onDismiss = { savedReply = null },
             closeAtEnd = true,
@@ -124,9 +126,20 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                                 reply = card.reply,
                                 hasTarget = target != null,
                             )
+                            val rowTitle = target?.title?.takeIf { it.isNotBlank() } ?: card.label ?: stringResource(R.string.chat_operation_conversation)
+                            val replySheetTitle = resolveOperationReplySheetTitle(
+                                targetTitle = target?.title,
+                                cardLabel = card.label,
+                                fallback = fullReplyFallback,
+                            )
+                            val hasSupportingContent = card.status == "cancelled" ||
+                                !card.detail.isNullOrBlank() ||
+                                card.reply != null ||
+                                card.replyTruncated ||
+                                (card.sessionId != null && target == null)
                             RelatedConversationRow(
                                 session = target,
-                                title = target?.title?.takeIf { it.isNotBlank() } ?: card.label ?: stringResource(R.string.chat_operation_conversation),
+                                title = rowTitle,
                                 status = stringResource(when (card.status) { "created" -> if (event.sentMessages) R.string.chat_operation_sent_status else R.string.chat_operation_ready; "running" -> R.string.chat_operation_running; "succeeded" -> R.string.chat_operation_succeeded; "failed" -> R.string.chat_operation_failed; else -> R.string.chat_operation_cancelled }),
                                 attention = attention,
                                 settled = settled,
@@ -149,18 +162,21 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                                 } else null,
                                 onClick = {
                                     when (interaction.bodyAction) {
-                                        OperationCardBodyAction.OpenReply -> savedReply = card
+                                        OperationCardBodyAction.OpenReply -> savedReply = SavedReplySheet(card, replySheetTitle)
                                         OperationCardBodyAction.OpenSession -> target?.let { navigate(it.id) }
                                         OperationCardBodyAction.None -> Unit
                                     }
                                 },
-                            ) {
-                                if (card.status == "cancelled") Text(stringResource(R.string.chat_operation_cancelled), style = LodyTheme.typography.footnote, color = colors.textSecondary)
-                                card.detail?.takeIf { it.isNotBlank() }?.let { Text(it.replace(Regex("\\s+"), " ").trim().take(240), maxLines = 2, overflow = TextOverflow.Ellipsis, style = LodyTheme.typography.footnote, color = colors.textSecondary) }
-                                card.reply?.let { Text(it.replace(Regex("\\s+"), " ").trim().take(240), maxLines = 2, overflow = TextOverflow.Ellipsis, style = LodyTheme.typography.footnote, color = colors.textSecondary) }
-                                if (card.replyTruncated) Text(stringResource(R.string.chat_operation_reply_truncated), style = LodyTheme.typography.footnote, color = colors.textSecondary)
-                                if (card.sessionId != null && target == null) Text(stringResource(R.string.chat_operation_unavailable), style = LodyTheme.typography.footnote, color = colors.textSecondary)
-                            }
+                                content = if (hasSupportingContent) {
+                                    {
+                                        if (card.status == "cancelled") Text(stringResource(R.string.chat_operation_cancelled), style = LodyTheme.typography.captionRegular, color = colors.textSecondary)
+                                        card.detail?.takeIf { it.isNotBlank() }?.let { Text(it.replace(Regex("\\s+"), " ").trim().take(240), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LodyTheme.typography.captionRegular, color = colors.textSecondary) }
+                                        card.reply?.let { Text(it.replace(Regex("\\s+"), " ").trim().take(240), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LodyTheme.typography.captionRegular, color = colors.textSecondary) }
+                                        if (card.replyTruncated) Text(stringResource(R.string.chat_operation_reply_truncated), style = LodyTheme.typography.captionRegular, color = colors.textSecondary)
+                                        if (card.sessionId != null && target == null) Text(stringResource(R.string.chat_operation_unavailable), style = LodyTheme.typography.captionRegular, color = colors.textSecondary)
+                                    }
+                                } else null,
+                            )
                         }
                     }
                 }
@@ -168,6 +184,16 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
         }
     }
 }
+
+internal data class SavedReplySheet(val card: OperationCard, val title: String)
+
+internal fun resolveOperationReplySheetTitle(
+    targetTitle: String?,
+    cardLabel: String?,
+    fallback: String,
+): String = targetTitle?.trim()?.takeIf { it.isNotEmpty() }
+    ?: cardLabel?.trim()?.takeIf { it.isNotEmpty() }
+    ?: fallback
 
 internal enum class OperationCardBodyAction { OpenReply, OpenSession, None }
 

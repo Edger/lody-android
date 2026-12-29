@@ -19,6 +19,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import java.text.NumberFormat
+import java.util.Locale
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
@@ -5181,7 +5183,7 @@ private fun MachineItem(
                 headerIcon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(LodyIconSize.sm),
+                modifier = Modifier.size(LodyIconSize.xs),
             )
             Text(
                 name,
@@ -5246,9 +5248,12 @@ private fun MachineItem(
     }
 }
 
+internal fun formatDiffCount(count: Int, locale: Locale = Locale.getDefault()): String =
+    NumberFormat.getIntegerInstance(locale).format(count)
+
 @Composable
 private fun workspaceDiffLabel(added: Int, removed: Int, files: Int?): String = if (added + removed > 0) {
-    "+$added −$removed"
+    "+${formatDiffCount(added)} −${formatDiffCount(removed)}"
 } else {
     pluralStringResource(R.plurals.chat_files_count, files ?: 0, files ?: 0)
 }
@@ -5260,8 +5265,8 @@ private fun workspaceDiffLabel(bar: SessionInfoBar): String = workspaceDiffLabel
 private fun WorkspaceDiffSummary(added: Int, removed: Int, files: Int?, style: androidx.compose.ui.text.TextStyle) {
     val colors = LodyTheme.colors
     if (added + removed > 0) {
-        Text("+$added", style = style, color = colors.diffAddedText, maxLines = 1)
-        Text("−$removed", style = style, color = colors.diffRemovedText, maxLines = 1)
+        Text("+${formatDiffCount(added)}", style = style, color = colors.diffAddedText, maxLines = 1)
+        Text("−${formatDiffCount(removed)}", style = style, color = colors.diffRemovedText, maxLines = 1)
     } else {
         Text(workspaceDiffLabel(added, removed, files), style = style, color = colors.textSecondary, maxLines = 1)
     }
