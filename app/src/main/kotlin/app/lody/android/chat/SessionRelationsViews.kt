@@ -26,7 +26,7 @@ internal fun SessionRelationsChip(current: String, sessions: List<CatalogSession
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = label) { open = true },
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
-        Icon(LodyIcons.Sessions, label, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.sm))
+        Icon(LodyMenuIcons.RelatedConversations, label, tint = colors.iconSecondary, modifier = Modifier.size(LodyIconSize.md))
     }
     if (open) {
         LodyGlassFormSheet(
