@@ -822,7 +822,6 @@
     <string name="chat_operation_ready">作成済み</string>
     <string name="chat_operation_running">実行中</string>
     <string name="chat_operation_succeeded">完了</string>
-    <string name="chat_operation_unavailable">会話を利用できません</string>
     <string name="chat_operation_more">すべて表示</string>
     <string name="chat_operation_less">折りたたむ</string>
     <string name="chat_operation_full_reply">返信の全文を表示</string>

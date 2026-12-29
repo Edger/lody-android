@@ -822,7 +822,6 @@
     <string name="chat_operation_ready">已建立</string>
     <string name="chat_operation_running">執行中</string>
     <string name="chat_operation_succeeded">已完成</string>
-    <string name="chat_operation_unavailable">對話無法使用</string>
     <string name="chat_operation_more">顯示全部</string>
     <string name="chat_operation_less">顯示較少</string>
     <string name="chat_operation_full_reply">檢視完整回覆</string>

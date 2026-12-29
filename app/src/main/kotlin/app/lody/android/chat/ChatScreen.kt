@@ -3768,7 +3768,9 @@ private fun ScopedTranscriptSlot(
             }
         }
         base.addAll(pendingEntries)
-        SettledPresentation.entries(base, currentSessionId, relatedSessions, roles, untitledLabel)
+        mergeCreatedOperationEntries(
+            SettledPresentation.entries(base, currentSessionId, relatedSessions, roles, untitledLabel),
+        )
     }
     content(all)
 }

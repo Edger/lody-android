@@ -25,6 +25,7 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
     val colors = LodyTheme.colors
     val quoter = LocalMessageQuoter.current
     val fullReplyFallback = stringResource(R.string.chat_operation_full_reply)
+    val untitledConversation = stringResource(R.string.chat_settled_untitled)
     var savedReply by remember { mutableStateOf<SavedReplySheet?>(null) }
     savedReply?.let { sheet ->
         val card = sheet.card
@@ -59,7 +60,7 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                         color = colors.textPrimary,
                     )
                 }
-                val headerState = resolveOperationHeaderState(event.creates, event.cards.size)
+                val headerState = resolveOperationHeaderState(event.creates, event.cards)
                 if (headerState.visible) {
                     val headerTitle = stringResource(R.string.chat_operation_created, event.cards.size)
                     if (headerState.collapsible) {
@@ -97,8 +98,8 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                                 else -> R.string.chat_operation_partial
                             },
                         ),
-                        style = LodyTheme.typography.callout,
-                        color = colors.textPrimary,
+                        style = LodyTheme.typography.footnote,
+                        color = if (outcome == "failed") colors.dangerDefault else colors.textSecondary,
                     )
                 }
                 event.error?.let { Text(it, style = LodyTheme.typography.footnote, color = colors.textSecondary) }
@@ -126,23 +127,35 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                                 reply = card.reply,
                                 hasTarget = target != null,
                             )
-                            val rowTitle = target?.title?.takeIf { it.isNotBlank() } ?: card.label ?: stringResource(R.string.chat_operation_conversation)
+                            val rowTitle = resolveOperationRowTitle(
+                                targetTitle = target?.title,
+                                cardLabel = card.label,
+                                fallback = untitledConversation,
+                            )
                             val replySheetTitle = resolveOperationReplySheetTitle(
                                 targetTitle = target?.title,
                                 cardLabel = card.label,
                                 fallback = fullReplyFallback,
                             )
-                            val hasSupportingContent = card.status == "cancelled" ||
-                                !card.detail.isNullOrBlank() ||
+                            val statusText = stringResource(
+                                when (card.status) {
+                                    "created" -> if (event.sentMessages) R.string.chat_operation_sent_status else R.string.chat_operation_ready
+                                    "running" -> R.string.chat_operation_running
+                                    "succeeded" -> R.string.chat_operation_succeeded
+                                    "failed" -> R.string.chat_operation_failed
+                                    else -> R.string.chat_operation_cancelled
+                                },
+                            )
+                            val hasSupportingContent = !card.detail.isNullOrBlank() ||
                                 card.reply != null ||
-                                card.replyTruncated ||
-                                (card.sessionId != null && target == null)
+                                card.replyTruncated
                             RelatedConversationRow(
                                 session = target,
                                 title = rowTitle,
-                                status = stringResource(when (card.status) { "created" -> if (event.sentMessages) R.string.chat_operation_sent_status else R.string.chat_operation_ready; "running" -> R.string.chat_operation_running; "succeeded" -> R.string.chat_operation_succeeded; "failed" -> R.string.chat_operation_failed; else -> R.string.chat_operation_cancelled }),
+                                status = statusText,
                                 attention = attention,
                                 settled = settled,
+                                trailingStatus = statusText,
                                 enabled = interaction.bodyAction != OperationCardBodyAction.None,
                                 trailingAction = if (interaction.showOpenButton) {
                                     {
@@ -169,11 +182,9 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
                                 },
                                 content = if (hasSupportingContent) {
                                     {
-                                        if (card.status == "cancelled") Text(stringResource(R.string.chat_operation_cancelled), style = LodyTheme.typography.captionRegular, color = colors.textSecondary)
                                         card.detail?.takeIf { it.isNotBlank() }?.let { Text(it.replace(Regex("\\s+"), " ").trim().take(240), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LodyTheme.typography.captionRegular, color = colors.textSecondary) }
                                         card.reply?.let { Text(it.replace(Regex("\\s+"), " ").trim().take(240), maxLines = 1, overflow = TextOverflow.Ellipsis, style = LodyTheme.typography.captionRegular, color = colors.textSecondary) }
                                         if (card.replyTruncated) Text(stringResource(R.string.chat_operation_reply_truncated), style = LodyTheme.typography.captionRegular, color = colors.textSecondary)
-                                        if (card.sessionId != null && target == null) Text(stringResource(R.string.chat_operation_unavailable), style = LodyTheme.typography.captionRegular, color = colors.textSecondary)
                                     }
                                 } else null,
                             )
@@ -187,13 +198,25 @@ internal fun OperationCards(events: List<OperationEvent>, sessions: List<Catalog
 
 internal data class SavedReplySheet(val card: OperationCard, val title: String)
 
-internal fun resolveOperationReplySheetTitle(
+private fun resolveOperationTitle(
     targetTitle: String?,
     cardLabel: String?,
     fallback: String,
 ): String = targetTitle?.trim()?.takeIf { it.isNotEmpty() }
     ?: cardLabel?.trim()?.takeIf { it.isNotEmpty() }
     ?: fallback
+
+internal fun resolveOperationRowTitle(
+    targetTitle: String?,
+    cardLabel: String?,
+    fallback: String,
+): String = resolveOperationTitle(targetTitle, cardLabel, fallback)
+
+internal fun resolveOperationReplySheetTitle(
+    targetTitle: String?,
+    cardLabel: String?,
+    fallback: String,
+): String = resolveOperationTitle(targetTitle, cardLabel, fallback)
 
 internal enum class OperationCardBodyAction { OpenReply, OpenSession, None }
 
@@ -223,8 +246,63 @@ internal fun resolveOperationCardInteraction(
 
 internal data class OperationHeaderState(val visible: Boolean, val collapsible: Boolean)
 
-internal fun resolveOperationHeaderState(creates: Boolean, cardCount: Int): OperationHeaderState =
-    OperationHeaderState(visible = creates && cardCount > 0, collapsible = creates && cardCount > 5)
+internal fun resolveOperationHeaderState(
+    creates: Boolean,
+    cards: List<OperationCard>,
+): OperationHeaderState {
+    if (!creates || cards.isEmpty()) return OperationHeaderState(visible = false, collapsible = false)
+    val collapsible = cards.size > 5
+    val hasActiveOrSucceeded = cards.any { it.status != "cancelled" && it.status != "failed" }
+    return OperationHeaderState(
+        visible = collapsible || hasActiveOrSucceeded,
+        collapsible = collapsible,
+    )
+}
+
+/** Merges consecutive pure `creates` operation entries and adjacent pure `creates` events within an entry. */
+internal fun mergeCreatedOperationEntries(entries: List<ChatEntry>): List<ChatEntry> {
+    if (entries.isEmpty()) return entries
+    val out = ArrayList<ChatEntry>(entries.size)
+    for (entry in entries) {
+        if (entry !is ChatEntry.Operations) {
+            out += entry
+            continue
+        }
+        val mergedEvents = mergeAdjacentCreatesEvents(entry.events)
+        val normalized = if (mergedEvents === entry.events) entry else entry.copy(events = mergedEvents)
+        val prev = out.lastOrNull() as? ChatEntry.Operations
+        if (prev != null && prev.isPureCreatesEntry() && normalized.isPureCreatesEntry()) {
+            val first = prev.events.first()
+            val combined = first.copy(cards = first.cards + normalized.events.flatMap { it.cards })
+            out[out.lastIndex] = prev.copy(events = listOf(combined))
+        } else {
+            out += normalized
+        }
+    }
+    return out
+}
+
+private fun mergeAdjacentCreatesEvents(events: List<OperationEvent>): List<OperationEvent> {
+    if (events.size <= 1) return events
+    val out = ArrayList<OperationEvent>(events.size)
+    var merged = false
+    for (event in events) {
+        val prev = out.lastOrNull()
+        if (prev != null && prev.isPureCreates() && event.isPureCreates()) {
+            out[out.lastIndex] = prev.copy(cards = prev.cards + event.cards)
+            merged = true
+        } else {
+            out += event
+        }
+    }
+    return if (merged) out else events
+}
+
+private fun OperationEvent.isPureCreates(): Boolean =
+    creates && cards.isNotEmpty() && memberCount == null && outcome == null && error == null && !sentMessages
+
+private fun ChatEntry.Operations.isPureCreatesEntry(): Boolean =
+    proposals.isEmpty() && notices.isEmpty() && events.isNotEmpty() && events.all { it.isPureCreates() }
 
 internal fun operationGroupDepth(
     cards: List<OperationCard>,

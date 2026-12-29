@@ -871,7 +871,6 @@
     <string name="chat_operation_ready">Creado</string>
     <string name="chat_operation_running">En ejecución</string>
     <string name="chat_operation_succeeded">Completado</string>
-    <string name="chat_operation_unavailable">Conversación no disponible</string>
     <string name="chat_operation_more">Mostrar todo</string>
     <string name="chat_operation_less">Mostrar menos</string>
     <string name="chat_operation_full_reply">Ver respuesta completa</string>
