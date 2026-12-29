@@ -2409,7 +2409,7 @@ internal fun HomeList(
                         if (pinsLabels) {
                             stickyHeader(key = slot.key) {
                                 // Headers are drop targets, never dragged: crossing one moves a row into the next section.
-                                if (reorder) ReorderableItem(reorderState, slot.key, animateItemModifier = Modifier) { header(Modifier) } else header(Modifier)
+                                if (reorder) ReorderableItem(reorderState, slot.key, animateItemModifier = Modifier.animateItem()) { header(Modifier) } else header(Modifier.animateItem())
                             }
                         } else {
                             item(key = slot.key) { header(Modifier.animateItem()) }
