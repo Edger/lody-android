@@ -822,7 +822,6 @@
     <string name="chat_operation_ready">생성됨</string>
     <string name="chat_operation_running">실행 중</string>
     <string name="chat_operation_succeeded">완료됨</string>
-    <string name="chat_operation_unavailable">대화를 사용할 수 없습니다</string>
     <string name="chat_operation_more">모두 보기</string>
     <string name="chat_operation_less">간략히 보기</string>
     <string name="chat_operation_full_reply">전체 응답 보기</string>

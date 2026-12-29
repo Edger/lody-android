@@ -39,6 +39,7 @@ internal fun RelatedConversationRow(
     session: CatalogSession?, title: String, status: String?, attention: ChatAttention?,
     enabled: Boolean, isCurrent: Boolean = false,
     settled: Boolean = false,
+    trailingStatus: String? = null,
     horizontalPadding: Dp = 0.dp,
     trailingAction: (@Composable () -> Unit)? = null,
     onClick: () -> Unit, content: (@Composable ColumnScope.() -> Unit)? = null,
@@ -68,6 +69,21 @@ internal fun RelatedConversationRow(
                     }
                 } else if (settled) {
                     Icon(LodyIcons.StateDone, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.sm))
+                } else if (shouldShowTrailingStatus(attention, settled, trailingStatus)) {
+                    Text(
+                        trailingStatus!!,
+                        Modifier.layout { measurable, constraints ->
+                            val maxW = if (constraints.hasBoundedWidth) (constraints.maxWidth * 0.27f).toInt().coerceAtLeast(1) else constraints.maxWidth
+                            val placeable = measurable.measure(constraints.copy(maxWidth = minOf(constraints.maxWidth, maxW)))
+                            layout(placeable.width, placeable.height) {
+                                placeable.placeRelative(0, 0)
+                            }
+                        },
+                        style = LodyTheme.typography.captionRegular,
+                        color = colors.textTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (content != null) {
@@ -148,6 +164,12 @@ internal fun tabStripCellWidth(maxWidth: Dp, count: Int): Dp =
 
 internal fun tabStripItemGap(rowPadding: Dp): Dp =
     (LodySpacing.lg - rowPadding * 2).coerceAtLeast(0.dp)
+
+internal fun shouldShowTrailingStatus(
+    attention: ChatAttention?,
+    settled: Boolean,
+    trailingStatus: String?,
+): Boolean = attention == null && !settled && !trailingStatus.isNullOrBlank()
 
 internal fun treeBranchTurnY(
     firstRowMinHeight: Dp = LodySize.controlXs,

@@ -897,7 +897,6 @@
     <string name="chat_operation_ready">Создано</string>
     <string name="chat_operation_running">Выполняется</string>
     <string name="chat_operation_succeeded">Завершено</string>
-    <string name="chat_operation_unavailable">Диалог недоступен</string>
     <string name="chat_operation_more">Показать все</string>
     <string name="chat_operation_less">Свернуть</string>
     <string name="chat_operation_full_reply">Открыть полный ответ</string>

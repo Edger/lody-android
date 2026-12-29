@@ -841,7 +841,6 @@
     <string name="chat_operation_ready">已创建</string>
     <string name="chat_operation_running">运行中</string>
     <string name="chat_operation_succeeded">已完成</string>
-    <string name="chat_operation_unavailable">对话不可用</string>
     <string name="chat_operation_more">显示全部</string>
     <string name="chat_operation_less">收起</string>
     <string name="chat_operation_full_reply">查看完整回复</string>
