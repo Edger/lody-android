@@ -633,6 +633,33 @@ class ChatListModelTest {
         val separate = ChatListModel.fold(runningParent, setOf("p"))[0]
         assertEquals(ChatAttention.Failed, separate.attention)
         assertEquals(ChatAttention.Waiting, separate.childAttention)
+
+        // While keepingChildren holds the opener, its children stay in the list for the drawer collapse
+        // while the folded opener already receives its childAttention/childCounts/childPreview summary.
+        val keeping = ChatListModel.fold(chats, setOf("p"), keepingChildren = setOf("p"))
+        assertEquals(listOf("p", "a", "b", "q"), keeping.map { it.id })
+        assertEquals(ChatAttention.Waiting, keeping[0].childAttention)
+        assertEquals(mapOf(ChatAttention.Running to 1, ChatAttention.Waiting to 1), keeping[0].childCounts)
+        assertEquals(FoldedChildPreview("b", ChatAttention.Waiting), keeping[0].childPreview)
+        // Dropping keepingChildren removes the nested children cleanly.
+        assertEquals(listOf("p", "q"), ChatListModel.fold(chats, setOf("p")).map { it.id })
+
+        // Multiple folded parents with only one in keepingChildren: only the kept parent retains its children.
+        val twoFamilies = listOf(
+            ChatItem("p1", "p1", null, treeParent = true),
+            ChatItem("a1", "a1", ChatAttention.Running, nestedUnder = "p1", firstChild = true, lastChild = true),
+            ChatItem("p2", "p2", null, treeParent = true),
+            ChatItem("a2", "a2", ChatAttention.Waiting, nestedUnder = "p2", firstChild = true, lastChild = true),
+        )
+        val keepOne = ChatListModel.fold(twoFamilies, setOf("p1", "p2"), keepingChildren = setOf("p1"))
+        assertEquals(listOf("p1", "a1", "p2"), keepOne.map { it.id })
+        assertEquals(ChatAttention.Running, keepOne[0].childAttention)
+        assertEquals(ChatAttention.Waiting, keepOne[2].childAttention)
+
+        // keepingChildren containing an unfolded parent is a no-op for that parent.
+        val keepUnfolded = ChatListModel.fold(twoFamilies, setOf("p1"), keepingChildren = setOf("p2"))
+        assertEquals(listOf("p1", "p2", "a2"), keepUnfolded.map { it.id })
+        assertEquals(null, keepUnfolded[1].childAttention)
     }
     @Test
     fun explicitlySettledConversationsCollectInOneSettledGroupAtTheEndOfTimeAndProjectGroupings() {
