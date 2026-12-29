@@ -91,11 +91,9 @@ import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -105,11 +103,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
-import kotlinx.coroutines.Job
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
@@ -2291,42 +2285,11 @@ internal fun HomeList(
     val focusDrop = stringResource(R.string.status_focus_drop)
     val hiddenLabels = sections.filter { it.hiddenCount > 0 }.associate { it.id to pluralStringResource(R.plurals.status_section_hidden, it.hiddenCount, it.hiddenCount) }
     val context = LocalContext.current
-    val foldScope = rememberCoroutineScope()
-    val animationsEnabled = lodyAnimationsEnabled()
-    val activeFolds = remember { mutableStateMapOf<String, TreeFoldAnim>() }
-    // Two distinct guards disable Modifier.animateItem() (checked against Compose BOM 2026.09.00):
-    // 1. While activeFolds.isNotEmpty(): suppresses item placement springs so they don't fight
-    //    the drawer-style treeChildFold() height animation. (Keep permanently.)
-    // 2. After activeFolds empties: suspendItemAnimations + withFrameNanos{} works around
-    //    issuetracker.google.com/issues/209947592 (upstream fix "Fix lazy item animator target
-    //    calculation when moving away", commit e90ebe04dd), where a row/sticky header re-entering
-    //    the viewport as the list shrinks animates from the wrong origin.
-    // TODO(compose): once Compose BOM includes the b/209947592 fix, remove suspendItemAnimations
-    // and its withFrameNanos effect below; keep activeFolds.isNotEmpty() and toggleOpener's cleanup.
-    var suspendItemAnimations by remember { mutableStateOf(false) }
+    val treeFold = rememberTreeFoldState()
     var menuFor by remember { mutableStateOf<String?>(null) }
     var openSwipeId by remember { mutableStateOf<String?>(null) }
-    val clearActiveFolds = {
-        activeFolds.values.forEach { it.job?.cancel() }
-        activeFolds.clear()
-    }
-    LaunchedEffect(animationsEnabled) {
-        if (!animationsEnabled) clearActiveFolds()
-    }
-    // Re-enable animateItem() one frame after the last child is removed, so the removal
-    // itself doesn't animate and the animator's wrong-origin branch is never hit.
-    LaunchedEffect(activeFolds.isEmpty(), suspendItemAnimations) {
-        if (activeFolds.isEmpty() && suspendItemAnimations) {
-            withFrameNanos {}
-            if (activeFolds.isEmpty()) suspendItemAnimations = false
-        }
-    }
-    var folded by remember { mutableStateOf(FoldedOpeners.load(context)) }
     val toggleOpener: (String) -> Unit = { id ->
-        val nextFolded = if (id in folded) folded - id else folded + id
-        folded = nextFolded
-        FoldedOpeners.save(context, nextFolded)
-        if (id in nextFolded && (openSwipeId != null || menuFor != null)) {
+        if (treeFold.toggle(id) && (openSwipeId != null || menuFor != null)) {
             val childIds = sections.asSequence()
                 .flatMap { it.chats.asSequence() }
                 .filter { it.nestedUnder == id }
@@ -2334,53 +2297,31 @@ internal fun HomeList(
             if (openSwipeId in childIds) openSwipeId = null
             if (menuFor in childIds) menuFor = null
         }
-        if (!animationsEnabled) {
-            activeFolds.remove(id)?.job?.cancel()
-        } else {
-            val targetExpanded = id !in nextFolded
-            val existing = activeFolds[id]
-            existing?.job?.cancel()
-            val animProgress = existing?.progress ?: Animatable(if (targetExpanded) 0f else 1f)
-            val anim = TreeFoldAnim(targetExpanded, animProgress)
-            suspendItemAnimations = true
-            activeFolds[id] = anim
-            anim.job = foldScope.launch {
-                try {
-                    // Slightly crisper than LodySpring.smooth() (stiffness 246.7f) with a tight
-                    // threshold so collapsing children settle cleanly before the removal frame.
-                    animProgress.animateTo(
-                        if (targetExpanded) 1f else 0f,
-                        spring(dampingRatio = 1f, stiffness = 320f, visibilityThreshold = 0.001f),
-                    )
-                } finally {
-                    if (activeFolds[id] === anim) activeFolds.remove(id)
-                }
-            }
-        }
     }
     // Home labels collapse their group; search labels never do. Archived buckets reuse activity ids.
     // The stored set records changes from each group's default (Later and Settled start collapsed).
     var collapsedGroups by remember { mutableStateOf(CollapsedGroups.load(context)) }
     val groupKey = { id: String -> if (archivedList) "archived:$id" else id }
     val toggleGroup = { id: String ->
-        clearActiveFolds()
+        treeFold.cancelAnimations()
         val key = groupKey(id)
         collapsedGroups = if (key in collapsedGroups) collapsedGroups - key else collapsedGroups + key
         CollapsedGroups.save(context, collapsedGroups)
     }
-    val activeFoldKeys = activeFolds.keys.toSet()
-    val shown = remember(sections, folded, collapsedGroups, pinsLabels, archivedList, activeFoldKeys) {
+    val folded = treeFold.folded
+    val keepingChildren = treeFold.keepingChildren
+    val shown = remember(sections, folded, collapsedGroups, pinsLabels, archivedList, keepingChildren) {
         sections.map {
             val changed = groupKey(it.id) in collapsedGroups
             it.copy(
-                chats = ChatListModel.fold(it.chats, folded, keepingChildren = activeFoldKeys),
+                chats = ChatListModel.fold(it.chats, folded, keepingChildren = keepingChildren),
                 collapsed = pinsLabels && changed != (!archivedList && ChatListModel.collapsedByDefault(it.id)),
             )
         }
     }
     val archiveSelection = LocalArchiveSelection.current
     LaunchedEffect(archiveSelection?.active) {
-        if (archiveSelection?.active == true) clearActiveFolds()
+        if (archiveSelection?.active == true) treeFold.cancelAnimations()
     }
     val confirmedSnapshot = LocalHomeOptimisticHolds.current?.confirmedSnapshot
     val confirmedArchivedIds = remember(confirmedSnapshot) {
@@ -2411,27 +2352,8 @@ internal fun HomeList(
         if (!reorder && drag != null) drag = null
     }
     val slots = activeDrag?.slots ?: computed
-    val activeFoldSnapshot = activeFolds.toMap()
-    val childFoldMap = remember(slots, activeFoldSnapshot) {
-        if (activeFoldSnapshot.isEmpty()) {
-            emptyMap()
-        } else {
-            slots.asSequence()
-                .mapNotNull { it as? ListSlot.Row }
-                .map { it.chat }
-                .filter { it.nestedUnder in activeFoldSnapshot }
-                .groupBy { it.nestedUnder!! }
-                .flatMap { (parentId, list) ->
-                    val anim = activeFoldSnapshot[parentId] ?: return@flatMap emptyList()
-                    val progressState = anim.progress.asState()
-                    list.mapIndexed { idx, child ->
-                        child.id to ChildFoldInfo(progressState, idx, list.size, anim.targetExpanded)
-                    }
-                }
-                .toMap()
-        }
-    }
-    val disableItemAnim = suspendItemAnimations || activeFolds.isNotEmpty()
+    val childFoldMap = treeFold.rememberChildFolds(slots)
+    val disableItemAnim = treeFold.disableItemAnimations
     val haptics = LocalHapticFeedback.current
     val direction = LocalLayoutDirection.current
     // The list sits below the app bar. Only the bottom bar overlaps its viewport.
@@ -2525,8 +2447,8 @@ internal fun HomeList(
                         if (section.collapsed && activeDrag == null) return@forEachIndexed
                         val chat = slot.chat
                         val foldInfo = childFoldMap[chat.id]
-                        val collapsing = foldInfo != null && !foldInfo.expanding
-                        val rowFoldModifier = if (foldInfo != null) Modifier.treeChildFold(foldInfo) else Modifier
+                        val collapsing = foldInfo?.isCollapsing == true
+                        val rowFoldModifier = Modifier.treeChildFold(foldInfo)
                         val allowsSection = StatusMoves.target(section) != null || section.header is HomeSection.Header.Tier
                         // A row its parent places moves with that parent.
                         val movable = !collapsing && reorder && allowsSection && (if (section.header is HomeSection.Header.Pinned) chat.canPrefer else !chat.followsParent && (chat.canManage || chat.canPrefer))
@@ -2567,8 +2489,7 @@ internal fun HomeList(
                                     val gesture = remember { DragGesture() }
                                     row(if (!movable) null else { -> Modifier.draggableHandle(
                                         onDragStarted = {
-                                            val dragSlots = if (folded.isEmpty()) slots else slots.filterNot { it is ListSlot.Row && it.chat.nestedUnder in folded }
-                                            clearActiveFolds()
+                                            val dragSlots = treeFold.prepareDrag(slots)
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             menuFor = null
                                             openSwipeId = null
@@ -2604,43 +2525,6 @@ internal fun HomeList(
         }
     }
 }
-
-/** An active drawer-style fold/expand animation for one opener's nested children. */
-private class TreeFoldAnim(
-    val targetExpanded: Boolean,
-    val progress: Animatable<Float, AnimationVector1D>,
-    var job: Job? = null,
-)
-
-private data class ChildFoldInfo(
-    val progress: State<Float>,
-    val index: Int,
-    val total: Int,
-    val expanding: Boolean,
-)
-
-/** Drawer-style height animation sliding a folded opener's children up under the summary
- *  bar. This is the intended collapse/expand UX and stays even after the workaround above
- *  is removed. */
-private fun Modifier.treeChildFold(info: ChildFoldInfo): Modifier = this
-    .then(if (!info.expanding) Modifier.clearAndSetSemantics {} else Modifier)
-    .clipToBounds()
-    .layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints)
-        val total = info.total.coerceAtLeast(1)
-        val collapsedCount = (1f - info.progress.value.coerceIn(0f, 1f)) * total
-        val childFraction = (info.index + 1 - collapsedCount).coerceIn(0f, 1f)
-        val height = (placeable.height * childFraction).roundToInt()
-        if (height <= 0) {
-            layout(placeable.width, 0) {}
-        } else {
-            layout(placeable.width, height) {
-                placeable.placeRelativeWithLayer(0, height - placeable.height) {
-                    alpha = (childFraction / 0.7f).coerceIn(0f, 1f)
-                }
-            }
-        }
-    }
 
 /** An in-flight drag gesture holding local slot positions until release. */
 private data class ActiveDrag(
