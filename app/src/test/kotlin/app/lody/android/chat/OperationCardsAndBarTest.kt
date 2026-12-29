@@ -65,6 +65,12 @@ class OperationCardsAndBarTest {
     }
 
     @Test
+    fun assistantTurnEndSpacingOmitsTrailingGapWhenFooterPresent() {
+        assertEquals(app.lody.android.designsystem.LodySpacing.md, assistantTurnEndSpacing(working = true))
+        assertEquals(app.lody.android.designsystem.LodySpacing.none, assistantTurnEndSpacing(working = false))
+    }
+
+    @Test
     fun operationCardInteractionRoutesBodyToReplyAndArrowToTargetSession() {
         val replyWithTarget = resolveOperationCardInteraction(creates = false, reply = "Done", hasTarget = true)
         assertEquals(OperationCardBodyAction.OpenReply, replyWithTarget.bodyAction)

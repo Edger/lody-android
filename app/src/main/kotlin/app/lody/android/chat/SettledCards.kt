@@ -44,7 +44,7 @@ internal fun ChatSettledCard(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin, vertical = LodyLayout.settledCardVerticalMargin),
         shape = RoundedCornerShape(LodyRadius.settledCard),
         color = colors.bgRaised,
         border = BorderStroke(LodyStroke.hairline, colors.borderSubtle),
@@ -213,7 +213,10 @@ internal fun ChatSettledNotice(entry: ChatEntry.SettledNotice, navigateSession: 
     val colors = LodyTheme.colors
     val type = LodyTheme.typography
     BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(horizontal = TranscriptMargin, vertical = LodySpacing.sm),
+        Modifier.fillMaxWidth()
+            .heightIn(min = LodySize.listRow)
+            .padding(horizontal = TranscriptMargin, vertical = LodySpacing.sm),
+        contentAlignment = Alignment.Center,
     ) {
         val centerMaxWidth = (maxWidth - LodySpacing.xxl * 2).coerceAtLeast(LodySpacing.none)
         Row(

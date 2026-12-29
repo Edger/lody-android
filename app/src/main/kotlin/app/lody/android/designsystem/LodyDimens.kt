@@ -213,6 +213,8 @@ object LodyLayout {
     val quotaTwoColumnMinWidth = 190.dp
     /** Kept clear at the trailing edge of the Home bar for the trailing capsule (`104.dp`), `16.dp` horizontal margins, and breathing gap. */
     val homeTopBarTrailingReserve = 160.dp
+    /** Vertical margin around a parent settled-sessions card (iOS `ChatSettledCardCell.verticalMargin`). */
+    val settledCardVerticalMargin = 6.dp
     /** Maximum width of the trailing role/agent badge on a settled target row. */
     val settledBadgeMaxWidth = 124.dp
     /** Minimum title width before a settled row's deferred tag wraps onto a second line. */
@@ -235,6 +237,7 @@ object LodyLayout {
         "readableMaxWidth" to readableMaxWidth,
         "quotaTwoColumnMinWidth" to quotaTwoColumnMinWidth,
         "homeTopBarTrailingReserve" to homeTopBarTrailingReserve,
+        "settledCardVerticalMargin" to settledCardVerticalMargin,
         "settledBadgeMaxWidth" to settledBadgeMaxWidth,
         "settledTitleMinWidth" to settledTitleMinWidth,
     )
