@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -40,7 +41,7 @@ internal fun RelatedConversationRow(
     settled: Boolean = false,
     horizontalPadding: Dp = 0.dp,
     trailingAction: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit = {},
+    onClick: () -> Unit, content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = LodyTheme.colors
     val rowShape = if (horizontalPadding > 0.dp) RoundedCornerShape(LodyRadius.full) else RoundedCornerShape(LodyRadius.sm)
@@ -60,7 +61,7 @@ internal fun RelatedConversationRow(
                 horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm),
             ) {
                 AgentMark(session?.cliType, session?.agentType, colors.textSecondary, Modifier.size(LodyIconSize.sm))
-                Text(title, Modifier.weight(1f), style = LodyTheme.typography.callout, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.weight(1f), style = LodyTheme.typography.callout, color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (attention != null) {
                     Box(Modifier.size(LodyIconSize.sm), contentAlignment = Alignment.Center) {
                         AttentionGlyph(attention)
@@ -69,7 +70,14 @@ internal fun RelatedConversationRow(
                     Icon(LodyIcons.StateDone, contentDescription = null, tint = colors.iconTertiary, modifier = Modifier.size(LodyIconSize.sm))
                 }
             }
-            Column(Modifier.padding(start = LodyIconSize.sm + LodySpacing.sm), content = content)
+            if (content != null) {
+                Spacer(Modifier.height(LodySpacing.xs))
+                Column(
+                    Modifier.padding(start = LodyIconSize.sm + LodySpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(LodySpacing.xs),
+                    content = content,
+                )
+            }
         }
         if (trailingAction != null) {
             trailingAction()
@@ -82,9 +90,11 @@ internal fun ConversationBranch(depth: Int, continuing: Set<Int>, content: @Comp
     val colors = LodyTheme.colors
     val level = LodySpacing.xxl
     val indent = level * depth.coerceAtMost(8)
+    val titleLineHeight = with(LocalDensity.current) { LodyTheme.typography.callout.lineHeight.toDp() }
+    val turnY = treeBranchTurnY(titleLineHeight = titleLineHeight)
     Column(Modifier.fillMaxWidth().drawBehind {
         val step = level.toPx()
-        val turn = LodySpacing.xxl.toPx()
+        val turn = turnY.toPx()
         val stroke = Stroke((LodySpacing.xxs / 2).toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         for (i in 1..depth.coerceAtMost(8)) {
             val x = (i - 1) * step + LodyLayout.treeRailOffset.toPx()
@@ -138,3 +148,8 @@ internal fun tabStripCellWidth(maxWidth: Dp, count: Int): Dp =
 
 internal fun tabStripItemGap(rowPadding: Dp): Dp =
     (LodySpacing.lg - rowPadding * 2).coerceAtLeast(0.dp)
+
+internal fun treeBranchTurnY(
+    firstRowMinHeight: Dp = LodySize.controlXs,
+    titleLineHeight: Dp,
+): Dp = LodySpacing.xxs + LodySpacing.sm + maxOf(firstRowMinHeight, titleLineHeight) / 2

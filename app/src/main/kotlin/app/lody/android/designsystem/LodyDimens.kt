@@ -88,6 +88,8 @@ object LodyIconSize {
 }
 
 object LodyStroke {
+    /** Physical 1px hairline border/divider. */
+    val hairline = Dp.Hairline
     /** Outlines. List separators use the platform hairline instead. */
     val default = 1.dp
     /** Selected outlines, checkbox rings. */
@@ -97,6 +99,7 @@ object LodyStroke {
     val icon = 1.75.dp
 
     val all: List<Pair<String, Dp>> = listOf(
+        "hairline" to hairline,
         "default" to default,
         "strong" to strong,
         "focus" to focus,

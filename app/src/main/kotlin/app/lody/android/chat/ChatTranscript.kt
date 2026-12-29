@@ -2138,7 +2138,7 @@ private val UserBubbleRadius = LodySpacing.xl
 @Composable
 internal fun DeliveryMark(delivery: Delivery) {
     val colors = LodyTheme.colors
-    val size = LodyIconSize.sm
+    val size = LodyIconSize.xs
     val liveSize = LodyIconSize.lg
     val label = stringResource(
         when (delivery) {
@@ -2156,11 +2156,11 @@ internal fun DeliveryMark(delivery: Delivery) {
         Delivery.Waiting, Delivery.Sending -> app.lody.android.designsystem.LodyLoadingIndicator(
             Modifier.size(liveSize).semantics { contentDescription = label },
         )
-        Delivery.Seen -> Icon(LodyIcons.StateDone, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
-        Delivery.Unknown -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
-        Delivery.Failed -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
-        Delivery.Queued -> Icon(LodyIcons.StateWaiting, contentDescription = label, tint = colors.iconTertiary, modifier = Modifier.size(size))
-        Delivery.Sent -> Box(mark.padding(LodySpacing.xxs).border(1.dp, colors.iconTertiary, CircleShape))
+        Delivery.Seen -> Icon(LodyIcons.StateDone, contentDescription = label, tint = colors.iconSecondary, modifier = Modifier.size(size))
+        Delivery.Unknown -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconSecondary, modifier = Modifier.size(size))
+        Delivery.Failed -> Icon(LodyIcons.Alert, contentDescription = label, tint = colors.iconSecondary, modifier = Modifier.size(size))
+        Delivery.Queued -> Icon(LodyIcons.StateWaiting, contentDescription = label, tint = colors.iconSecondary, modifier = Modifier.size(size))
+        Delivery.Sent -> Box(mark.padding(LodySpacing.xxs).border(LodyStroke.default, colors.iconSecondary, CircleShape))
     }
 }
 
