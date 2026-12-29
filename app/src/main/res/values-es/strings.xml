@@ -66,9 +66,9 @@
         <item quantity="other">%1$d subchats</item>
     </plurals>
     <plurals name="home_tree_folded_count">
-        <item quantity="one">%1$d</item>
-        <item quantity="many">%1$d en total</item>
-        <item quantity="other">%1$d en total</item>
+        <item quantity="one">%1$d chat</item>
+        <item quantity="many">%1$d chats</item>
+        <item quantity="other">%1$d chats</item>
     </plurals>
     <plurals name="home_tree_folded_unread">
         <item quantity="one">%1$d/%2$d sin leer</item>

@@ -70,6 +70,7 @@ data class ChatItem(
     val openerId: String? = null,
     /** Set by [ChatListModel.nest]: shown nested under this row id. */
     val nestedUnder: String? = null,
+    val firstChild: Boolean = false,
     val lastChild: Boolean = false,
     /** Has nested rows right below it (the family toggle's row). */
     val treeParent: Boolean = false,
@@ -363,7 +364,7 @@ object ChatListModel {
                     (machineIds.isEmpty() || it.machineId in machineIds) &&
                     if (ownerIds.isNotEmpty()) it.userId in ownerIds else (owner == null || it.userId == null || it.userId == owner)
             }
-            .mapNotNull { items[it.id]?.copy(tier = StatusTier.Focus, nestedUnder = null, treeParent = false, childCount = 0) }
+            .mapNotNull { items[it.id]?.copy(tier = StatusTier.Focus, nestedUnder = null, firstChild = false, lastChild = false, treeParent = false, childCount = 0) }
     }
 
     /**
@@ -387,11 +388,11 @@ object ChatListModel {
     private fun rows(rows: List<StatusViewRow>, items: Map<String, ChatItem>): List<ChatItem> = rows.flatMap { row ->
         val root = items[row.id] ?: return@flatMap emptyList()
         val kids = row.children.flatMap { listOf(it) + flatten(it.children) }.mapNotNull { kid -> items[kid.id]?.let { kid to it } }
-        listOf(laid(root, row).copy(nestedUnder = null, lastChild = false, treeParent = kids.isNotEmpty(), childCount = kids.size)) +
+        listOf(laid(root, row).copy(nestedUnder = null, firstChild = false, lastChild = false, treeParent = kids.isNotEmpty(), childCount = kids.size)) +
             kids.mapIndexed { index, (kid, item) ->
                 val samePlace = item.place == root.place && item.placeIsChat == root.placeIsChat
                 laid(item, kid).copy(
-                    nestedUnder = root.id, lastChild = index == kids.lastIndex, treeParent = false, childCount = 0,
+                    nestedUnder = root.id, firstChild = index == 0, lastChild = index == kids.lastIndex, treeParent = false, childCount = 0,
                     place = item.place.takeUnless { samePlace }.orEmpty(),
                     placeIsChat = item.placeIsChat && !samePlace,
                 )
@@ -785,12 +786,12 @@ object ChatListModel {
         return order.flatMap { id ->
             val opener = byId.getValue(id)
             val kids = children.getValue(id)
-            listOf(opener.copy(treeParent = kids.isNotEmpty(), childCount = kids.size, nestedUnder = null, lastChild = false)) +
+            listOf(opener.copy(treeParent = kids.isNotEmpty(), childCount = kids.size, nestedUnder = null, firstChild = false, lastChild = false)) +
                 kids.mapIndexed { index, kid ->
                     // A child almost always shares its opener's project: show it only when it differs.
                     val samePlace = kid.place == opener.place && kid.placeIsChat == opener.placeIsChat
                     val place = kid.place.takeUnless { samePlace }.orEmpty()
-                    kid.copy(nestedUnder = id, lastChild = index == kids.lastIndex, treeParent = false, childCount = 0, place = place, placeIsChat = kid.placeIsChat && !samePlace)
+                    kid.copy(nestedUnder = id, firstChild = index == 0, lastChild = index == kids.lastIndex, treeParent = false, childCount = 0, place = place, placeIsChat = kid.placeIsChat && !samePlace)
                 }
         }
     }

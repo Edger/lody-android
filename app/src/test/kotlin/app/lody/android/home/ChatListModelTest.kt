@@ -526,14 +526,42 @@ class ChatListModelTest {
         // The family takes its freshest member's (#5) place; the Tab itself never lists.
         assertEquals(listOf("2", "5", "1"), zed.map { it.id })
         assertEquals(listOf(null, "2", "2"), zed.map { it.nestedUnder })
+        assertEquals(listOf(false, true, false), zed.map { it.firstChild })
         assertEquals(listOf(false, false, true), zed.map { it.lastChild })
         // Children drop a project that repeats their opener's.
         assertEquals(listOf("zed", "", ""), zed.map { it.place })
         assertTrue(zed[0].treeParent)
         assertEquals(listOf(2, 0, 0), zed.map { it.childCount })
+        // A single-child family marks that child as both firstChild and lastChild while standalone roots stay false.
+        val singleChild = snapshot.copy(statusView = parents("5" to "2"))
+        val singleZed = ChatListModel.byProject(singleChild).first { it.header == HomeSection.Header.Project("zed") }.chats
+        assertEquals(listOf("2", "5", "1"), singleZed.map { it.id })
+        assertEquals(listOf(false, true, false), singleZed.map { it.firstChild })
+        assertEquals(listOf(false, true, false), singleZed.map { it.lastChild })
+        // Status view rows() sets firstChild/lastChild identically for roots, single-child, and multi-child families.
+        val statusLayout = StatusViewLayout(
+            focus = listOf(
+                StatusViewRow("2", StatusTier.Focus, listOf(StatusViewRow("5", StatusTier.Focus), StatusViewRow("1", StatusTier.Focus))),
+                StatusViewRow("3", StatusTier.Focus, listOf(StatusViewRow("4", StatusTier.Focus))),
+                StatusViewRow("6", StatusTier.Focus),
+            ),
+        )
+        val statusData = snapshot.copy(
+            sessions = snapshot.sessions + session("4", "p-alpha", at = "2026-10-02T00:00:00Z"),
+            statusView = StatusView(statusLayout, statusLayout),
+        )
+        val statusFocus = ChatListModel.home(statusData, HomeGrouping.Status)
+            .first { it.header == HomeSection.Header.Tier(StatusTier.Focus) }.chats
+        assertEquals(listOf("2", "5", "1", "3", "4", "6"), statusFocus.map { it.id })
+        assertEquals(listOf(false, true, false, false, true, false), statusFocus.map { it.firstChild })
+        assertEquals(listOf(false, false, true, false, true, false), statusFocus.map { it.lastChild })
         // A child from a different project follows its parent and retains its project label.
         val other = opened.copy(statusView = parents("1" to "2", "5" to "2", "3" to "2"))
-        val crossProject = ChatListModel.byProject(other).first { it.header == HomeSection.Header.Project("zed") }.chats.first { it.id == "3" }
+        val otherZed = ChatListModel.byProject(other).first { it.header == HomeSection.Header.Project("zed") }.chats
+        assertEquals(listOf("2", "5", "3", "1"), otherZed.map { it.id })
+        assertEquals(listOf(false, true, false, false), otherZed.map { it.firstChild })
+        assertEquals(listOf(false, false, false, true), otherZed.map { it.lastChild })
+        val crossProject = otherZed.first { it.id == "3" }
         assertEquals("2", crossProject.nestedUnder)
         assertEquals("Alpha", crossProject.place)
     }

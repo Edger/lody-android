@@ -86,7 +86,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.CompositionLocalProvider
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -96,6 +100,24 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.text.AnnotatedString
+import app.lody.android.designsystem.LodyNumericMaxBlur
+import app.lody.android.designsystem.LodyNumericWaveOffset
+import app.lody.android.designsystem.bakeBlurredText
+import app.lody.android.designsystem.buildWaveSlices
+import app.lody.android.designsystem.computeWaveTiming
+import app.lody.android.designsystem.countGraphemes
+import app.lody.android.designsystem.drawNumericTextWaveLayer
+import app.lody.android.designsystem.lodyAnimationsEnabled
+import app.lody.android.designsystem.waveEnterTransform
+import app.lody.android.designsystem.waveExitTransform
+import app.lody.android.designsystem.waveLocalProgress
 import androidx.compose.ui.platform.LocalDensity
 import app.lody.android.designsystem.LodyMenuIcon
 import app.lody.android.designsystem.LodyMenuIcons
@@ -150,9 +172,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.ceil
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.CornerRadius
@@ -3217,8 +3238,8 @@ internal fun SectionTitle(
  *
  * [expanded] is set on a row with nested chats: whether they are shown. When not in archive
  * multi-selection, a full-width summary bar sits 6 dp below the opener's content with a 5 dp
- * upward caret at `x = 28 dp`. Expanded, the trunk drops from the bar's bottom edge along
- * `x = 28 dp` and every nested row curves from it to `x = 42 dp` before its 48 dp title.
+ * upward caret at `x = 28 dp`. Expanded, nested rows step in to `28 dp` and draw a continuous
+ * 2 dp vertical rail aligned to `16 dp` (`16..18 dp`) with rounded top/bottom caps.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -3260,8 +3281,7 @@ private fun ChatRow(
     val pr = chat.prStatus.takeIf { ChatRowDetail.PullRequest in details && it in PrStatuses }
     val twoLine = place != null || branch != null
     val nested = chat.nestedUnder != null
-    val rail = colors.borderDefault
-    var titleHeight by remember { mutableFloatStateOf(0f) }
+    val rail = lerp(colors.bgBase, colors.accentDefault, 0.35f)
     if (menuOpen && onMenu != null) {
         menu { onMenu(false) }
     }
@@ -3282,21 +3302,15 @@ private fun ChatRow(
                     else -> 0.dp
                 },
             )
-            .then(if (highlighted && showSummaryBar) Modifier.background(colors.fillSelected) else Modifier)
+            .then(if (highlighted) Modifier.background(colors.fillSelected) else Modifier)
             .drawBehind {
                 if (!treeLine || editing != null) return@drawBehind
-                if (nested) {
-                    val turn = if (twoLine) LodySpacing.sm.toPx() + titleHeight / 2 else size.height / 2
-                    drawRail(rail, chat.lastChild, turn)
-                } else if (expanded == true && showSummaryBar) {
-                    drawFamilyTrunk(rail, size.height - TreeSummaryHitBottomPad.toPx())
-                }
+                if (nested) drawChildRail(rail, chat.firstChild, chat.lastChild, twoLine)
             },
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(if (highlighted && !showSummaryBar) Modifier.background(colors.fillSelected) else Modifier)
                 // Child rows sit on the 40 dp control height, as on iOS (`LodySize.controlMd`).
                 // Openers with a summary bar keep a 2 dp bottom inset so the bar's 4 dp top hit
                 // padding completes the 6 dp gap while keeping the opener's hit area comfortable.
@@ -3346,7 +3360,7 @@ private fun ChatRow(
                 Spacer(Modifier.width(TreeLevel))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(LodySpacing.xxs)) {
-                Row(Modifier.onSizeChanged { titleHeight = it.height.toFloat() }, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         chat.title,
                         style = when {
@@ -3435,6 +3449,44 @@ private fun ChatRow(
     }
 }
 
+private data class FoldedSummarySnapshot(
+    val preview: FoldedChildPreview?,
+    val hasAttention: Boolean,
+    val unreadCount: Int,
+    val childCount: Int,
+    val showPr: Boolean,
+)
+
+private class LatestFoldedHolder(var value: FoldedSummarySnapshot?)
+
+private class ActiveSummaryWave(
+    val expanding: Boolean,
+    val folded: FoldedSummarySnapshot?,
+    val waveSpan: Float,
+)
+
+private fun summarySlotCount(expandedText: String, folded: FoldedSummarySnapshot?): Int {
+    val expandedCount = countGraphemes(expandedText)
+    val previewCount = folded?.preview?.title?.let(::countGraphemes) ?: 0
+    val foldedCount = if (folded != null) previewCount + 3 else 0
+    return maxOf(expandedCount, foldedCount)
+}
+
+@Composable
+private fun TreeSummaryChevron(highlight: Boolean, rotationState: State<Float>) {
+    val tint by animateColorAsState(
+        targetValue = if (highlight) LodyTheme.colors.accentFg else LodyTheme.colors.iconSecondary,
+        animationSpec = tween(LodyMotion.slowMillis, easing = LodyMotion.smoothOut),
+        label = "treeSummaryChevronTint",
+    )
+    Glyph(
+        LodyIcons.ChevronDown,
+        tint,
+        TreeSummaryChevron,
+        Modifier.graphicsLayer { rotationZ = rotationState.value },
+    )
+}
+
 @Composable
 private fun TreeSummaryBar(
     expanded: Boolean,
@@ -3467,12 +3519,53 @@ private fun TreeSummaryBar(
             childSummary ?: previewPrDesc,
         ).joinToString(", ")
     }
-    val caretOffsetX = RailX - LodyLayout.screenPaddingX
-    val chevronRotation by animateFloatAsState(
+    val chevronRotationState = animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = LodySpring.snappy(),
+        animationSpec = LodySpring.smooth(),
         label = "treeSummaryChevron",
     )
+    val animationsEnabled = lodyAnimationsEnabled()
+    val currentFolded = if (!expanded) FoldedSummarySnapshot(preview, hasAttention, unreadCount, childCount, showPr) else null
+    val latestFoldedHolder = remember { LatestFoldedHolder(currentFolded) }
+    var settledExpanded by remember { mutableStateOf(expanded) }
+    var activeWave by remember { mutableStateOf<ActiveSummaryWave?>(null) }
+    val waveProgress = remember { Animatable(1f) }
+
+    val currentWave = activeWave
+    val stateChanged = expanded != settledExpanded
+    val pending = stateChanged && animationsEnabled
+    val isAnimating = animationsEnabled && (pending || currentWave != null)
+
+    SideEffect {
+        if (!stateChanged && !expanded) {
+            latestFoldedHolder.value = currentFolded
+        }
+    }
+
+    LaunchedEffect(expanded, animationsEnabled) {
+        if (!animationsEnabled) {
+            settledExpanded = expanded
+            activeWave = null
+            waveProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (expanded != settledExpanded) {
+            val snapshot = if (!expanded) currentFolded.also { latestFoldedHolder.value = it } else latestFoldedHolder.value
+            val timing = computeWaveTiming(summarySlotCount(expandedCountLabel, snapshot))
+            val wave = ActiveSummaryWave(expanded, snapshot, timing.waveSpan)
+            waveProgress.snapTo(0f)
+            settledExpanded = expanded
+            activeWave = wave
+            try {
+                waveProgress.animateTo(1f, tween(timing.durationMillis, easing = LinearEasing))
+            } finally {
+                if (activeWave === wave) activeWave = null
+            }
+        } else if (activeWave != null) {
+            waveProgress.snapTo(1f)
+            activeWave = null
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -3502,7 +3595,7 @@ private fun TreeSummaryBar(
                     val r = LodyRadius.sm.toPx()
                     val halfW = CaretWidth.toPx() / 2f
                     val caretH = CaretHeight.toPx()
-                    val tipX = if (layoutDirection == LayoutDirection.Rtl) w - caretOffsetX.toPx() else caretOffsetX.toPx()
+                    val tipX = if (layoutDirection == LayoutDirection.Rtl) w - CaretOffsetX.toPx() else CaretOffsetX.toPx()
                     val apexY = -caretH * 1.14f
                     val sx = halfW * 0.25f
                     val sy = apexY * 0.75f
@@ -3531,62 +3624,253 @@ private fun TreeSummaryBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
         ) {
-            if (expanded) {
-                Text(
-                    expandedCountLabel,
-                    style = type.captionRegular,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+            if (!isAnimating) {
+                if (expanded) {
+                    Text(
+                        expandedCountLabel,
+                        style = type.captionRegular,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = TreeSummaryHeight)
+                            .wrapContentHeight(Alignment.CenterVertically),
+                    )
+                } else {
+                    Row(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = TreeSummaryHeight),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
+                    ) {
+                        when {
+                            preview?.attention != null -> AttentionGlyph(preview.attention, TreeSummaryIcon)
+                            preview != null && showPr && preview.prStatus in PrStatuses -> PullRequestMark(preview.prStatus, preview.prCi, size = TreeSummaryIcon)
+                            else -> Glyph(LodyIcons.Session, colors.iconSecondary, TreeSummaryIcon)
+                        }
+                        Text(
+                            preview?.title.orEmpty(),
+                            style = type.captionRegular,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            Modifier
+                                .padding(horizontal = LodySpacing.xxs)
+                                .size(width = TreeSummaryDividerWidth, height = TreeSummaryDividerHeight)
+                                .background(colors.borderStrong, CircleShape),
+                        )
+                        val countText = if (unreadCount > 0) {
+                            pluralStringResource(R.plurals.home_tree_folded_unread, unreadCount, unreadCount, childCount)
+                        } else {
+                            pluralStringResource(R.plurals.home_tree_folded_count, childCount, childCount)
+                        }
+                        Text(
+                            countText,
+                            style = (if (highlightCount) type.caption else type.captionRegular).copy(fontFeatureSettings = "tnum"),
+                            color = if (highlightCount) colors.accentFg else colors.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
             } else {
-                when {
-                    preview?.attention != null -> AttentionGlyph(preview.attention, TreeSummaryIcon)
-                    preview != null && showPr && preview.prStatus in PrStatuses -> PullRequestMark(preview.prStatus, preview.prCi, size = TreeSummaryIcon)
-                    else -> Glyph(LodyIcons.Session, colors.iconSecondary, TreeSummaryIcon)
+                val expanding = if (pending) expanded else currentWave!!.expanding
+                val foldedState = if (pending) {
+                    if (!expanded) currentFolded else latestFoldedHolder.value
+                } else {
+                    currentWave!!.folded
                 }
-                Text(
-                    preview?.title.orEmpty(),
-                    style = type.captionRegular,
-                    color = colors.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                val countText = when {
-                    unreadCount > 0 -> pluralStringResource(R.plurals.home_tree_folded_unread, unreadCount, unreadCount, childCount)
-                    childCount == 1 -> "1"
-                    else -> pluralStringResource(R.plurals.home_tree_folded_count, childCount, childCount)
+                val waveSpan = if (pending) {
+                    computeWaveTiming(summarySlotCount(expandedCountLabel, foldedState)).waveSpan
+                } else {
+                    currentWave!!.waveSpan
                 }
-                Text(
-                    countText,
-                    style = (if (highlightCount) type.caption else type.captionRegular).copy(fontFeatureSettings = "tnum"),
-                    color = if (highlightCount) colors.accentFg else colors.textSecondary,
-                    maxLines = 1,
-                )
+                val direction = if (expanding) 1 else -1
+                val density = LocalDensity.current
+                val maxOffsetPx = with(density) { LodyNumericWaveOffset.toPx() }
+                val maxBlurPx = with(density) { LodyNumericMaxBlur.toPx() }
+                val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                val textMeasurer = rememberTextMeasurer()
+                val previewColor = colors.textSecondary
+                val foldedPreviewText = foldedState?.preview?.title.orEmpty()
+                val foldedHighlight = foldedState != null && (foldedState.hasAttention || foldedState.unreadCount > 0)
+                val foldedCountStyle = (if (foldedHighlight) type.caption else type.captionRegular).copy(fontFeatureSettings = "tnum")
+                val foldedCountColor = if (foldedHighlight) colors.accentFg else colors.textSecondary
+                val foldedCountText = if (foldedState != null) {
+                    if (foldedState.unreadCount > 0) {
+                        pluralStringResource(R.plurals.home_tree_folded_unread, foldedState.unreadCount, foldedState.unreadCount, foldedState.childCount)
+                    } else {
+                        pluralStringResource(R.plurals.home_tree_folded_count, foldedState.childCount, foldedState.childCount)
+                    }
+                } else ""
+                val foldedPreviewCount = countGraphemes(foldedPreviewText)
+                val foldedTotalSlots = foldedPreviewCount + 3
+                val pendingState = rememberUpdatedState(pending)
+
+                fun Modifier.waveSlotGraphics(pos: Float): Modifier = graphicsLayer {
+                    val master = if (pendingState.value) 0f else waveProgress.value
+                    val localT = waveLocalProgress(master, pos, waveSpan)
+                    val tr = if (expanding) waveExitTransform(localT, direction) else waveEnterTransform(localT, direction)
+                    alpha = tr.alpha
+                    translationY = tr.offsetYFactor * maxOffsetPx
+                    scaleX = tr.scale
+                    scaleY = tr.scale
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val blurPx = tr.blurFraction * maxBlurPx
+                        renderEffect = if (tr.alpha > 0.01f && blurPx >= 0.5f) BlurEffect(blurPx, blurPx, TileMode.Decal) else null
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = TreeSummaryHeight)
+                        .clipToBounds(),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = (if (expanding) expandedCountLabel else foldedPreviewText).ifEmpty { " " },
+                        style = type.captionRegular,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentHeight(Alignment.CenterVertically)
+                            .alpha(0f),
+                    )
+                    if (foldedState != null) {
+                        Box(Modifier.align(Alignment.CenterStart).waveSlotGraphics(0f)) {
+                            when {
+                                foldedState.preview?.attention != null -> AttentionGlyph(foldedState.preview.attention, TreeSummaryIcon)
+                                foldedState.preview != null && foldedState.showPr && foldedState.preview.prStatus in PrStatuses -> {
+                                    PullRequestMark(foldedState.preview.prStatus, foldedState.preview.prCi, size = TreeSummaryIcon)
+                                }
+                                else -> Glyph(LodyIcons.Session, colors.iconSecondary, TreeSummaryIcon)
+                            }
+                        }
+                        Row(
+                            Modifier.align(Alignment.CenterEnd),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(horizontal = LodySpacing.xxs)
+                                    .waveSlotGraphics((foldedTotalSlots - 2).toFloat() / (foldedTotalSlots - 1).toFloat())
+                                    .size(width = TreeSummaryDividerWidth, height = TreeSummaryDividerHeight)
+                                    .background(colors.borderStrong, CircleShape),
+                            )
+                            Text(
+                                foldedCountText,
+                                style = foldedCountStyle,
+                                color = foldedCountColor,
+                                maxLines = 1,
+                                modifier = Modifier.waveSlotGraphics(1f),
+                            )
+                        }
+                    }
+                    Spacer(
+                        Modifier
+                            .matchParentSize()
+                            .drawWithCache {
+                                val fullW = size.width.toInt().coerceAtLeast(1)
+                                val expandedLayout = textMeasurer.measure(
+                                    AnnotatedString(expandedCountLabel),
+                                    style = type.captionRegular,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    constraints = Constraints(minWidth = fullW, maxWidth = fullW),
+                                )
+                                val expandedSlicesRaw = buildWaveSlices(expandedLayout, expandedCountLabel)
+                                val expandedSlices = if (rtl) expandedSlicesRaw.sortedByDescending { it.left } else expandedSlicesRaw
+                                val expandedBlurred = if (expandedSlices.isNotEmpty()) bakeBlurredText(expandedLayout, previewColor, density) else null
+                                val expandedY = (size.height - expandedLayout.size.height) * 0.5f
+
+                                val countWidth = if (foldedState != null && foldedCountText.isNotEmpty()) {
+                                    textMeasurer.measure(AnnotatedString(foldedCountText), style = foldedCountStyle, maxLines = 1).size.width
+                                } else 0
+                                val iconSlotPx = (TreeSummaryIcon + LodySpacing.xs).toPx()
+                                val dividerAndGapPx = (TreeSummaryDividerWidth + LodySpacing.xxs * 2 + LodySpacing.xs * 2).toPx()
+                                val previewMaxW = (size.width - iconSlotPx - dividerAndGapPx - countWidth).toInt()
+                                val foldedLayout = if (foldedState != null && foldedPreviewText.isNotEmpty() && previewMaxW > 0) {
+                                    textMeasurer.measure(
+                                        AnnotatedString(foldedPreviewText),
+                                        style = type.captionRegular,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        constraints = Constraints(minWidth = previewMaxW, maxWidth = previewMaxW),
+                                    )
+                                } else null
+                                val foldedSlicesRaw = foldedLayout?.let { buildWaveSlices(it, foldedPreviewText) }.orEmpty()
+                                val foldedSlices = if (rtl) foldedSlicesRaw.sortedByDescending { it.left } else foldedSlicesRaw
+                                val foldedBlurred = foldedLayout?.takeIf { foldedSlices.isNotEmpty() }?.let { bakeBlurredText(it, previewColor, density) }
+                                val foldedX = if (rtl) dividerAndGapPx + countWidth else iconSlotPx
+                                val foldedY = if (foldedLayout != null) (size.height - foldedLayout.size.height) * 0.5f else 0f
+                                val foldedTotal = foldedSlices.size + 3
+
+                                onDrawBehind {
+                                    val master = if (pendingState.value) 0f else waveProgress.value
+                                    if (foldedLayout != null && foldedSlices.isNotEmpty()) {
+                                        drawNumericTextWaveLayer(
+                                            layout = foldedLayout,
+                                            blurred = foldedBlurred,
+                                            slices = foldedSlices,
+                                            xOffset = foldedX,
+                                            yOffset = foldedY,
+                                            color = previewColor,
+                                            masterProgress = master,
+                                            entering = !expanding,
+                                            direction = direction,
+                                            maxOffsetPx = foldedLayout.size.height * 0.45f,
+                                            waveSpan = waveSpan,
+                                            slotIndexOffset = 1,
+                                            totalSlots = foldedTotal,
+                                        )
+                                    }
+                                    if (expandedSlices.isNotEmpty()) {
+                                        drawNumericTextWaveLayer(
+                                            layout = expandedLayout,
+                                            blurred = expandedBlurred,
+                                            slices = expandedSlices,
+                                            xOffset = 0f,
+                                            yOffset = expandedY,
+                                            color = previewColor,
+                                            masterProgress = master,
+                                            entering = expanding,
+                                            direction = direction,
+                                            maxOffsetPx = expandedLayout.size.height * 0.45f,
+                                            waveSpan = waveSpan,
+                                        )
+                                    }
+                                }
+                            },
+                    )
+                }
             }
-            Glyph(
-                LodyIcons.ChevronDown,
-                if (highlightCount) colors.accentFg else colors.iconSecondary,
-                TreeSummaryChevron,
-                Modifier.rotate(chevronRotation),
-            )
+            TreeSummaryChevron(highlight = highlightCount, rotationState = chevronRotationState)
         }
     }
 }
 
 
 /**
- * C1 tree geometry: root rows align flush with `LodyLayout.screenPaddingX` (16 dp), while children
- * step in to `LodyLayout.childIndent` (48 dp). A parent row's summary bar carries a 5 dp upward
- * caret centred at `x = 28 dp`, and when expanded the family trunk drops from the bar's bottom
- * edge along the exact same `x = 28 dp` axis, branching with 8 dp rounded corners to `x = 42 dp`.
+ * C1 v2 tree geometry: root rows align flush with `LodyLayout.screenPaddingX` (16 dp), while
+ * nested children step in by `TreeLevel` (12 dp) to `28 dp`. A parent row's summary bar carries
+ * a 5 dp upward caret centred at `x = 28 dp` (`CaretOffsetX = 12 dp` from the bar's leading edge),
+ * and expanded children draw a continuous 2 dp vertical rail whose leading edge aligns with
+ * `ChildRailStartX` (`16 dp`, spanning `16..18 dp`), starting at `y = 0` on the first child and
+ * ending with a rounded cap at the last child's bottom content edge (`ChildRailBottomCapInset` =
+ * 10 dp for single-line / 8 dp for two-line rows).
  */
 private val FamilyChevron = LodyIconSize.xs
-private val RailWidth = LodyStroke.strong
-private val RailX = LodyLayout.screenPaddingX + LodySpacing.md
-private val ChildBranchEndX = LodyLayout.childIndent - 6.dp
+private val ChildRailWidth = LodyStroke.focus
+private val ChildRailStartX = LodyLayout.screenPaddingX
+private val ChildRailBottomCapInset = LodySpacing.sm + LodySpacing.xxs
+private val CaretOffsetX = LodySpacing.md
 private val TreeParentTopPad = LodySpacing.md
 private val TreeParentBottomPad = LodySpacing.xxs
 private val TreeSummaryHeight = LodySize.controlXs
@@ -3595,55 +3879,39 @@ private val TreeSummaryHitBottomPad = LodySpacing.sm
 private val TreeSummaryHitHeight = TreeSummaryHeight + TreeSummaryHitTopPad + TreeSummaryHitBottomPad
 private val TreeSummaryPaddingX = LodyLayout.listRowPaddingY
 private val TreeSummaryIcon = LodyIconSize.xs
+private val TreeSummaryDividerWidth = LodyStroke.strong
+private val TreeSummaryDividerHeight = LodyIconSize.xs
 private val TreeSummaryChevron = LodyIconSize.xs
 private val CaretWidth = 11.dp
 private val CaretHeight = 5.dp
 
-/** One nesting level: how far a nested row's title steps in (iOS `ChatRowContent.childLevel`). */
-private val TreeLevel = LodyLayout.childIndent - LodyLayout.screenPaddingX
+/** One nesting level: how far a nested row's title steps in (`16 + 12 = 28 dp`). */
+private val TreeLevel = LodySpacing.md
 
 // Group labels follow the iOS `groupLabel` (16 / 22 medium); row type keeps the shared scale.
 private val GroupLabelSize = 16.sp
 private val GroupLabelLineHeight = 22.sp
 
 /**
- * Every child branches from the `x = 28 dp` trunk with an 8 dp rounded corner to `x = 42 dp`.
- * Intermediate children continue the trunk straight down; the last child ends it at its branch.
+ * Seamless 2 dp vertical rail aligned to `16..18 dp` (mirrored in RTL), starting at `y = 0` on
+ * the first child (8 dp below the summary bar) and ending with a rounded cap at the last child's
+ * content bottom edge (never extending past the last child).
  */
-private fun DrawScope.drawRail(color: Color, last: Boolean, turn: Float) {
-    val rtl = layoutDirection == LayoutDirection.Rtl
-    val dir = if (rtl) -1f else 1f
-    val trunk = if (rtl) size.width - RailX.toPx() else RailX.toPx()
-    val endX = trunk + dir * (ChildBranchEndX - RailX).toPx()
-    val radius = LodyRadius.md.toPx()
-    val fork = maxOf(0f, turn - radius)
-    val stroke = Stroke(width = RailWidth.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    if (!last) {
-        drawLine(color, Offset(trunk, 0f), Offset(trunk, size.height), strokeWidth = stroke.width, cap = StrokeCap.Round)
+private fun DrawScope.drawChildRail(color: Color, first: Boolean, last: Boolean, twoLine: Boolean) {
+    val w = ChildRailWidth.toPx()
+    val r = w / 2f
+    val startPx = ChildRailStartX.toPx()
+    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - startPx - w else startPx
+    val bottomInset = (if (twoLine) LodySpacing.sm else ChildRailBottomCapInset).toPx()
+        .coerceAtMost((size.height - w).coerceAtLeast(0f))
+    val bottomY = if (last) size.height - bottomInset else size.height
+    if (bottomY < w) return
+    when {
+        first && last -> drawRoundRect(color, Offset(left, 0f), Size(w, bottomY), CornerRadius(r, r))
+        first && !last -> clipRect { drawRoundRect(color, Offset(left, 0f), Size(w, size.height + r), CornerRadius(r, r)) }
+        !first && last -> clipRect { drawRoundRect(color, Offset(left, -r), Size(w, bottomY + r), CornerRadius(r, r)) }
+        else -> drawRect(color, Offset(left, 0f), Size(w, size.height))
     }
-    val branch = Path().apply {
-        if (last) {
-            moveTo(trunk, 0f)
-            lineTo(trunk, fork)
-        } else {
-            moveTo(trunk, fork)
-        }
-        cubicTo(trunk, turn - radius * 0.45f, trunk + dir * radius * 0.45f, turn, trunk + dir * radius, turn)
-        lineTo(endX, turn)
-    }
-    drawPath(branch, color, style = stroke)
-}
-
-/** The opener's trunk starts at the bottom edge of the summary bar and runs to the first child. */
-private fun DrawScope.drawFamilyTrunk(color: Color, startY: Float) {
-    val trunk = if (layoutDirection == LayoutDirection.Rtl) size.width - RailX.toPx() else RailX.toPx()
-    drawLine(
-        color,
-        Offset(trunk, startY),
-        Offset(trunk, size.height),
-        strokeWidth = RailWidth.toPx(),
-        cap = StrokeCap.Butt,
-    )
 }
 
 private val PrStatuses = setOf("open", "queued", "merged", "closed", "draft")
