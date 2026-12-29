@@ -105,6 +105,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Dp
 import com.mikepenz.markdown.compose.MarkdownSuccess
 import com.mikepenz.markdown.model.ReferenceLinkHandlerImpl
 import com.mikepenz.markdown.model.State as MarkdownRenderState
@@ -1235,7 +1236,7 @@ private fun KeyRecorder.transcriptRows(
                             ProposalCards(entry.proposals, meId, decideProposal, Modifier.padding(bottom = LodySpacing.md), inspectProposal, openSchedule, proposalReads)
                         }
                         if (entry.notices.isNotEmpty()) item(key = "${entry.id}#notices", contentType = "notices") {
-                            SystemNoticeCards(entry.notices, navigateSession, Modifier.padding(bottom = LodySpacing.md), failureActions)
+                            SystemNoticeCards(entry.notices, navigateSession, Modifier.padding(top = LodySpacing.sm, bottom = LodySpacing.md), failureActions)
                         }
                     }
                     is ChatEntry.SettledCard -> item(key = entry.id, contentType = "settledCard") {
@@ -1280,7 +1281,7 @@ private fun KeyRecorder.transcriptRows(
                                     entry.worked.ifEmpty { stringResource(R.string.chat_finished_working) },
                                     expanded,
                                     // Clear of the user's message above, close to the reply below (iOS `durationLead`).
-                                    Modifier.padding(top = LodySpacing.md),
+                                    Modifier.padding(top = LodySpacing.xs),
                                 ) { toggle(key, it) }
                             }
                             if (expanded) turnBlocks(entry, layout.folding, open, toggle, details, respondPermission, quotableEnabled, proposalActions, codexPlanDecision)
@@ -1300,13 +1301,16 @@ private fun KeyRecorder.transcriptRows(
                         }
                         turnOutput(entry, onOpenTasks, onOpenFiles)
                         turnFooter(entry, actions)
-                        item(key = "${entry.id}#end", contentType = "turn-end") { Spacer(Modifier.height(LodySpacing.lg)) }
+                        item(key = "${entry.id}#end", contentType = "turn-end") { Spacer(Modifier.height(assistantTurnEndSpacing(entry.working))) }
                     }
                 }
             }
             activeStreamingEntryId = null
         }
 }
+
+internal fun assistantTurnEndSpacing(working: Boolean): Dp =
+    if (working) LodySpacing.md else LodySpacing.none
 
 /** Web's mobile conversation inset. */
 val TranscriptMargin = LodySpacing.lg
@@ -1424,7 +1428,7 @@ internal fun UserTurn(
                 .then(if (userFindRowAnchor != null) Modifier.onGloballyPositioned { userFindRowAnchor.coords = it } else Modifier)
                 .background(highlightTint, RoundedCornerShape(LodyRadius.md))
                 .padding(horizontal = LodySpacing.sm)
-                .padding(top = LodySpacing.lg, bottom = LodySpacing.xl),
+                .padding(top = LodySpacing.md, bottom = LodySpacing.md),
             horizontalArrangement = Arrangement.spacedBy(LodySpacing.sm, Alignment.End),
             verticalAlignment = Alignment.Top,
         ) {
