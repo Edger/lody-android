@@ -82,6 +82,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.snapshotFlow
@@ -2284,27 +2285,44 @@ internal fun HomeList(
     val focusDrop = stringResource(R.string.status_focus_drop)
     val hiddenLabels = sections.filter { it.hiddenCount > 0 }.associate { it.id to pluralStringResource(R.plurals.status_section_hidden, it.hiddenCount, it.hiddenCount) }
     val context = LocalContext.current
-    var folded by remember { mutableStateOf(FoldedOpeners.load(context)) }
-    val toggleOpener = { id: String ->
-        folded = if (id in folded) folded - id else folded + id
-        FoldedOpeners.save(context, folded)
+    val treeFold = rememberTreeFoldState()
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var openSwipeId by remember { mutableStateOf<String?>(null) }
+    val toggleOpener: (String) -> Unit = { id ->
+        if (treeFold.toggle(id) && (openSwipeId != null || menuFor != null)) {
+            val childIds = sections.asSequence()
+                .flatMap { it.chats.asSequence() }
+                .filter { it.nestedUnder == id }
+                .mapTo(hashSetOf()) { it.id }
+            if (openSwipeId in childIds) openSwipeId = null
+            if (menuFor in childIds) menuFor = null
+        }
     }
     // Home labels collapse their group; search labels never do. Archived buckets reuse activity ids.
     // The stored set records changes from each group's default (Later and Settled start collapsed).
     var collapsedGroups by remember { mutableStateOf(CollapsedGroups.load(context)) }
     val groupKey = { id: String -> if (archivedList) "archived:$id" else id }
     val toggleGroup = { id: String ->
+        treeFold.cancelAnimations()
         val key = groupKey(id)
         collapsedGroups = if (key in collapsedGroups) collapsedGroups - key else collapsedGroups + key
         CollapsedGroups.save(context, collapsedGroups)
     }
-    val shown = remember(sections, folded, collapsedGroups, pinsLabels, archivedList) {
+    val folded = treeFold.folded
+    val keepingChildren = treeFold.keepingChildren
+    val shown = remember(sections, folded, collapsedGroups, pinsLabels, archivedList, keepingChildren) {
         sections.map {
             val changed = groupKey(it.id) in collapsedGroups
-            it.copy(chats = ChatListModel.fold(it.chats, folded), collapsed = pinsLabels && changed != (!archivedList && ChatListModel.collapsedByDefault(it.id)))
+            it.copy(
+                chats = ChatListModel.fold(it.chats, folded, keepingChildren = keepingChildren),
+                collapsed = pinsLabels && changed != (!archivedList && ChatListModel.collapsedByDefault(it.id)),
+            )
         }
     }
     val archiveSelection = LocalArchiveSelection.current
+    LaunchedEffect(archiveSelection?.active) {
+        if (archiveSelection?.active == true) treeFold.cancelAnimations()
+    }
     val confirmedSnapshot = LocalHomeOptimisticHolds.current?.confirmedSnapshot
     val confirmedArchivedIds = remember(confirmedSnapshot) {
         confirmedSnapshot?.sessions?.asSequence()?.filter { it.archived }?.mapTo(mutableSetOf()) { it.id }
@@ -2334,6 +2352,8 @@ internal fun HomeList(
         if (!reorder && drag != null) drag = null
     }
     val slots = activeDrag?.slots ?: computed
+    val childFoldMap = treeFold.rememberChildFolds(slots)
+    val disableItemAnim = treeFold.disableItemAnimations
     val haptics = LocalHapticFeedback.current
     val direction = LocalLayoutDirection.current
     // The list sits below the app bar. Only the bottom bar overlaps its viewport.
@@ -2353,8 +2373,6 @@ internal fun HomeList(
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
         }
     }
-    var menuFor by remember { mutableStateOf<String?>(null) }
-    var openSwipeId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress && openSwipeId != null) openSwipeId = null
     }
@@ -2377,15 +2395,16 @@ internal fun HomeList(
             ),
         ) {
             var open: HomeSection? = null
+            fun LazyItemScope.itemAnim(): Modifier = if (disableItemAnim) Modifier else Modifier.animateItem()
             fun trailer(section: HomeSection) {
                 if (section.folds) item(key = "${section.id}/more") {
                     MoreRow(
                         if (settledExpanded) showLess else pluralStringResource(R.plurals.home_group_show_all, section.rootCount, section.rootCount),
                         onToggleSettled,
-                        Modifier.animateItem(),
+                        itemAnim(),
                     )
                 }
-                if (section.showsHiddenLabel) hiddenLabels[section.id]?.let { label -> item(key = "${section.id}/hidden") { MoreRow(label, {}, Modifier.animateItem(), enabled = false) } }
+                if (section.showsHiddenLabel) hiddenLabels[section.id]?.let { label -> item(key = "${section.id}/hidden") { MoreRow(label, {}, itemAnim(), enabled = false) } }
             }
             slots.forEachIndexed { index, slot ->
                 when (slot) {
@@ -2409,17 +2428,17 @@ internal fun HomeList(
                         if (pinsLabels) {
                             stickyHeader(key = slot.key) {
                                 // Headers are drop targets, never dragged: crossing one moves a row into the next section.
-                                if (reorder) ReorderableItem(reorderState, slot.key, animateItemModifier = Modifier.animateItem()) { header(Modifier) } else header(Modifier.animateItem())
+                                if (reorder) ReorderableItem(reorderState, slot.key, animateItemModifier = itemAnim()) { header(Modifier) } else header(itemAnim())
                             }
                         } else {
-                            item(key = slot.key) { header(Modifier.animateItem()) }
+                            item(key = slot.key) { header(itemAnim()) }
                         }
                     }
                     is ListSlot.Gap -> {
                         // An empty Focus's landing slot: a drop target when rows can move, else just its hint.
                         item(key = slot.key) {
-                            if (reorder) ReorderableItem(reorderState, slot.key, animateItemModifier = Modifier.animateItem()) { MoreRow(focusDrop, {}, enabled = false) }
-                            else MoreRow(focusDrop, {}, Modifier.animateItem(), enabled = false)
+                            if (reorder) ReorderableItem(reorderState, slot.key, animateItemModifier = itemAnim()) { MoreRow(focusDrop, {}, enabled = false) }
+                            else MoreRow(focusDrop, {}, itemAnim(), enabled = false)
                         }
                     }
                     is ListSlot.Row -> {
@@ -2427,9 +2446,12 @@ internal fun HomeList(
                         // A dropped row stays out of a collapsed section; only a dragged one must stay composed.
                         if (section.collapsed && activeDrag == null) return@forEachIndexed
                         val chat = slot.chat
+                        val foldInfo = childFoldMap[chat.id]
+                        val collapsing = foldInfo?.isCollapsing == true
+                        val rowFoldModifier = Modifier.treeChildFold(foldInfo)
                         val allowsSection = StatusMoves.target(section) != null || section.header is HomeSection.Header.Tier
                         // A row its parent places moves with that parent.
-                        val movable = reorder && allowsSection && (if (section.header is HomeSection.Header.Pinned) chat.canPrefer else !chat.followsParent && (chat.canManage || chat.canPrefer))
+                        val movable = !collapsing && reorder && allowsSection && (if (section.header is HomeSection.Header.Pinned) chat.canPrefer else !chat.followsParent && (chat.canManage || chat.canPrefer))
                         item(key = slot.key) {
                             val row = @Composable { press: (() -> Modifier)?, dragging: Boolean, modifier: Modifier ->
                                 ListRow(
@@ -2456,20 +2478,22 @@ internal fun HomeList(
                                     peekSession = peekSession,
                                     press = press,
                                     dragging = dragging,
+                                    collapsing = collapsing,
                                     selectedSessionId = selectedSessionId,
                                     onOpenChat = onOpenChat,
                                     modifier = modifier,
                                 )
                             }
                             if (reorder) {
-                                ReorderableItem(reorderState, slot.key, animateItemModifier = Modifier.animateItem()) { dragging ->
+                                ReorderableItem(reorderState, slot.key, animateItemModifier = itemAnim()) { dragging ->
                                     val gesture = remember { DragGesture() }
                                     row(if (!movable) null else { -> Modifier.draggableHandle(
                                         onDragStarted = {
+                                            val dragSlots = treeFold.prepareDrag(slots)
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             menuFor = null
                                             openSwipeId = null
-                                            drag = ActiveDrag(slots, slots)
+                                            drag = ActiveDrag(dragSlots, dragSlots)
                                         },
                                         onDragStopped = {
                                             val current = drag ?: return@draggableHandle
@@ -2490,9 +2514,9 @@ internal fun HomeList(
                                             }
                                         },
                                         dragGestureDetector = gesture,
-                                    ) }, dragging, Modifier)
+                                    ) }, dragging, rowFoldModifier)
                                 }
-                            } else row(null, false, Modifier.animateItem())
+                            } else row(null, false, itemAnim().then(rowFoldModifier))
                         }
                     }
                 }
@@ -2601,6 +2625,7 @@ private fun ListRow(
     /** The long-press drag handle (a long press without a move opens the menu); null when the row cannot move. */
     press: (() -> Modifier)?,
     dragging: Boolean,
+    collapsing: Boolean = false,
     selectedSessionId: String? = null,
     onOpenChat: (ChatItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -2628,12 +2653,13 @@ private fun ListRow(
     }
     Column(modifier.graphicsLayer { if (dragging) { shadowElevation = 12f; alpha = 0.96f } }.background(if (dragging) LodyTheme.colors.bgRaised else Color.Transparent)) {
         SwipeActions(
-            // Keep the swipe container mounted during a long press. Removing it disposes the
-            // active drag handle before it receives the move or release.
+            // Keep the swipe container mounted during a long press and drawer collapse. Removing
+            // it disposes the drag handle or recreates the ChatRow subtree (resetting avatars).
             actions.leading,
             actions.trailing,
-            isOpen = openSwipeId == chat.id,
-            onOpenChange = { open -> onOpenSwipe(if (open) chat.id else if (openSwipeId == chat.id) null else openSwipeId) },
+            isOpen = !collapsing && openSwipeId == chat.id,
+            enabled = !collapsing,
+            onOpenChange = { open -> if (!collapsing) onOpenSwipe(if (open) chat.id else if (openSwipeId == chat.id) null else openSwipeId) },
         ) { swiped ->
             ChatRow(
                 chat = chat,
@@ -2642,10 +2668,10 @@ private fun ListRow(
                 owner = owners?.get(chat.ownerId),
                 expanded = if (chat.treeParent) expanded else null,
                 onToggle = { toggleOpener(chat.id) },
-                menuOpen = menuOpen,
-                onMenu = if (actions.hasMenu) onMenu else null,
+                menuOpen = menuOpen && !collapsing,
+                onMenu = if (actions.hasMenu && !collapsing) onMenu else null,
                 press = press,
-                actions = semantics,
+                actions = if (collapsing) emptyList() else semantics,
                 treeLine = !swiped && !dragging,
                 selected = selectedSessionId != null && chat.id == selectedSessionId,
                 menu = { close ->
@@ -2661,7 +2687,7 @@ private fun ListRow(
                         onDismiss = close,
                     )
                 },
-                onClick = { onOpenChat(chat) },
+                onClick = if (collapsing) null else ({ onOpenChat(chat) }),
             )
         }
     }
@@ -2819,6 +2845,7 @@ internal fun SwipeActions(
     leading: SwipeAction?,
     trailing: List<SwipeAction>,
     isOpen: Boolean = true,
+    enabled: Boolean = true,
     onOpenChange: (Boolean) -> Unit = {},
     content: @Composable (swiped: Boolean) -> Unit,
 ) {
@@ -2851,8 +2878,13 @@ internal fun SwipeActions(
     var drag by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     val rtl = LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    LaunchedEffect(isOpen) {
-        if (!isOpen && !dragging && reveal != 0f) reveal = 0f
+    LaunchedEffect(isOpen, enabled) {
+        if (!enabled) {
+            dragging = false
+            if (reveal != 0f) reveal = 0f
+        } else if (!isOpen && !dragging && reveal != 0f) {
+            reveal = 0f
+        }
     }
     LaunchedEffect(startMax, endMax) {
         if (dragging) return@LaunchedEffect
@@ -2869,8 +2901,8 @@ internal fun SwipeActions(
         }
     }
     val offset by animateFloatAsState(
-        targetValue = if (dragging) drag else reveal,
-        animationSpec = if (dragging) snap() else LodySpring.spatial(),
+        targetValue = if (!enabled) 0f else if (dragging) drag else reveal,
+        animationSpec = if (!enabled || dragging) snap() else LodySpring.spatial(),
         label = "rowSwipe",
     )
     val offsetPx = offset.roundToInt()
@@ -2886,7 +2918,7 @@ internal fun SwipeActions(
             Box(Modifier.matchParentSize()) {
                 if (leading != null && offsetPx > 0) {
                     Row(Modifier.align(Alignment.CenterStart).width(revealedDp).fillMaxHeight()) {
-                        SwipeButton(leading, startSlot, Modifier.weight(1f).fillMaxHeight(), enabled = !dragging && reveal != 0f) {
+                        SwipeButton(leading, startSlot, Modifier.weight(1f).fillMaxHeight(), enabled = enabled && !dragging && reveal != 0f) {
                             reveal = 0f
                             onOpenChange(false)
                             leading.onClick()
@@ -2896,7 +2928,7 @@ internal fun SwipeActions(
                 if (trailing.isNotEmpty() && offsetPx < 0) {
                     Row(Modifier.align(Alignment.CenterEnd).width(revealedDp).fillMaxHeight()) {
                         trailing.forEach { action ->
-                            SwipeButton(action, endSlot, Modifier.weight(1f).fillMaxHeight(), enabled = !dragging && reveal != 0f) {
+                            SwipeButton(action, endSlot, Modifier.weight(1f).fillMaxHeight(), enabled = enabled && !dragging && reveal != 0f) {
                                 reveal = 0f
                                 onOpenChange(false)
                                 action.onClick()
@@ -2911,7 +2943,8 @@ internal fun SwipeActions(
                 .fillMaxWidth()
                 .offset { IntOffset(if (rtl) -offsetPx else offsetPx, 0) }
                 .background(homePageColor())
-                .pointerInput(startMax, endMax, rtl) {
+                .pointerInput(enabled, startMax, endMax, rtl) {
+                    if (!enabled) return@pointerInput
                     var startReveal = 0f
                     try {
                         detectHorizontalDragGestures(
@@ -2948,7 +2981,7 @@ internal fun SwipeActions(
         ) {
             content(revealedWidthPx > 0)
             // While revealed, a tap on the row only closes the actions.
-            if (reveal != 0f) {
+            if (enabled && reveal != 0f) {
                 Box(
                     Modifier
                         .matchParentSize()

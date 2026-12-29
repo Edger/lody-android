@@ -958,14 +958,19 @@ object ChatListModel {
     }
 
     /**
-     * Hides the nested chats of [folded] openers and summarizes children separately.
+     * Hides the nested chats of [folded] openers (except those in [keepingChildren] during
+     * collapse animations) and summarizes children separately.
      */
-    fun fold(chats: List<ChatItem>, folded: Set<String>): List<ChatItem> {
+    fun fold(
+        chats: List<ChatItem>,
+        folded: Set<String>,
+        keepingChildren: Set<String> = emptySet(),
+    ): List<ChatItem> {
         if (folded.isEmpty()) return chats
         val family = chats.filter { it.nestedUnder in folded }.groupBy { it.nestedUnder }
         return chats.mapNotNull { chat ->
             when {
-                chat.nestedUnder in folded -> null
+                chat.nestedUnder in folded && chat.nestedUnder !in keepingChildren -> null
                 chat.treeParent && chat.id in folded -> family[chat.id].orEmpty().let { kids ->
                     val lead = FOLDED_PRIORITY.firstNotNullOfOrNull { wanted -> kids.firstOrNull { it.attention == wanted } }
                         ?: kids.firstOrNull()
