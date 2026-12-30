@@ -1571,6 +1571,7 @@ internal fun UserTurn(
                                             fileName = file.fileName,
                                             sizeBytes = file.sizeBytes,
                                             mimeType = file.mimeType,
+                                            remoteCoverKey = files?.videoCoverKey(file),
                                             modifier = cardModifier,
                                         )
                                     } else {
