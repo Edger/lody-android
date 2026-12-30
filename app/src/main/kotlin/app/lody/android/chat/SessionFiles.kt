@@ -402,6 +402,11 @@ internal object SessionFiles {
         return File(root, UUID.randomUUID().toString())
     }
 
+    /** Deletes all downloaded/transited session files under `cacheDir/session-files`. */
+    fun clearCache(context: Context) {
+        runCatching { File(context.cacheDir, "session-files").deleteRecursively() }
+    }
+
     fun uri(context: Context, file: File) = FileProvider.getUriForFile(context, "${context.packageName}.images", file)
 
     fun share(context: Context, file: File, mime: String) {
@@ -427,11 +432,18 @@ class SessionFileOpener internal constructor(
 ) {
     /** The uploaded attachment currently previewed in [SessionFileAttachmentSheet]. */
     internal var preview by mutableStateOf<PreviewableSessionFile?>(null)
+    /** The uploaded video attachment currently opened in [SessionVideoPlayer]. */
+    var videoPreview by mutableStateOf<SessionFileRef?>(null)
     /** Files being downloaded for another app, by id. */
     var busy by mutableStateOf(emptySet<String>())
         private set
 
     fun open(file: SessionFileRef) {
+        if (file.video) {
+            if (!file.downloadable) { toast(SessionFileError.Pending.message); return }
+            videoPreview = file
+            return
+        }
         file.asPreviewable()?.let { preview = it; return }
         if (file.id in busy) return
         if (!file.downloadable) { toast(SessionFileError.Pending.message); return }

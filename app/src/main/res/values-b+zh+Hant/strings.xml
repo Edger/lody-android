@@ -2656,4 +2656,15 @@
 
     <string name="e2ee_history_audit_mismatch">加密鏈驗證不符：伺服器回傳的歷史記錄與本裝置已驗證狀態不一致。</string>
     <string name="e2ee_history_audit_network_failed">無法連線伺服器完成驗證，請檢查網路後重試。</string>
+
+    <string name="chat_video_downloading">正在下載…</string>
+    <string name="chat_video_play">播放影片</string>
+    <string name="chat_video_pause">暫停影片</string>
+    <string name="chat_video_replay">重播影片</string>
+    <string name="chat_video_speed">播放速度</string>
+    <string name="chat_video_mute">靜音</string>
+    <string name="chat_video_unmute">取消靜音</string>
+    <string name="chat_video_open_external">外部開啟</string>
+    <string name="chat_video_playback_failed">無法播放此影片</string>
+    <string name="chat_video_unsupported_format">此裝置不支援該影片格式</string>
 </resources>

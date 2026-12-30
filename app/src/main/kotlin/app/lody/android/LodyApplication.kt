@@ -349,6 +349,8 @@ open class LodyApplication : Application(), coil3.SingletonImageLoader.Factory {
             pendingIncomingShare.value = null
             app.lody.android.chat.ComposerDrafts.clear(this)
             SessionAttachmentUploads.clearImports(this)
+            applicationScope.launch(Dispatchers.IO) { app.lody.android.chat.SessionFiles.clearCache(this@LodyApplication) }
+            app.lody.android.images.LocalVideoDurationCache.clear()
             app.lody.android.chat.ChatShareImageExporter.clearCache(this)
             initializedImageLoader?.memoryCache?.clear()
             app.lody.android.home.AIUsageState.clearCache()
@@ -363,16 +365,22 @@ open class LodyApplication : Application(), coil3.SingletonImageLoader.Factory {
         }
         e2eeStore.onHardLockRequested = { workspaceId, reason ->
             initializedImageLoader?.memoryCache?.clear()
+            app.lody.android.images.LocalVideoDurationCache.clear()
+            applicationScope.launch(Dispatchers.IO) { app.lody.android.chat.SessionFiles.clearCache(this@LodyApplication) }
             runtimeOwner.lockE2ee(workspaceId, reason)
         }
         account.onEncryptedMembershipMissing = { id ->
             try {
                 workspaceModePins.genesisHash(id)?.let { sealedNotificationKeys.remove(it) }
             } finally {
+                initializedImageLoader?.memoryCache?.clear()
+                app.lody.android.images.LocalVideoDurationCache.clear()
+                applicationScope.launch(Dispatchers.IO) { app.lody.android.chat.SessionFiles.clearCache(this@LodyApplication) }
                 e2eeStore.lockWorkspace(id, "membership_unconfirmed")
             }
         }
         account.onClearLocal = {
+            applicationScope.launch(Dispatchers.IO) { app.lody.android.chat.SessionFiles.clearCache(this@LodyApplication) }
             try {
                 app.lody.android.images.clearLodyImageCaches(this)
             } catch (cancelled: CancellationException) {
@@ -385,6 +393,7 @@ open class LodyApplication : Application(), coil3.SingletonImageLoader.Factory {
             if (::cloudMachines.isInitialized) cloudMachines.handleWorkspaceModeChanged()
             if (::liveActivities.isInitialized) liveActivities.onWorkspaceModeDegraded()
             initializedImageLoader?.memoryCache?.clear()
+            applicationScope.launch(Dispatchers.IO) { app.lody.android.chat.SessionFiles.clearCache(this@LodyApplication) }
             app.lody.android.images.clearLodyImageCaches(this)
         }
         app.lody.android.chat.ChatShareImageExporter.pruneStaleCache(this)

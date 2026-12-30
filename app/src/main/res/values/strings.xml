@@ -2717,4 +2717,15 @@
 
     <string name="e2ee_history_audit_mismatch">Ledger verification mismatch. The server history did not match this device’s verified state.</string>
     <string name="e2ee_history_audit_network_failed">Could not reach the server to verify history. Check your connection and retry.</string>
+
+    <string name="chat_video_downloading">Downloading…</string>
+    <string name="chat_video_play">Play video</string>
+    <string name="chat_video_pause">Pause video</string>
+    <string name="chat_video_replay">Replay video</string>
+    <string name="chat_video_speed">Playback speed</string>
+    <string name="chat_video_mute">Mute</string>
+    <string name="chat_video_unmute">Unmute</string>
+    <string name="chat_video_open_external">Open externally</string>
+    <string name="chat_video_playback_failed">Can’t play this video</string>
+    <string name="chat_video_unsupported_format">This device does not support this video format</string>
 </resources>

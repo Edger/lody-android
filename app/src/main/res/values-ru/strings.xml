@@ -2776,4 +2776,15 @@
 
     <string name="e2ee_history_audit_mismatch">Несоответствие при проверке цепочки. История сервера не совпадает с проверенным состоянием этого устройства.</string>
     <string name="e2ee_history_audit_network_failed">Не удалось связаться с сервером для проверки истории. Проверьте подключение и повторите попытку.</string>
+
+    <string name="chat_video_downloading">Загрузка…</string>
+    <string name="chat_video_play">Воспроизвести видео</string>
+    <string name="chat_video_pause">Приостановить видео</string>
+    <string name="chat_video_replay">Повторить видео</string>
+    <string name="chat_video_speed">Скорость воспроизведения</string>
+    <string name="chat_video_mute">Выключить звук</string>
+    <string name="chat_video_unmute">Включить звук</string>
+    <string name="chat_video_open_external">Открыть в другом приложении</string>
+    <string name="chat_video_playback_failed">Не удаётся воспроизвести видео</string>
+    <string name="chat_video_unsupported_format">Это устройство не поддерживает данный формат видео</string>
 </resources>

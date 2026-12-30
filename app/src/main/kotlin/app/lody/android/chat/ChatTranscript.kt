@@ -1481,6 +1481,8 @@ internal fun UserTurn(
                             verticalArrangement = Arrangement.spacedBy(LodySpacing.xs),
                         ) {
                             val files = LocalSessionFiles.current
+                            val localVideoPlayer = LocalVideoPlayer.current
+                            val localContext = androidx.compose.ui.platform.LocalContext.current
                             val onEditMessage = if (entry.id == actions.editable && entry.quotes.isEmpty()) {
                                 { actions.edit(entry.id) }
                             } else {
@@ -1501,6 +1503,8 @@ internal fun UserTurn(
                             entry.attachments.forEach { attachment ->
                                 val image = attachment.turnImage
                                 val local = attachment.localUri
+                                val isLocalVideo = local != null && !attachment.image &&
+                                    SessionFiles.isVideo(SessionFileRef("", attachment.name, mimeType = attachment.mimeType))
                                 if (image != null) {
                                     // Open by position: structurally equal images must not all page to the first.
                                     val index = picture++
@@ -1513,26 +1517,81 @@ internal fun UserTurn(
                                         onClick = { localViewer = index },
                                         onEditMessage = onEditMessage,
                                     )
-                                } else {
-                                    val file = attachment.file
-                                    val chipModifier = when {
-                                        files != null && file != null && !hasBubble -> Modifier
-                                            .clip(RoundedCornerShape(LodyRadius.md))
+                                } else if (isLocalVideo) {
+                                    val localUriString = local!!
+                                    val parsedLocalUri = remember(localUriString) { android.net.Uri.parse(localUriString) }
+                                    val openLocal = {
+                                        localVideoPlayer?.invoke(
+                                            VideoPlayerTarget.Local(
+                                                uri = parsedLocalUri,
+                                                fileName = attachment.name,
+                                                mimeType = attachment.mimeType.orEmpty(),
+                                            ),
+                                        )
+                                    }
+                                    val cardModifier = when {
+                                        localVideoPlayer != null && !hasBubble -> Modifier
+                                            .clip(RoundedCornerShape(LodyRadius.lg))
                                             .combinedClickable(
                                                 role = Role.Button,
-                                                onClick = { files.open(file) },
+                                                onClick = { openLocal() },
                                                 onLongClick = openMenu,
                                             )
-                                        files != null && file != null -> Modifier
-                                            .clip(RoundedCornerShape(LodyRadius.md))
-                                            .clickable(role = Role.Button) { files.open(file) }
+                                        localVideoPlayer != null -> Modifier
+                                            .clip(RoundedCornerShape(LodyRadius.lg))
+                                            .clickable(role = Role.Button) { openLocal() }
                                         else -> fallbackChipModifier
                                     }
-                                    AttachmentChip(
-                                        attachment.name, attachment.image,
-                                        chipModifier,
-                                        trailing = if (files != null && file != null && file.id in files.busy) ({ app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm)) }) else null,
+                                    VideoAttachmentCard(
+                                        fileName = attachment.name,
+                                        sizeBytes = null,
+                                        mimeType = attachment.mimeType,
+                                        localUri = parsedLocalUri,
+                                        isSending = entry.delivery == Delivery.Sending,
+                                        modifier = cardModifier,
                                     )
+                                } else {
+                                    val file = attachment.file
+                                    if (file != null && file.video) {
+                                        val cardModifier = when {
+                                            files != null && !hasBubble -> Modifier
+                                                .clip(RoundedCornerShape(LodyRadius.lg))
+                                                .combinedClickable(
+                                                    role = Role.Button,
+                                                    onClick = { files.open(file) },
+                                                    onLongClick = openMenu,
+                                                )
+                                            files != null -> Modifier
+                                                .clip(RoundedCornerShape(LodyRadius.lg))
+                                                .clickable(role = Role.Button) { files.open(file) }
+                                            else -> fallbackChipModifier
+                                        }
+                                        VideoAttachmentCard(
+                                            fileName = file.fileName,
+                                            sizeBytes = file.sizeBytes,
+                                            mimeType = file.mimeType,
+                                            modifier = cardModifier,
+                                        )
+                                    } else {
+                                        val chipModifier = when {
+                                            files != null && file != null && !hasBubble -> Modifier
+                                                .clip(RoundedCornerShape(LodyRadius.md))
+                                                .combinedClickable(
+                                                    role = Role.Button,
+                                                    onClick = { files.open(file) },
+                                                    onLongClick = openMenu,
+                                                )
+                                            files != null && file != null -> Modifier
+                                                .clip(RoundedCornerShape(LodyRadius.md))
+                                                .clickable(role = Role.Button) { files.open(file) }
+                                            else -> fallbackChipModifier
+                                        }
+                                        AttachmentChip(
+                                            attachment.name, attachment.image,
+                                            chipModifier,
+                                            trailing = if (files != null && file != null && file.id in files.busy) ({ app.lody.android.designsystem.LodyLoadingIndicator(Modifier.size(LodyIconSize.sm)) }) else null,
+                                        )
+                                    }
                                 }
                             }
                         }
