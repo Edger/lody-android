@@ -63,6 +63,9 @@ open class LodyApplication : Application(), coil3.SingletonImageLoader.Factory {
             account = account,
             workspaceModePins = if (::workspaceModePins.isInitialized) workspaceModePins else null,
             e2eeStore = if (::e2eeStore.isInitialized) e2eeStore else null,
+            encryptedHttp = app.lody.android.e2ee.EncryptedAttachmentHttp(
+                chunkCache = app.lody.android.chat.SessionVideoCache.encryptedChunkCache(this),
+            ),
         ).also { initializedImageLoader = it }
 
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -332,6 +335,9 @@ open class LodyApplication : Application(), coil3.SingletonImageLoader.Factory {
                 account.withVerifiedAccount(scope) { credential -> credential.token }
             },
             plaintextHttp = SessionFileHttp(),
+            encryptedHttp = app.lody.android.e2ee.EncryptedAttachmentHttp(
+                chunkCache = app.lody.android.chat.SessionVideoCache.encryptedChunkCache(this),
+            ),
             authSnapshotProvider = { account.authSnapshot() },
         )
         val credentialStore = KeystoreCredentialStore(this)
