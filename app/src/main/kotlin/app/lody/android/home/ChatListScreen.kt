@@ -3270,7 +3270,7 @@ internal fun SectionTitle(
  * the title and trailing marks (status, PR or age, avatar). iOS counterpart: `ChatRowContent`.
  *
  * [expanded] is set on a row with nested chats: whether they are shown. When not in archive
- * multi-selection, a full-width summary bar sits 6 dp below the opener's content with a 5 dp
+ * multi-selection, a full-width summary bar sits 10 dp below the opener's content with a 5 dp
  * upward caret at `x = 28 dp`. Expanded, nested rows step in to `28 dp` and draw a continuous
  * 2 dp vertical rail aligned to `16 dp` (`16..18 dp`) with rounded top/bottom caps.
  */
@@ -3345,8 +3345,8 @@ private fun ChatRow(
             modifier = Modifier
                 .fillMaxWidth()
                 // Child rows sit on the 40 dp control height, as on iOS (`LodySize.controlMd`).
-                // Openers with a summary bar keep a 2 dp bottom inset so the bar's 4 dp top hit
-                // padding completes the 6 dp gap while keeping the opener's hit area comfortable.
+                // Openers with a summary bar keep an 8 dp bottom inset so the bar's 2 dp top hit
+                // padding completes the 10 dp gap while keeping the single-line opener hit area at 42 dp.
                 .then(if (!showSummaryBar) Modifier.heightIn(min = if (nested) LodySize.controlMd else LodySize.listRow) else Modifier)
                 .then(
                     if (press != null && editing == null) {
@@ -3903,9 +3903,9 @@ private val ChildRailStartX = LodyLayout.screenPaddingX
 private val ChildRailBottomCapInset = LodySpacing.sm + LodySpacing.xxs
 private val CaretOffsetX = LodySpacing.md
 private val TreeParentTopPad = LodySpacing.md
-private val TreeParentBottomPad = LodySpacing.xxs
+private val TreeParentBottomPad = LodySpacing.sm
 private val TreeSummaryHeight = LodySize.controlXs
-private val TreeSummaryHitTopPad = LodySpacing.xs
+private val TreeSummaryHitTopPad = LodySpacing.xxs
 private val TreeSummaryHitBottomPad = LodySpacing.sm
 private val TreeSummaryHitHeight = TreeSummaryHeight + TreeSummaryHitTopPad + TreeSummaryHitBottomPad
 private val TreeSummaryPaddingX = LodyLayout.listRowPaddingY
