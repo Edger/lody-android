@@ -321,6 +321,7 @@ open class LodyApplication : Application(), coil3.SingletonImageLoader.Factory {
             )
         }
         sessionFiles = ModeAwareSessionFileReader(
+            context = this,
             workspaceMode = workspaceModePins::mode,
             pins = workspaceModePins,
             e2eeReady = { wsId -> e2eeStore.isReady(wsId) },
@@ -331,6 +332,7 @@ open class LodyApplication : Application(), coil3.SingletonImageLoader.Factory {
                 account.withVerifiedAccount(scope) { credential -> credential.token }
             },
             plaintextHttp = SessionFileHttp(),
+            authSnapshotProvider = { account.authSnapshot() },
         )
         val credentialStore = KeystoreCredentialStore(this)
         val authApi = CloudAuthHttp(workspaceModePins, { getString(R.string.auth_unnamed_account) }, OkHttpAuthTransport())

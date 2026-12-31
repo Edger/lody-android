@@ -122,6 +122,7 @@ import app.lody.android.designsystem.LodyDropdownMenu
 import app.lody.android.designsystem.LodyDropdownMenuItem
 import app.lody.android.designsystem.LodyGlassCapsuleButton
 import app.lody.android.designsystem.LodyIconSize
+import app.lody.android.designsystem.LodyIcons
 import app.lody.android.designsystem.LodyLoadingIndicator
 import app.lody.android.designsystem.LodyMenuIcons
 import app.lody.android.designsystem.LodyOpacity
@@ -134,8 +135,15 @@ import app.lody.android.designsystem.lodyBackdropSource
 import app.lody.android.designsystem.lodyFloatingCapsule
 import app.lody.android.designsystem.lodyFloatingSurface
 import app.lody.android.designsystem.rememberLodyBackdrop
+import app.lody.android.images.LocalVideoCoverRequest
+import app.lody.android.images.LocalVideoDurationCache
+import app.lody.android.images.lodyImageLoader
 import app.lody.android.runtime.ReadBackoffPolicy
 import app.lody.android.runtime.isRetryableRead
+import coil3.annotation.ExperimentalCoilApi
+import coil3.disk.DiskCache
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -210,7 +218,7 @@ internal enum class VideoPlayerScreenPhase {
 
 internal fun resolveVideoPlayerScreenPhase(
     isLocal: Boolean,
-    downloadState: AutoRefreshState<File, SessionFileError>?,
+    downloadState: AutoRefreshState<*, SessionFileError>?,
     hasPlaybackError: Boolean,
 ): VideoPlayerScreenPhase {
     if (!isLocal) {
@@ -306,11 +314,15 @@ internal class SessionVideoPlayerState(context: Context) {
         })
     }
 
-    fun setSource(uri: Uri) {
+    fun setSource(uri: Uri, mimeType: String?) {
         if (loadedUri == uri) return
         loadedUri = uri
         playbackError = null
-        player.setMediaItem(MediaItem.fromUri(uri))
+        val item = MediaItem.Builder()
+            .setUri(uri)
+            .apply { mimeType?.takeIf { it.isNotBlank() }?.let { setMimeType(it) } }
+            .build()
+        player.setMediaItem(item)
         player.prepare()
         player.playWhenReady = true
     }
@@ -417,6 +429,7 @@ private val VideoSpeedMenuMinMaxHeight = 120.dp
 private val VideoCompactViewportHeight = 480.dp
 private val VideoSpeedMenuVerticalOffset = LodySpacing.sm + LodySize.controlSm + LodySpacing.xs + LodySpacing.xs
 
+@kotlin.OptIn(ExperimentalCoilApi::class)
 @OptIn(UnstableApi::class)
 @Composable
 internal fun SessionVideoPlayer(
@@ -448,6 +461,7 @@ internal fun SessionVideoPlayer(
             }
 
             val context = LocalContext.current
+            val imageLoader = lodyImageLoader()
             val coroutines = rememberCoroutineScope()
             val cleanupScope = remember(opener) {
                 opener?.coroutines ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -459,11 +473,17 @@ internal fun SessionVideoPlayer(
                 directory?.let { AttachmentSheetResources(it, cleanupScope) }
             }
             val playerState = remember(context) { SessionVideoPlayerState(context) }
+            var activeSnapshot by remember(target) { mutableStateOf<DiskCache.Snapshot?>(null) }
 
-            // Release ExoPlayer synchronously on the main thread before async temp dir cleanup.
+            // Release ExoPlayer synchronously on the main thread before closing any DiskCache snapshot
+            // or deleting any ephemeral temporary directory.
             DisposableEffect(playerState, resources) {
                 onDispose {
                     playerState.release()
+                    activeSnapshot?.let { snap ->
+                        runCatching { snap.close() }
+                        activeSnapshot = null
+                    }
                     resources?.dispose()
                 }
             }
@@ -481,7 +501,7 @@ internal fun SessionVideoPlayer(
             }
 
             val remoteRef = (target as? VideoPlayerTarget.Remote)?.ref
-            val download = rememberAutoRefresh(
+            val download = rememberAutoRefresh<ResolvedRemoteVideo, SessionFileError>(
                 target,
                 enabled = remoteRef != null && opener != null,
                 policy = ReadBackoffPolicy.Media,
@@ -499,21 +519,57 @@ internal fun SessionVideoPlayer(
                     SessionFileError.Invalid,
                     retryable = false,
                 )
-                val downloaded = opener!!.download(ref, dir)
+                val downloaded = opener!!.downloadVideo(ref, dir)
                 AutoRefreshOutcome.Ready(downloaded)
             }
 
-            val readyFile: File? = when (target) {
+            val readyResolved: ResolvedRemoteVideo? = when (target) {
                 is VideoPlayerTarget.Remote -> (download.state as? AutoRefreshState.Ready)?.value
                 is VideoPlayerTarget.Local -> null
             }
+            LaunchedEffect(readyResolved) {
+                val nextSnap = (readyResolved as? ResolvedRemoteVideo.Cached)?.snapshot
+                val prev = activeSnapshot
+                if (prev != null && prev !== nextSnap) {
+                    runCatching { prev.close() }
+                }
+                activeSnapshot = nextSnap
+
+                val e2eeEphemeral = readyResolved as? ResolvedRemoteVideo.Ephemeral
+                val e2eeCoverKey = e2eeEphemeral?.e2eeCoverKey
+                if (e2eeCoverKey != null) {
+                    withContext(Dispatchers.IO) {
+                        val fileUri = Uri.fromFile(e2eeEphemeral.file)
+                        val coverRequest = ImageRequest.Builder(context.applicationContext)
+                            .data(LocalVideoCoverRequest(fileUri))
+                            .memoryCacheKey(e2eeCoverKey)
+                            .diskCachePolicy(CachePolicy.DISABLED)
+                            .memoryCachePolicy(CachePolicy.ENABLED)
+                            .build()
+                        val result = try {
+                            imageLoader.execute(coverRequest)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Throwable) {
+                            null
+                        }
+                        if (result is coil3.request.SuccessResult) {
+                            LocalVideoDurationCache.get(fileUri.toString())?.let { durationMs ->
+                                LocalVideoDurationCache.put(e2eeCoverKey, durationMs)
+                            }
+                            SessionVideoCache.markReady(e2eeCoverKey)
+                        }
+                    }
+                }
+            }
+            val readyFile: File? = readyResolved?.file
             val mediaUri: Uri? = when (target) {
                 is VideoPlayerTarget.Remote -> readyFile?.let { Uri.fromFile(it) }
                 is VideoPlayerTarget.Local -> target.uri
             }
 
-            LaunchedEffect(mediaUri) {
-                mediaUri?.let { playerState.setSource(it) }
+            LaunchedEffect(mediaUri, target.mimeType) {
+                mediaUri?.let { playerState.setSource(it, target.mimeType) }
             }
 
             val phase = resolveVideoPlayerScreenPhase(
@@ -525,16 +581,29 @@ internal fun SessionVideoPlayer(
             val saveLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument(target.mimeType),
             ) { uri ->
-                val sourceFile = readyFile ?: return@rememberLauncherForActivityResult
+                val resolved = readyResolved ?: return@rememberLauncherForActivityResult
                 val res = resources ?: return@rememberLauncherForActivityResult
                 if (uri == null) return@rememberLauncherForActivityResult
                 res.launchSave {
                     val saved = withContext(Dispatchers.IO) {
-                        runCatching {
-                            context.contentResolver.openOutputStream(uri)?.use { output ->
-                                sourceFile.inputStream().use { it.copyTo(output) }
-                            } != null
-                        }.getOrDefault(false)
+                        when (resolved) {
+                            is ResolvedRemoteVideo.Cached -> {
+                                SessionVideoCache.openSnapshot(context, resolved.cacheKey)?.use { snap ->
+                                    runCatching {
+                                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                                            snap.data.toFile().inputStream().use { it.copyTo(output) }
+                                        } != null
+                                    }.getOrDefault(false)
+                                } ?: false
+                            }
+                            is ResolvedRemoteVideo.Ephemeral -> {
+                                runCatching {
+                                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                                        resolved.file.inputStream().use { it.copyTo(output) }
+                                    } != null
+                                }.getOrDefault(false)
+                            }
+                        }
                     }
                     Toast.makeText(
                         context,
@@ -547,9 +616,22 @@ internal fun SessionVideoPlayer(
             fun shareVideo() {
                 when (target) {
                     is VideoPlayerTarget.Remote -> {
-                        val file = readyFile ?: return
-                        resources?.markShared()
-                        SessionFiles.share(context, file, target.mimeType)
+                        when (val resolved = readyResolved ?: return) {
+                            is ResolvedRemoteVideo.Cached -> {
+                                copyCachedVideoToSessionFilesAndLaunch(
+                                    context = context,
+                                    scope = coroutines,
+                                    cacheKey = resolved.cacheKey,
+                                    fileName = target.fileName,
+                                    mimeType = target.mimeType,
+                                    share = true,
+                                )
+                            }
+                            is ResolvedRemoteVideo.Ephemeral -> {
+                                resources?.markShared()
+                                SessionFiles.share(context, resolved.file, target.mimeType)
+                            }
+                        }
                     }
                     is VideoPlayerTarget.Local -> {
                         shareLocalVideo(
@@ -566,10 +648,23 @@ internal fun SessionVideoPlayer(
             fun openExternally() {
                 when (target) {
                     is VideoPlayerTarget.Remote -> {
-                        val file = readyFile ?: return
-                        resources?.markShared()
-                        val uri = SessionFiles.uri(context, file)
-                        launchExternalVideoView(context, uri, target.mimeType, file.name)
+                        when (val resolved = readyResolved ?: return) {
+                            is ResolvedRemoteVideo.Cached -> {
+                                copyCachedVideoToSessionFilesAndLaunch(
+                                    context = context,
+                                    scope = coroutines,
+                                    cacheKey = resolved.cacheKey,
+                                    fileName = target.fileName,
+                                    mimeType = target.mimeType,
+                                    share = false,
+                                )
+                            }
+                            is ResolvedRemoteVideo.Ephemeral -> {
+                                resources?.markShared()
+                                val uri = SessionFiles.uri(context, resolved.file)
+                                launchExternalVideoView(context, uri, target.mimeType, resolved.file.name)
+                            }
+                        }
                     }
                     is VideoPlayerTarget.Local -> {
                         openLocalVideoExternally(
@@ -1217,7 +1312,7 @@ private fun VideoTopBar(
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        LodyMenuIcons.ArrowUpRightSquare,
+                                        LodyIcons.ExternalLink,
                                         contentDescription = null,
                                         modifier = Modifier.size(LodyIconSize.md),
                                     )
@@ -1598,6 +1693,41 @@ private fun openLocalVideoExternally(
                 mimeType = mimeType,
                 share = false,
             )
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalCoilApi::class)
+private fun copyCachedVideoToSessionFilesAndLaunch(
+    context: Context,
+    scope: CoroutineScope,
+    cacheKey: String,
+    fileName: String,
+    mimeType: String,
+    share: Boolean,
+) {
+    scope.launch {
+        val copied = withContext(Dispatchers.IO) {
+            SessionVideoCache.openSnapshot(context, cacheKey)?.use { snap ->
+                runCatching {
+                    val dir = SessionFiles.directory(context).apply { mkdirs() }
+                    val target = File(dir, SessionFiles.safeName(fileName))
+                    snap.data.toFile().inputStream().use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (target.length() > 0L) target else {
+                        target.delete()
+                        null
+                    }
+                }.getOrNull()
+            }
+        }
+        if (copied == null) {
+            Toast.makeText(context, R.string.chat_file_error_unavailable, Toast.LENGTH_SHORT).show()
+        } else if (share) {
+            SessionFiles.share(context, copied, mimeType)
+        } else {
+            launchExternalVideoView(context, SessionFiles.uri(context, copied), mimeType, copied.name)
         }
     }
 }
