@@ -347,6 +347,7 @@ fun AgentFileCard(item: TurnItem.File, modifier: Modifier = Modifier) {
             fileName = item.fileName,
             sizeBytes = item.sizeBytes,
             mimeType = ref.mimeType,
+            remoteCoverKey = files?.videoCoverKey(ref),
             modifier = modifier
                 .padding(horizontal = TranscriptMargin)
                 .padding(bottom = LodySpacing.md)

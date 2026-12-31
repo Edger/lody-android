@@ -22,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,6 +46,8 @@ import app.lody.android.designsystem.LodySize
 import app.lody.android.designsystem.LodySpacing
 import app.lody.android.designsystem.LodyStroke
 import app.lody.android.designsystem.LodyTheme
+import app.lody.android.images.CachedVideoCoverRequest
+import app.lody.android.images.E2eeMemoryVideoCoverRequest
 import app.lody.android.images.LocalVideoCoverRequest
 import app.lody.android.images.LocalVideoDurationCache
 import app.lody.android.images.lodyImageLoader
@@ -52,6 +55,8 @@ import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal fun scaleDownVideoBitmap(bitmap: Bitmap, maxSide: Int): Bitmap? {
     val width = bitmap.width
@@ -82,6 +87,7 @@ internal fun VideoAttachmentCard(
     mimeType: String?,
     modifier: Modifier = Modifier,
     localUri: Uri? = null,
+    remoteCoverKey: RemoteVideoCoverKey? = null,
     isSending: Boolean = false,
 ) {
     val colors = LodyTheme.colors
@@ -96,24 +102,63 @@ internal fun VideoAttachmentCard(
     val sendingLabel = stringResource(R.string.chat_delivery_sending)
     val cardDescription = if (isSending) "$openLabel, $sendingLabel" else openLabel
 
-    val painter = if (localUri != null) {
-        val request = remember(localUri, context) {
+    val initialReady = remember(remoteCoverKey?.id) {
+        remoteCoverKey != null && SessionVideoCache.isReady(remoteCoverKey.id)
+    }
+    val isRemoteReady by remember(remoteCoverKey?.id) {
+        if (remoteCoverKey == null) {
+            kotlinx.coroutines.flow.flowOf(false)
+        } else {
+            SessionVideoCache.readyKeys
+                .map { remoteCoverKey.id in it }
+                .distinctUntilChanged()
+        }
+    }.collectAsState(initial = initialReady)
+
+    val coverRequest = when {
+        localUri != null -> remember(localUri, context) {
             ImageRequest.Builder(context)
                 .data(LocalVideoCoverRequest(localUri))
                 .diskCachePolicy(CachePolicy.DISABLED)
                 .build()
         }
+        remoteCoverKey is RemoteVideoCoverKey.Plaintext -> remember(remoteCoverKey.cacheKey, isRemoteReady, context) {
+            ImageRequest.Builder(context)
+                .data(CachedVideoCoverRequest(remoteCoverKey.cacheKey))
+                .memoryCacheKey("video-cover:${remoteCoverKey.cacheKey}")
+                .diskCachePolicy(CachePolicy.DISABLED)
+                .build()
+        }
+        remoteCoverKey is RemoteVideoCoverKey.E2ee && isRemoteReady -> remember(remoteCoverKey.memoryKey, context) {
+            ImageRequest.Builder(context)
+                .data(E2eeMemoryVideoCoverRequest(remoteCoverKey.memoryKey))
+                .memoryCacheKey(remoteCoverKey.memoryKey)
+                .memoryCachePolicy(CachePolicy.READ_ONLY)
+                .diskCachePolicy(CachePolicy.DISABLED)
+                .networkCachePolicy(CachePolicy.DISABLED)
+                .build()
+        }
+        else -> null
+    }
+    val painter = coverRequest?.let { req ->
         rememberAsyncImagePainter(
-            model = request,
+            model = req,
             imageLoader = lodyImageLoader(),
             contentScale = ContentScale.Crop,
         )
-    } else {
-        null
+    }
+    LaunchedEffect(painter, isRemoteReady) {
+        if (isRemoteReady && painter != null && painter.state.value !is AsyncImagePainter.State.Success) {
+            painter.restart()
+        }
     }
     val painterState = painter?.state?.collectAsState()?.value
-    val durationMs = if (localUri != null && painterState is AsyncImagePainter.State.Success) {
-        LocalVideoDurationCache.get(localUri.toString())
+    val durationMs = if (painterState is AsyncImagePainter.State.Success) {
+        when {
+            localUri != null -> LocalVideoDurationCache.get(localUri.toString())
+            remoteCoverKey != null -> LocalVideoDurationCache.get(remoteCoverKey.id)
+            else -> null
+        }
     } else {
         null
     }
