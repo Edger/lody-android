@@ -68,6 +68,11 @@ class SessionVideoPlayerTest {
         assertFalse(k1 == k2)
         assertFalse(k1 == k3)
 
+        val c1 = SessionVideoCache.e2eeChunkKey("w1", "s1", "file", "p1")
+        val c2 = SessionVideoCache.e2eeChunkKey("w1", "s1", "image", "p1")
+        assertTrue(c1.startsWith("ec_"))
+        assertFalse(c1 == c2)
+
         val m1 = SessionVideoCache.e2eeCoverMemoryKey("a1", "w1", "s1", "f1")
         assertTrue(m1.startsWith("em_"))
         assertFalse(m1 == k1)
@@ -102,6 +107,105 @@ class SessionVideoPlayerTest {
         assertNull(SessionVideoCache.openSnapshot(context, key))
     }
 
+    @OptIn(ExperimentalCoilApi::class)
+    @Test
+    fun encryptedAttachmentHttpCachesVerifiedChunksAndRecoversFromTamper() = runTest {
+        val tempDir = Files.createTempDirectory("e2ee-chunk-cache-test").toFile()
+        val server = MockWebServer()
+        server.start()
+        try {
+            val diskCache = DiskCache.Builder()
+                .directory(tempDir.resolve("disk").toOkioPath())
+                .maxSizeBytes(10L * 1024 * 1024)
+                .build()
+            val chunkCache = CoilEncryptedChunkCache(diskCache)
+            val pins = WorkspaceModePins(tempDir.resolve("pins.json"))
+            pins.observe("ws-e2ee", WorkspaceContentMode.E2EE, "g1")
+
+            val rawKey = ByteArray(32) { (it + 1).toByte() }
+            val secretKey = SecretKeySpec(rawKey, "AES")
+            val plain = "hello-e2ee-video-chunk-data".toByteArray()
+            val resourceId = "00112233445566778899aabbccddeeff"
+            val manifest = E2eeAttachmentManifest(
+                v = 1,
+                resourceId = resourceId,
+                kind = E2eeAttachmentManifest.Kind.FILE,
+                fileName = "clip.mp4",
+                mimeType = "video/mp4",
+                sizeBytes = plain.size.toLong(),
+                key = E2eeAttachmentCrypto.hexEncode(rawKey),
+                parts = listOf("part-0"),
+            )
+            val aad = E2eeAttachmentCrypto.buildAad(
+                workspaceId = "ws-e2ee",
+                sessionId = "s-1",
+                resourceId = resourceId,
+                kind = manifest.kind.wire,
+                sizeBytes = manifest.sizeBytes,
+                fileName = manifest.fileName,
+                mimeType = manifest.mimeType,
+                chunkBytes = E2eeAttachmentCrypto.CHUNK_BYTES,
+                index = 0,
+            )
+            val sealed = E2eeAttachmentCrypto.encryptChunk(
+                secretKey,
+                E2eeAttachmentCrypto.nonceForChunk(0),
+                aad,
+                plain,
+            )
+
+            val http = EncryptedAttachmentHttp(
+                callFactory = OkHttpClient(),
+                workerBase = server.url("/").toString(),
+                chunkCache = chunkCache,
+            )
+
+            // 1. Cache miss -> downloads once, decrypts, and caches verified ciphertext.
+            server.enqueue(MockResponse().setResponseCode(200).setBody(okio.Buffer().write(sealed)))
+            val out1 = ByteArrayOutputStream()
+            http.downloadEncryptedToStream("ws-e2ee", "s-1", manifest, out1, pins) { "tok" }
+            assertEquals(plain.toList(), out1.toByteArray().toList())
+            assertEquals(1, server.requestCount)
+
+            // 2. Cache hit -> 0 network requests.
+            val out2 = ByteArrayOutputStream()
+            http.downloadEncryptedToStream("ws-e2ee", "s-1", manifest, out2, pins) { "tok" }
+            assertEquals(plain.toList(), out2.toByteArray().toList())
+            assertEquals(1, server.requestCount)
+
+            // 3. Tampered ciphertext in cache -> GCM auth fails -> remove + re-fetch from network.
+            val cacheKey = chunkCache.chunkKey("ws-e2ee", "s-1", manifest.kind.wire, "part-0")
+            val tampered = sealed.clone().apply { this[0] = (this[0].toInt() xor 0xFF).toByte() }
+            chunkCache.write(cacheKey, tampered)
+            server.enqueue(MockResponse().setResponseCode(200).setBody(okio.Buffer().write(sealed)))
+            val out3 = ByteArrayOutputStream()
+            http.downloadEncryptedToStream("ws-e2ee", "s-1", manifest, out3, pins) { "tok" }
+            assertEquals(plain.toList(), out3.toByteArray().toList())
+            assertEquals(2, server.requestCount)
+
+            // 4. Wrong length in cache -> ignored -> re-fetch from network.
+            chunkCache.write(cacheKey, byteArrayOf(1, 2, 3))
+            server.enqueue(MockResponse().setResponseCode(200).setBody(okio.Buffer().write(sealed)))
+            val out4 = ByteArrayOutputStream()
+            http.downloadEncryptedToStream("ws-e2ee", "s-1", manifest, out4, pins) { "tok" }
+            assertEquals(plain.toList(), out4.toByteArray().toList())
+            assertEquals(3, server.requestCount)
+
+            // 5. Locked/unknown mode fails closed without hitting cache or network.
+            var failedClosed = false
+            try {
+                http.downloadEncryptedToStream("ws-locked", "s-1", manifest, ByteArrayOutputStream(), pins) { "tok" }
+            } catch (_: app.lody.android.auth.AuthFailure) {
+                failedClosed = true
+            }
+            assertTrue(failedClosed)
+            assertEquals(3, server.requestCount)
+        } finally {
+            server.shutdown()
+            tempDir.deleteRecursively()
+        }
+    }
+
     @Test
     fun cachedVideoFrameFetcherReturnsNullOnMissAndSupportsBackfillState() = runTest {
         val fetcher = CachedVideoFrameFetcher(
@@ -132,6 +236,88 @@ class SessionVideoPlayerTest {
             threw = true
         }
         assertTrue(threw)
+    }
+
+    @OptIn(ExperimentalCoilApi::class)
+    @Test
+    fun encryptedAttachmentHttpFailsClosedMidStreamWhenPinsBecomeDisallowed() = runTest {
+        val tempDir = Files.createTempDirectory("e2ee-chunk-pins-midstream").toFile()
+        val diskCache = DiskCache.Builder()
+            .directory(tempDir.resolve("disk").toOkioPath())
+            .maxSizeBytes(10L * 1024 * 1024)
+            .build()
+        try {
+            val chunkCache = CoilEncryptedChunkCache(diskCache)
+            val pins = WorkspaceModePins(tempDir.resolve("pins.json"))
+            pins.observe("ws-e2ee-mid", WorkspaceContentMode.PLAINTEXT, null)
+
+            val rawKey = ByteArray(32) { (it + 7).toByte() }
+            val secretKey = SecretKeySpec(rawKey, "AES")
+            val chunkBytes = 8
+            val part0Plain = ByteArray(chunkBytes) { 0x11 }
+            val part1Plain = ByteArray(chunkBytes) { 0x22 }
+            val resourceId = "00112233445566778899aabbccddeeff"
+            val manifest = E2eeAttachmentManifest(
+                v = 1,
+                resourceId = resourceId,
+                kind = E2eeAttachmentManifest.Kind.FILE,
+                fileName = "clip.mp4",
+                mimeType = "video/mp4",
+                sizeBytes = (part0Plain.size + part1Plain.size).toLong(),
+                key = E2eeAttachmentCrypto.hexEncode(rawKey),
+                parts = listOf("part-0", "part-1"),
+            )
+            listOf("part-0" to part0Plain, "part-1" to part1Plain).forEachIndexed { idx, (partId, plain) ->
+                val aad = E2eeAttachmentCrypto.buildAad(
+                    workspaceId = "ws-e2ee-mid",
+                    sessionId = "s-1",
+                    resourceId = resourceId,
+                    kind = manifest.kind.wire,
+                    sizeBytes = manifest.sizeBytes,
+                    fileName = manifest.fileName,
+                    mimeType = manifest.mimeType,
+                    chunkBytes = chunkBytes,
+                    index = idx,
+                )
+                val sealed = E2eeAttachmentCrypto.encryptChunk(
+                    secretKey,
+                    E2eeAttachmentCrypto.nonceForChunk(idx),
+                    aad,
+                    plain,
+                )
+                chunkCache.write(chunkCache.chunkKey("ws-e2ee-mid", "s-1", manifest.kind.wire, partId), sealed)
+            }
+
+            val http = EncryptedAttachmentHttp(
+                callFactory = OkHttpClient(),
+                workerBase = "https://unused.invalid/",
+                chunkBytes = chunkBytes,
+                chunkCache = chunkCache,
+            )
+            val collected = ByteArrayOutputStream()
+            val lockingStream = object : java.io.OutputStream() {
+                override fun write(b: Int) {
+                    collected.write(b)
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    collected.write(b, off, len)
+                    // Revoke pin right after part-0 is written so part-1 must fail closed before reading chunkCache.
+                    pins.rejectPlaintext("ws-e2ee-mid")
+                }
+            }
+
+            var failedClosed = false
+            try {
+                http.downloadEncryptedToStream("ws-e2ee-mid", "s-1", manifest, lockingStream, pins) { "tok" }
+            } catch (_: app.lody.android.auth.AuthFailure) {
+                failedClosed = true
+            }
+            assertTrue(failedClosed)
+            assertEquals(part0Plain.size, collected.size())
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 
     @OptIn(ExperimentalCoilApi::class)
