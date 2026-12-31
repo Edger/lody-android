@@ -2,12 +2,16 @@ package app.lody.android.chat
 
 import android.content.Context
 import app.lody.android.BackendEnvironment
+import app.lody.android.e2ee.EncryptedChunkCache
 import coil3.annotation.ExperimentalCoilApi
 import coil3.disk.DiskCache
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import okio.Path.Companion.toOkioPath
 import java.io.File
 import java.nio.ByteBuffer
@@ -15,7 +19,8 @@ import java.security.MessageDigest
 
 /**
  * Isolated 400 MiB Coil [DiskCache] for session media (`cacheDir/media-cache`), keeping video
- * files separate from `cacheDir/images` so videos never evict avatars or chat images.
+ * files and encrypted chunks separate from `cacheDir/images` so videos never evict avatars or
+ * chat images.
  */
 @OptIn(ExperimentalCoilApi::class)
 internal object SessionVideoCache {
@@ -40,6 +45,13 @@ internal object SessionVideoCache {
         storageSessionId: String,
         fileId: String,
     ): String = "pv_${sha256Parts(accountId, workspaceId, storageSessionId, fileId)}"
+
+    fun e2eeChunkKey(
+        workspaceId: String,
+        storageSessionId: String,
+        kindWire: String,
+        partId: String,
+    ): String = "ec_${sha256Parts(workspaceId, storageSessionId, kindWire, partId)}"
 
     fun e2eeCoverMemoryKey(
         accountId: String,
@@ -71,6 +83,9 @@ internal object SessionVideoCache {
     fun remove(context: Context, key: String): Boolean =
         diskCache(context).remove(key)
 
+    fun encryptedChunkCache(context: Context): EncryptedChunkCache =
+        CoilEncryptedChunkCache(diskCache(context))
+
     fun clear(context: Context) {
         _readyKeys.value = emptySet()
         synchronized(lock) {
@@ -94,5 +109,55 @@ internal object SessionVideoCache {
             digest.update(bytes)
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
+
+@OptIn(ExperimentalCoilApi::class)
+internal class CoilEncryptedChunkCache(
+    private val diskCache: DiskCache,
+) : EncryptedChunkCache {
+    override fun chunkKey(
+        workspaceId: String,
+        sessionId: String,
+        kindWire: String,
+        partId: String,
+    ): String = SessionVideoCache.e2eeChunkKey(workspaceId, sessionId, kindWire, partId)
+
+    override suspend fun read(key: String, expectedBytes: Int): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            diskCache.openSnapshot(key)?.use { snapshot ->
+                val file = snapshot.data.toFile()
+                if (!file.isFile || file.length() != expectedBytes.toLong()) null
+                else file.readBytes().takeIf { it.size == expectedBytes }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override suspend fun write(key: String, sealed: ByteArray) {
+        withContext(Dispatchers.IO) {
+            val editor = diskCache.openEditor(key) ?: return@withContext
+            var committed = false
+            try {
+                editor.data.toFile().writeBytes(sealed)
+                editor.commit()
+                committed = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                // Ignore cache write failures; verified plaintext has already been produced.
+            } finally {
+                if (!committed) runCatching { editor.abort() }
+            }
+        }
+    }
+
+    override suspend fun remove(key: String) {
+        withContext(Dispatchers.IO) {
+            runCatching { diskCache.remove(key) }
+        }
     }
 }
