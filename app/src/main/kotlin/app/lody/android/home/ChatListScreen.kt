@@ -174,7 +174,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.ceil
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.geometry.CornerRadius
@@ -3314,7 +3313,7 @@ private fun ChatRow(
     val pr = chat.prStatus.takeIf { ChatRowDetail.PullRequest in details && it in PrStatuses }
     val twoLine = place != null || branch != null
     val nested = chat.nestedUnder != null
-    val rail = lerp(colors.bgBase, colors.accentDefault, 0.35f)
+    val rail = colors.borderSubtle
     if (menuOpen && onMenu != null) {
         menu { onMenu(false) }
     }
@@ -3499,7 +3498,7 @@ private class ActiveSummaryWave(
 private fun summarySlotCount(expandedText: String, folded: FoldedSummarySnapshot?): Int {
     val expandedCount = countGraphemes(expandedText)
     val previewCount = folded?.preview?.title?.let(::countGraphemes) ?: 0
-    val foldedCount = if (folded != null) previewCount + 3 else 0
+    val foldedCount = if (folded != null) previewCount + 2 else 0
     return maxOf(expandedCount, foldedCount)
 }
 
@@ -3689,12 +3688,6 @@ private fun TreeSummaryBar(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Box(
-                            Modifier
-                                .padding(horizontal = LodySpacing.xxs)
-                                .size(width = TreeSummaryDividerWidth, height = TreeSummaryDividerHeight)
-                                .background(colors.borderStrong, CircleShape),
-                        )
                         val countText = if (unreadCount > 0) {
                             pluralStringResource(R.plurals.home_tree_folded_unread, unreadCount, unreadCount, childCount)
                         } else {
@@ -3738,8 +3731,6 @@ private fun TreeSummaryBar(
                         pluralStringResource(R.plurals.home_tree_folded_count, foldedState.childCount, foldedState.childCount)
                     }
                 } else ""
-                val foldedPreviewCount = countGraphemes(foldedPreviewText)
-                val foldedTotalSlots = foldedPreviewCount + 3
                 val pendingState = rememberUpdatedState(pending)
 
                 fun Modifier.waveSlotGraphics(pos: Float): Modifier = graphicsLayer {
@@ -3783,26 +3774,15 @@ private fun TreeSummaryBar(
                                 else -> Glyph(LodyIcons.Session, colors.iconSecondary, TreeSummaryIcon)
                             }
                         }
-                        Row(
-                            Modifier.align(Alignment.CenterEnd),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LodySpacing.xs),
-                        ) {
-                            Box(
-                                Modifier
-                                    .padding(horizontal = LodySpacing.xxs)
-                                    .waveSlotGraphics((foldedTotalSlots - 2).toFloat() / (foldedTotalSlots - 1).toFloat())
-                                    .size(width = TreeSummaryDividerWidth, height = TreeSummaryDividerHeight)
-                                    .background(colors.borderStrong, CircleShape),
-                            )
-                            Text(
-                                foldedCountText,
-                                style = foldedCountStyle,
-                                color = foldedCountColor,
-                                maxLines = 1,
-                                modifier = Modifier.waveSlotGraphics(1f),
-                            )
-                        }
+                        Text(
+                            foldedCountText,
+                            style = foldedCountStyle,
+                            color = foldedCountColor,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .waveSlotGraphics(1f),
+                        )
                     }
                     Spacer(
                         Modifier
@@ -3825,8 +3805,8 @@ private fun TreeSummaryBar(
                                     textMeasurer.measure(AnnotatedString(foldedCountText), style = foldedCountStyle, maxLines = 1).size.width
                                 } else 0
                                 val iconSlotPx = (TreeSummaryIcon + LodySpacing.xs).toPx()
-                                val dividerAndGapPx = (TreeSummaryDividerWidth + LodySpacing.xxs * 2 + LodySpacing.xs * 2).toPx()
-                                val previewMaxW = (size.width - iconSlotPx - dividerAndGapPx - countWidth).toInt()
+                                val countGapPx = LodySpacing.xs.toPx()
+                                val previewMaxW = (size.width - iconSlotPx - countGapPx - countWidth).toInt()
                                 val foldedLayout = if (foldedState != null && foldedPreviewText.isNotEmpty() && previewMaxW > 0) {
                                     textMeasurer.measure(
                                         AnnotatedString(foldedPreviewText),
@@ -3839,9 +3819,9 @@ private fun TreeSummaryBar(
                                 val foldedSlicesRaw = foldedLayout?.let { buildWaveSlices(it, foldedPreviewText) }.orEmpty()
                                 val foldedSlices = if (rtl) foldedSlicesRaw.sortedByDescending { it.left } else foldedSlicesRaw
                                 val foldedBlurred = foldedLayout?.takeIf { foldedSlices.isNotEmpty() }?.let { bakeBlurredText(it, previewColor, density) }
-                                val foldedX = if (rtl) dividerAndGapPx + countWidth else iconSlotPx
+                                val foldedX = if (rtl) countGapPx + countWidth else iconSlotPx
                                 val foldedY = if (foldedLayout != null) (size.height - foldedLayout.size.height) * 0.5f else 0f
-                                val foldedTotal = foldedSlices.size + 3
+                                val foldedTotal = foldedSlices.size + 2
 
                                 onDrawBehind {
                                     val master = if (pendingState.value) 0f else waveProgress.value
@@ -3910,8 +3890,6 @@ private val TreeSummaryHitBottomPad = LodySpacing.sm
 private val TreeSummaryHitHeight = TreeSummaryHeight + TreeSummaryHitTopPad + TreeSummaryHitBottomPad
 private val TreeSummaryPaddingX = LodyLayout.listRowPaddingY
 private val TreeSummaryIcon = LodyIconSize.xs
-private val TreeSummaryDividerWidth = LodyStroke.strong
-private val TreeSummaryDividerHeight = LodyIconSize.xs
 private val TreeSummaryChevron = LodyIconSize.xs
 private val CaretWidth = 11.dp
 private val CaretHeight = 5.dp
