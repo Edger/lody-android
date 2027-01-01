@@ -334,8 +334,8 @@ class ChatRepository(
     suspend fun shareMessages(scope: RuntimeScope, sessionId: String): ConversationShareData =
         owner.use(scope) { (it.execute(RuntimeCommand.ConversationShareMessages(sessionId)) as RuntimeResult.ConversationShare).value }
 
-    suspend fun retryPendingInput(scope: RuntimeScope, sessionId: String, inputId: String): String =
-        owner.use(scope) { (it.execute(RuntimeCommand.RetryPendingInput(sessionId, inputId)) as RuntimeResult.PendingInputRetried).state }
+    suspend fun inspectInput(scope: RuntimeScope, request: RuntimeCommand.RetryPendingInput): RuntimeResult.PendingInputRetried =
+        owner.use(scope) { it.execute(request) as RuntimeResult.PendingInputRetried }
 
     suspend fun forgetPendingInput(scope: RuntimeScope, sessionId: String, inputId: String) {
         owner.use(scope) { it.execute(RuntimeCommand.ForgetPendingInput(sessionId, inputId)) }
@@ -443,8 +443,9 @@ class ChatRepository(
         turnId: String,
         messageId: String,
         interrupt: Boolean = false,
+        source: app.lody.android.runtime.QueueSource? = null,
     ): RuntimeResult.TurnControlled = owner.use(scope) {
-        it.execute(RuntimeCommand.SteerTurn(sessionId, machineId, turnId, messageId, interrupt)) as RuntimeResult.TurnControlled
+        it.execute(RuntimeCommand.SteerTurn(sessionId, machineId, turnId, messageId, interrupt, source)) as RuntimeResult.TurnControlled
     }
 
     /** Mutates the watched session's message queue (remove, reorder, lock, unlock, save, send). */
@@ -472,10 +473,6 @@ class ChatRepository(
     ): String = owner.use(scope) {
         (it.execute(RuntimeCommand.RespondPermission(sessionId, entryId, itemId, requestId, optionId, answers)) as RuntimeResult.PermissionAnswered).state
     }
-
-    /** Sends one text turn on the scope's lease. Never retried: an uncertain write is `unknown`. */
-    suspend fun send(scope: RuntimeScope, request: SendTextRequest): RuntimeResult.Sent =
-        owner.use(scope) { it.execute(RuntimeCommand.SendText(request)) as RuntimeResult.Sent }
 
     /**
      * Observes one conversation over the app's workspace lease and owns all foreground reconnection:
